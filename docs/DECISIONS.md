@@ -1,0 +1,78 @@
+# Architectural decisions and open questions
+
+Initial record: 2026-12-01. These are project directions and constraints; they do
+not assert that the feature is implemented or that native experiments passed.
+
+Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
+[progress](./PROGRESS.md), and [agent instructions](../AGENTS.md).
+
+## Accepted directions
+
+| ID | Decision | Reason and consequence |
+|---|---|---|
+| D-001 | Prioritize input responsiveness and native frame pacing over increased output FPS. | Output FPS is not evidence of reduced input latency. Low native FPS must not automatically justify more interpolation. |
+| D-002 | First feature includes a configurable maximum multiplier, native-FPS floor, bypass, hysteresis, rolling averaging, and capture-preserving runtime changes. | This defines the objective, not verified engine capability. Unsupported requirements remain explicit blockers. |
+| D-003 | Preserve the native STA/OLE/message-pump ownership model. | Existing code and repository history depend on it; new control paths must dispatch native work through the owner. |
+| D-004 | Separate measurement, pure policy, and native application. | Enables deterministic policy tests and keeps native assumptions out of decision logic. |
+| D-005 | Distinguish capture off, FG bypass, paused capture, and generating. | Automatic bypass must not be implemented by quietly stopping capture. |
+| D-006 | User stop, target replacement, and shutdown invalidate pending automatic actions. | Prevents unwanted reactivation and stale-target updates. |
+| D-007 | Prove native update behavior before claiming seamlessness. | Export names, active status, and the existence of a settings call do not prove capture continuity. |
+| D-008 | Keep desired settings, last submission, and observable native status separate. | There is no declared settings readback or application acknowledgment. |
+| D-009 | Treat native/output FPS as measured present-rate estimates with health and attribution. | Do not describe present starts as displayed unique frames, or trace failure as zero game FPS. |
+| D-010 | Keep runtime policy configuration validated and atomic. | Partial profile mutation and overlapping decisions can produce inconsistent behavior. |
+| D-011 | Keep the managed build small and dependency-free unless a change is justified. | Current project has no package references; proposed dependencies need explicit tradeoffs. |
+| D-012 | Publish only project code, documentation, and sanitized evidence. | No credentials, proprietary DLLs/decompiled proprietary source, local secrets, raw private diagnostics, or machine-specific paths. |
+| D-013 | Use lafiean/openls as the development destination and preserve the original project as upstream. | `origin` is the development remote; `upstream` is Jossec101/openls. Upstream is for comparison/integration, not a push destination for this work. |
+| D-014 | Keep this initial delivery documentation-only. | Production code changes begin as separately scoped implementation work after the plan and capability constraints are reviewed. |
+
+## Open native questions
+
+| ID | Question | Evidence needed / consequence |
+|---|---|---|
+| Q-001 | Can target FPS change during active capture without resource recreation? | Engine-specific Windows experiment; prerequisite for continuous target adaptation. |
+| Q-002 | Can fixed multiplier or fixed/adaptive mode change without capture interruption? | Independent tests per operation and capture API. |
+| Q-003 | Can FG type off/on change while capture remains active? | Capture lifecycle and output evidence; prerequisite for seamless bypass. |
+| Q-004 | Does multiplier constrain native adaptive mode, or only fixed mode? | Verified contract or controlled measurements; cannot assume a built-in cap. |
+| Q-005 | Which multipliers/targets are accepted, including fractional values and multiplier one? | Accepted ranges and observed semantics, not float-type inference. |
+| Q-006 | Is any settings completion/failure observable beyond general status? | Determine what can be proven without undocumented acknowledgment. |
+| Q-007 | What does setupPhase mean beyond the existing zero value? | Verified contract only; no guessed values in production. |
+| Q-008 | What do MaxFrameLatency and QueueTarget mean for each backend? | Native evidence and measured effects; avoid claiming known latency units or guarantees. |
+| Q-009 | Which engine versions share this ABI and behavior? | Version/hash-scoped capability matrix and compatibility policy. |
+| Q-010 | Which callback thread(s) deliver status, and when does teardown stop callbacks? | Thread/lifetime observation; informs marshaling and safe shutdown. |
+| Q-011 | Can capture continuity be observed directly with available diagnostics? | If only presentation continuity is measurable, retain the distinction and limitation. |
+
+## Open policy and product questions
+
+| ID | Question | Direction / decision criteria |
+|---|---|---|
+| Q-012 | Is the cap a requested, rolling-measured, or instantaneous maximum? | State the guarantee explicitly. An averaged target formula cannot enforce an instantaneous cap. |
+| Q-013 | What are the initial minimum FPS, maximum multiplier, and recovery defaults? | Choose from responsiveness tests; current 60-FPS mode threshold is not automatically the eligibility floor. |
+| Q-014 | How should FG behave during startup, missing telemetry, or trace failure? | Prefer conservative explicit behavior. Actual bypass still depends on native capability. |
+| Q-015 | Should protective bypass override ordinary dwell? | Prioritize responsiveness while avoiding oscillation; separate recovery persistence. |
+| Q-016 | Is a shorter drop-detection window needed alongside rolling averaging? | Measure detection delay and transient sensitivity before choosing. |
+| Q-017 | When is native FPS sufficient to bypass near the output target? | Separate enter/exit boundaries and target/refresh policy. |
+| Q-018 | How should display moves or refresh changes update the target? | Current DWM refresh is only logged; monitor selection and VRR behavior need validation. |
+| Q-019 | What happens when no capture-preserving update exists? | Record a capability blocker. Native support, a new backend, or explicitly reduced scope requires a decision. |
+| Q-020 | What runtime configuration mechanism is appropriate? | Small local interface, atomic validated snapshots, no unsolicited network service. |
+| Q-021 | How are renderer subprocesses, multiple swap chains, and non-DXGI APIs supported? | Start with trustworthy supported attribution; do not silently infer native FPS. |
+| Q-022 | What numeric release budgets define acceptable response time, pacing, overhead, and latency? | Establish measured baselines and dedicated latency tests before claims. |
+
+## Candidate policy, not a native guarantee
+
+For valid averaged native FPS `F`, requested target `T`, and maximum multiplier
+`M`, a candidate output request is `min(T, F * M)` while eligible for generation.
+Bypass below the configured native-FPS floor and when native FPS already satisfies
+the output goal. Recovery uses separate hysteresis/persistence.
+
+Example: 60 native FPS, target 144, cap 2 requests 120 output FPS. This is a policy
+calculation, not an engine test result. A sudden source-rate drop can temporarily
+exceed the ratio implied by an older average; a strict instantaneous cap requires
+native enforcement or per-frame access.
+
+## Updating this record
+
+Use stable IDs. For each resolved question, record the decision, date, rationale,
+source commit or experiment, limitations, and affected roadmap phase. Keep
+superseded decisions with a replacement reference rather than silently erasing
+history. Never promote a repository-reported claim to runtime-verified without
+evidence. Keep experiment reports sanitized and exclude proprietary artifacts.

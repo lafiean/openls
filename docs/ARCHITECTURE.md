@@ -1,0 +1,366 @@
+# Architecture analysis
+
+Analysis date: 2026-12-01. Source baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
+
+Development repository: [lafiean/openls](https://github.com/lafiean/openls).
+Original project: [Jossec101/openls](https://github.com/Jossec101/openls).
+
+This document describes the existing implementation and the constraints on the
+first feature: latency-aware adaptive frame generation. Input responsiveness takes
+priority over increasing the displayed FPS counter. Proposed work is tracked in
+[ROADMAP.md](./ROADMAP.md); decisions and unknowns are in
+[DECISIONS.md](./DECISIONS.md); current status is in [PROGRESS.md](./PROGRESS.md).
+
+## Evidence and scope
+
+This is a static analysis of all application sources, project definitions, the
+manifest, task recipes, and repository documentation. No production code was
+changed to conduct the analysis. The analysis environment was not a Windows
+graphics test environment; no build, native engine experiment, ETW session, or
+latency benchmark was performed.
+
+Evidence is classified as follows:
+
+- **Source-verified:** behavior directly visible in the managed implementation.
+- **Repository-reported:** statements about the original application, decompilation,
+  native ABI, or past experiments recorded in comments and the README.
+- **Unverified:** native behavior or proposed behavior requiring further evidence.
+
+The native binary and decompiled original application are absent from this
+checkout. The [README](../README.md) reports that the native contract was recovered
+from the original managed application and an export table. That report does not
+verify every installed engine version. No undocumented native capability is
+assumed in the implementation plan.
+
+## 1. Existing frame generation architecture
+
+The application is a CLI frontend. The native engine owns capture, interpolation,
+scaling, and output presentation. There is no managed frame loop, texture access,
+capture object, interpolation queue, or shader implementation.
+
+The control path is:
+
+```text
+CLI settings / hotkey / automatic policy
+                 |
+                 v
+       STA dispatcher and message pump
+                 |
+                 v
+       Native settings and activation calls
+                 |
+                 v
+       Opaque capture / FG / presentation pipeline
+                 |
+                 v
+       Native status callbacks
+```
+
+An independent ETW path measures process presentation activity and feeds the
+automatic policy and optional console FPS output.
+
+| Source | Relevant functions and responsibilities |
+|---|---|
+| [Program.cs](../openls/Program.cs) | `Main`, `InitCore`, `ReportCapabilities`, `StartFpsFeatures`, `FpsLine`, `ToggleOnCoreThread`, `OnStatus`, `CleanExit`: CLI and lifecycle coordination |
+| [Native.cs](../openls/Native.cs) | `LoadCore`, `VerifyExports`, `StatusListener`, `ApplySettings`, `Activate`, `LastNativeError`: native ABI and platform helpers |
+| [Profile.cs](../openls/Profile.cs) | `Default`, `Apply`, `ParseCaptureApi`: profile values and native argument mapping |
+| [CoreThread.cs](../openls/CoreThread.cs) | `Start`, `ThreadMain`, `RunPump`, `DrainQueue`, `Invoke`, `Post`, `Dispose`: native thread ownership |
+| [AutoFrameGen.cs](../openls/AutoFrameGen.cs) | `Options`, `Evaluate`, `BeginSwitch`, `AdvanceSwitch`, `CurrentMode`: automatic mode selection and restart sequence |
+| [EtwFps.cs](../openls/EtwFps.cs) | `Start`, `OnEvent`, `Sample`, `Ring.Rate`, `Rate`, `StopByName`, `Dispose`: ETW and rolling process rates |
+| [Hotkey.cs](../openls/Hotkey.cs) | `RegisterHotkeyEngine`, `PollHotkeyEngine`: registered hotkey and polling fallback |
+| [Startup.cs](../openls/Startup.cs) | `Install`, `Uninstall`: per-user startup command registration |
+| [app.manifest](../openls/app.manifest) | `asInvoker`, PerMonitorV2, Windows compatibility declarations |
+| [probe/Program.cs](../probe/Program.cs) | Standalone Win32 window-class layout probe; not an FG test |
+
+Normal startup parses arguments, finds and loads the native engine, checks expected
+exports, starts the core STA, initializes the engine, starts FPS features, and
+registers the hotkey. When inactive, a hotkey applies the profile and toggles
+activation on the foreground window. A later hotkey toggles it off.
+
+The default profile is LSFG3 adaptive, target 144, fixed multiplier 2, WGC capture,
+default synchronization, G-Sync enabled, FPS overlay enabled, GPU/display 0,
+`MaxFrameLatency = 3`, and `QueueTarget = 1`. These last two values are configuration
+inputs; their exact native meaning and latency effect are not established here.
+
+## 2. Native integration and capability boundary
+
+[Native.cs](../openls/Native.cs) declares eleven engine exports, all using Cdecl.
+Native boolean values use one-byte marshaling where declared. The settings argument
+order is part of the ABI and must remain unchanged without verified contract data.
+
+| Export | Declared use |
+|---|---|
+| `Init` | Initialize with a status callback |
+| `UnInit` | Tear down the core |
+| `Activate` | Toggle activation; zero window handle means foreground target |
+| `ApplySettings` | Submit a complete 33-argument profile; returns void |
+| `GetForegroundWindowEx` | Query the engine's foreground target |
+| `GetAdapterNames`, `GetDisplayNames` | Retrieve name lists |
+| `GetDwmRefreshRate` | Query DWM refresh |
+| `IsWindowsBuildAtLeast` | Test the Windows build |
+| `SetDriverSettings`, `SetWindowsSettings` | Driver/Windows settings; not used by the automatic controller |
+
+The FG parameters are type, size, mode, multiplier, target, and flow scale. The
+profile also supplies capture API, synchronization, maximum frame latency, queue
+target, GPU/display, cropping, and `setupPhase`.
+
+The profile mapping represents FG off as 0, LSFG3 as 1, and LSFG3 fixed/adaptive
+modes as 0/1. Other represented engines are LSFG2, LSFG1, LSFI, and LSFI1. The
+automatic policy is specifically written for LSFG3.
+
+The status callback carries status, target window, input/output dimensions,
+resizing, spatial scale, and an error code. Represented statuses are off, paused,
+and active; known errors are resize failure, large offset, and capture failure.
+The spatial scale value is not an FG multiplier.
+
+Important limits:
+
+- Export verification checks expected names, not signature compatibility, engine
+  version, parameter ranges, or runtime behavior.
+- No FPS, actual applied settings, GPU timing, queue occupancy, or input latency
+  readback is declared.
+- A successful settings call cannot acknowledge which settings were adopted.
+- The multiplier parameter is not verified as an adaptive-mode upper bound.
+- A float parameter does not prove arbitrary fractional multiplier support.
+- No per-frame bypass, capture-preserving FG toggle, interpolation flush, or
+  capture-session identifier is declared.
+- Existing callers use `setupPhase = 0`. Its other values are undocumented here;
+  it must not be repurposed as a presumed live-update control.
+- FG type 0 is represented, but live transition to/from it without capture
+  disruption remains unverified. Multiplier 1 is not proven equivalent to bypass.
+- Native DLL dependencies and native worker-thread behavior cannot be inspected
+  from this checkout.
+
+`LoadCore` loads the selected engine with its directory on the dependency search
+path. `LastNativeError` recovers thread-local COM/WinRT error details, so error
+capture must occur on the thread that made the failing call.
+
+The README reports that the original application reapplies profiles while paused.
+That is not evidence that active live updates preserve capture resources.
+
+## 3. FPS monitoring and telemetry
+
+[EtwFps.cs](../openls/EtwFps.cs) enables Microsoft-Windows-DXGI, keyword `0x2`, level
+5, and counts event ID 42. Provider/event selections are repository-reported as
+having been observed with the existing `--fps-dump` diagnostic. They were not
+revalidated in this analysis.
+
+A dedicated thread consumes events. Counts are accumulated per PID, and a timer
+samples cumulative counts every 250 ms into locked rings. `Ring.Rate` computes
+the count difference divided by elapsed sample time.
+
+The default five-second configuration allocates 20 slots, spanning approximately
+4.75 seconds once full at the nominal sampling interval. A rate becomes available
+after only two samples; a full averaging window is not required before control.
+
+| Console metric | Actual measurement |
+|---|---|
+| Real/native FPS | Present submissions by the target window's owning PID |
+| Generated/output FPS | Present submissions by the frontend PID |
+| Effective multiplier | Output-process rate divided by target-process rate |
+
+Output FPS includes native-derived and interpolated output presentations. It is
+not a count of synthetic frames alone. Present-start activity does not prove
+successful display, distinct rendered content, or capture consumption.
+
+Attribution and quality limitations:
+
+- All swap chains in a PID are aggregated.
+- Window ownership can differ from rendering-process ownership, including browser
+  and Electron GPU subprocesses.
+- Only DXGI is enabled. A DxgKrnl identifier exists but is unused; broader
+  Vulkan/OpenGL coverage is not implemented.
+- Normal counting filters event ID without provider identity. Additional providers
+  would require a provider-aware filter to avoid false counts.
+- Although QPC timestamps are requested for ETW, averaging uses `DateTime.UtcNow`
+  at sampling time. Clock changes, event delivery, and timer scheduling affect it.
+- There is no last-event age, confidence, full-window readiness, frame-time
+  distribution, displayed-frame tracking, or reported event-loss health.
+- PID histories are not removed or reset for termination/reuse.
+- Rates can reflect different warmup histories and mix activity across mode
+  transitions, weakening the effective-multiplier estimate.
+
+If `ProcessTrace` exits, `Running` is not cleared. The sampling timer can continue
+sampling unchanged counts, making trace failure resemble a game falling to zero
+FPS. Runtime health must be separate from a numeric zero rate.
+
+The fixed ETW session name is `openlsFps`. Startup and shutdown stop that name,
+which can interfere with another frontend instance. The current single-instance
+check only warns and releases its mutex handle; it does not prevent this case.
+
+The manifest requests `asInvoker`; it does not automatically obtain ETW privileges.
+On session startup failure, FPS features and automatic FG are disabled while the
+normal hotkey path remains available. Startup registration does not guarantee
+that ETW access will be available at sign-in.
+
+## 4. Existing automatic and adaptive logic
+
+There are two different concepts: the native engine's adaptive mode, whose internal
+algorithm is opaque, and the frontend's automatic selection of adaptive or fixed
+mode. Neither should be described as the proposed latency policy.
+
+`Evaluate` runs nominally once per second. Normal CLI defaults are threshold 60,
+band 5, dwell 20 seconds, target 144, and five-second FPS averaging. The options
+record independently defaults threshold to 72; normal startup explicitly passes
+60, leaving a maintenance inconsistency.
+
+| Current mode | Condition | Action |
+|---|---|---|
+| Adaptive | Source below 55 FPS | Enter fixed mode |
+| Fixed | Source at least 65 FPS | Enter adaptive mode |
+| Either | Source unavailable | Hold current mode |
+| Either | Minimum dwell not elapsed | Hold current mode |
+
+On entry to fixed mode, x3 is selected when `source * 3 <= target + band`, otherwise
+x2, unless the fixed choice is pinned. The band is used both for hysteresis and
+permitted target overshoot.
+
+Current gaps:
+
+- Low native FPS still receives FG, potentially x3; there is no eligibility floor.
+- There is no automatic low-FPS or high-FPS bypass.
+- There is no maximum effective multiplier policy.
+- Fixed x2/x3 is selected only when crossing the mode boundary. It is not
+  recalculated while remaining fixed.
+- The initial profile is adaptive before valid source telemetry is available.
+- Dwell limits switch frequency; it is not a continuous-condition persistence test.
+- Paused status is eligible for evaluation because only status zero is excluded.
+- The refresh query is logged at startup, not used for automatic target selection
+  or updated when the target moves between displays.
+
+The parsed `--fg-target` is passed into controller options but is not applied to
+the initial profile. It reaches the profile only upon a later transition back to
+adaptive mode. It can therefore remain unapplied indefinitely, including when
+automation is disabled. This is an identified source defect, not a completed fix.
+
+`--no-auto-fg` disables automatic selection; it does not disable frame generation.
+
+## 5. Switching, threading, and synchronization
+
+Current switching is a capture restart spread over three one-second ticks:
+
+1. Toggle off and apply the profile.
+2. On the next tick, attempt reactivation.
+3. On the following tick, inspect status and log the result.
+
+This deliberately waits nominally one second before requesting reactivation,
+plus native teardown/startup time. Failure only produces a log message. There is
+no automatic rollback or bounded retry.
+
+Comments report that a previous back-to-back restart was dropped during
+asynchronous capture teardown, leaving scaling off until a later foreground
+event. This historical observation was not reproduced here. The current sequence
+does not meet seamless switching.
+
+[CoreThread.cs](../openls/CoreThread.cs) starts one STA thread, initializes OLE,
+creates a Win32 message queue, and dispatches native work through a concurrent
+queue. Preserve this ownership model. Existing comments attribute a prior native
+exception to violating apartment/thread ownership.
+
+| Execution context | Work |
+|---|---|
+| Main thread | Startup, waiting, shutdown |
+| Core STA | Native calls, message pump, registered hotkey |
+| ETW consumer thread | Trace events |
+| Thread-pool timers | FPS sampling, automatic evaluation, console FPS output |
+| Optional polling thread | 20-ms hotkey polling fallback |
+| Native callback context | Status delivery; actual callback thread identity is unverified |
+
+Native calls are serialized, but the overall control state is not:
+
+- Timer evaluations can overlap when an earlier callback blocks. Phase, pending
+  target, and mode fields have no reentrancy guard.
+- The controller mutates the shared profile outside the STA; hotkeys apply it and
+  logging reads it elsewhere.
+- Status, target window, readiness, and exit state do not form one synchronized
+  snapshot across callbacks, timers, and hotkeys.
+- Pending automatic reactivation can conflict with a user's manual stop. There
+  is no session generation or operation cancellation.
+- Desired mode and dwell time are updated before reactivation succeeds.
+- A nonzero status, including paused, is treated as successful resumption; the
+  callback cannot confirm the applied FG configuration.
+- The hotkey activation path sets active status optimistically even when activation
+  returns false and can overwrite a synchronous callback result.
+- Timer disposal does not await in-flight callbacks before native shutdown.
+- `Invoke` waits indefinitely; a blocked native call also blocks the STA hotkey.
+- `Post` ignores message-post failure, and errors in asynchronous work lack an
+  observer. Queue and dispatcher shutdown require explicit lifecycle handling.
+
+## 6. Runtime configuration
+
+CLI arguments are parsed once. There is no live command channel, reload mechanism,
+settings watcher, or persisted profile store. Controller options are immutable
+after construction; automatic changes mutate the profile. Startup registration
+only persists the executable command line in the per-user Run key.
+
+Validation is incomplete. Target, band, dwell, and FPS window lack comprehensive
+finite-value and range checks. Some integer options truncate floating-point
+inputs before validation. There is no coherent cross-setting validation.
+
+A future configuration path should validate an immutable settings snapshot,
+publish it atomically, and reevaluate on the controller's serialized execution
+context. Policy updates and capture/backend changes need separate capability
+rules. Changing a policy option must not implicitly restart capture.
+
+## 7. Performance and technical limitations
+
+These are source-derived risks, not measured bottleneck rankings:
+
+| Risk | Consequence |
+|---|---|
+| Capture restart on each mode switch | Visible interruption and possible failure to resume |
+| Five-second averaging, one-second evaluation, ETW delivery, remaining dwell | Delayed response to sustained changes |
+| Native GPU/capture/interpolation work | Likely substantial cost; implementation and timing are unavailable |
+| Blocking native calls and synchronous logging | Can delay the STA pump and user controls |
+| System-wide ETW callbacks and dictionary updates | Managed work scales with presenting processes and event volume |
+| Indefinitely retained process histories | Growing memory and sampling work over long sessions |
+| Frequent future settings updates | Could repeatedly trigger expensive native reconfiguration |
+
+There is no direct input-to-display latency measurement. Native FPS and frame
+generation limits are responsiveness heuristics. Higher output FPS alone is not
+evidence of lower latency. `MaxFrameLatency`, `QueueTarget`, synchronization, and
+flow scale must not be tuned under an unsupported claim of guaranteed latency.
+
+The proposed target policy `min(requested target, averaged native FPS * cap)` can
+bound the requested output against an estimate, subject to native behavior. It
+cannot guarantee an instantaneous effective cap after an abrupt source-rate drop.
+Strict enforcement requires verified native support or per-frame control.
+
+## 8. Dependencies and validation coverage
+
+[openls.csproj](../openls/openls.csproj) targets .NET 10 for Windows, x64, with
+nullable reference types, implicit usings, unsafe code, and no package references.
+Runtime dependencies include a separately installed native engine and its
+uninspected dependencies, Windows graphics support, and Win32/COM/ETW APIs.
+The README lists Windows 10 build 19041 or newer as the runtime requirement.
+
+[app.manifest](../openls/app.manifest) sets `asInvoker` and PerMonitorV2. It does
+not supply FPS telemetry, adaptive policy, or switching functionality. Physical
+pixel/DPI correctness should be preserved.
+
+[justfile](../justfile) provides build, publish, probe, diagnostic, FPS dump, and
+synthetic-hotkey recipes. There is no automated policy test suite. The separate
+Win32 probe is not an FG or telemetry validation harness.
+
+The synthetic-hotkey path is a smoke test without policy or continuity assertions.
+The one-shot activation wait uses a shared event without resetting it immediately
+before activation; an initialization callback can satisfy the wait.
+
+## 9. Proposed boundaries and feasibility
+
+Separate three responsibilities in future implementation:
+
+| Responsibility | Contract |
+|---|---|
+| Measurement | Rates, identity, timestamps, sample coverage, attribution, health |
+| Policy | Validated settings plus measurement/state produce a desired FG state and reason |
+| Native application | Serialize verified operations, preserve manual intent, track pending/applied state and failure |
+
+Keep FG bypass separate from capture being off. Proposed states include awaiting
+telemetry, bypassed below minimum, bypassed because native FPS is sufficient,
+generating, paused, and faulted. These are design proposals, not existing types.
+
+The managed policy can support configurable cap, minimum FPS, bypass rules,
+hysteresis, and averaging. Actual native enforcement and capture-preserving
+application remain capability gates. A capture restart must never be labeled
+seamless. Follow the phased plan before modifying production code.
