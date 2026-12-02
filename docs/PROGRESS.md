@@ -14,9 +14,13 @@ characterization are on `development/phase2-fps-telemetry`, with Windows accepta
 pending. Production telemetry integration now changes; native ABI, profile,
 STA owner, manifest and adaptive/fixed policy remain unchanged. The latency-aware
 adaptive controller remains unintegrated. A separate portable Phase 3 policy and
-deterministic delayed-delivery checks are implemented locally on
-`development/phase3-responsiveness-policy`, based on reviewed telemetry fix
+deterministic delayed-delivery checks are published on
+`origin/development/phase3-responsiveness-policy` at
+`0db4a4729b37035f1abccd5b093e5f5e7b8af982`, based on reviewed telemetry fix
 `789e254`; Windows timing acceptance and Phase 4 native application remain open.
+Actual telemetry response-time improvement remains unimplemented and unverified:
+freshness rejection, policy age limits and configurable timing do not reduce the
+production collection/delivery delay or averaging delay.
 Earlier handoffs below retain their
 historical publication state; they do not describe today's merged baseline.
 
@@ -51,7 +55,7 @@ these documents. Each clone must configure its own origin/upstream appropriately
 |---|---|---|
 | 1. Native capabilities | In progress | Isolated probe and deterministic checks implemented; Windows runtime trials and capability evidence pending |
 | 2. Trustworthy telemetry | Managed implementation/checks implemented; Windows acceptance pending | Validate delivery age/drop response, raw QPC/event attribution, permissions/loss/process/session lifecycle and overhead on Windows |
-| 3. Pure responsiveness policy | Portable implementation/checks on local focused branch | Review policy and configure timing using Windows delivery/response evidence; native integration remains Phase 4 |
+| 3. Pure responsiveness policy | Portable implementation/checks published on focused branch; unmerged | Review policy and configure timing using Windows delivery/response evidence; native integration remains Phase 4 |
 | 4. Serialized native application | Not started | Session ownership, cancellation, verified live changes |
 | 5. Runtime configuration | Not started | Validated atomic settings and chosen runtime interface |
 | 6. Validation and release | Not started | Reproducible pacing, continuity, overhead, and latency evidence |
@@ -393,6 +397,72 @@ Do not bypass capability gates by labeling capture restarts seamless.
   timing. Do not wire desired requests to native calls until Phase 4 owns
   serialization, manual-stop invalidation and verified operation mapping. Fetch
   and inspect remote changes before publication; push only to origin.
+
+## Telemetry response-time and publication audit: 2026-12-02
+
+- Owner: local development agent. Starting local commit:
+  `a21f3008a620f3134a122cd8d94bbf03804d3952` on
+  `development/phase3-responsiveness-policy`. Scope: verify publication and
+  distinguish actual response-time work from already-addressed stale-data safety;
+  update this progress record. No production code or timing default changed.
+- **Actual response-time improvements: none implemented or verified.** The
+  production adapter still uses a one-second ETW flush request, experimental
+  1.25s measurement-endpoint delay, 100ms publication cadence and five-second
+  default long window. The existing selector still reads that long window.
+  Neither rejecting stale data nor imposing a tighter policy age budget makes
+  callbacks arrive earlier or replaces older events in the average sooner.
+- Verified existing remote deliveries in lafiean/openls by fetching origin and
+  checking live branch refs:
+  - `origin/development/phase2-fps-telemetry`:
+    [`2e2ef974ffb8637a1f9315efc1df4e94e1259e67`](https://github.com/lafiean/openls/commit/2e2ef974ffb8637a1f9315efc1df4e94e1259e67),
+    the bounded event-time telemetry implementation and managed validation.
+  - `origin/fix/telemetry-measurement-age`:
+    [`789e254c5a269d0f39e8819710f5b0765c3f5888`](https://github.com/lafiean/openls/commit/789e254c5a269d0f39e8819710f5b0765c3f5888),
+    the read-time endpoint/last-event freshness fix. This is stale-data safety,
+    not reduced telemetry response time.
+- The Phase 3 commit was local-only at audit start. Published the reviewed source
+  through the authenticated GitHub connector because HTTPS Git push could not
+  obtain a username. Remote branch:
+  `origin/development/phase3-responsiveness-policy`; exact implementation commit:
+  [`0db4a4729b37035f1abccd5b093e5f5e7b8af982`](https://github.com/lafiean/openls/commit/0db4a4729b37035f1abccd5b093e5f5e7b8af982).
+  Its source tree is `1ac2dbaa1d463d1d6ae92083834fbeb1da12295f`, identical to
+  local `a21f3008a620f3134a122cd8d94bbf03804d3952`; different commit IDs reflect
+  connector publication, not code differences. Its parent is the verified
+  measurement-age fix. No PR/main merge or shared-history rewrite is included.
+- Phase 3 adds a portable, unintegrated policy, delayed/burst-delivery simulations
+  and a validated `EtwFlushSeconds` option (1..60s, existing one-second default).
+  That option cannot request a shorter interval than the existing default.
+  Simulated 200/400/600ms low-FPS decisions use different configured delivery
+  allowances and a short policy window; they are not measured Windows delivery
+  improvements and do not change the existing selector. See the
+  [simulation conditions and results](./PHASE3_TESTING.md#deterministic-verification).
+- Checks rerun for this audit on macOS ARM64, SDK 10.0.404/runtime 10.0.15:
+  Release telemetry/check build passed with zero warnings/errors using
+  `--no-restore`; all **153 telemetry assertions passed**. Commands:
+  `dotnet build tests/telemetry-checks -c Release --no-restore -p:UseSharedCompilation=false -nodeReuse:false`
+  and `dotnet tests/telemetry-checks/bin/Release/net10.0/telemetry-checks.dll`.
+  The Phase 3 handoff's 4449 policy assertions and application build are prior
+  recorded results, not fresh results from this audit. A policy rebuild attempted
+  here stalled without a result and was terminated; no new policy-build pass is
+  claimed. Documentation link/content/whitespace and exact staged-scope review
+  apply to this follow-up; the three pre-existing staged Finder files are excluded.
+- Remaining limitations: no Windows event-to-callback distributions, drop/recovery
+  response measurements, or demonstrated reduction in response time. The 1.25s
+  allowance remains a hypothesis; the five-second default average still covers
+  events roughly 1.25s..6.25s old at publication. Windows provider/QPC/lifecycle,
+  WGC/DXGI, native capture continuity, pacing, overhead and input latency remain
+  unverified. No engine version/hash or Windows test conditions are available
+  because no native trial ran on this Mac.
+- Next action for actual responsiveness: investigate and implement a separately
+  scoped lower-delay collection path and/or a faster measurement window for the
+  consumer, then compare against the unchanged baseline using timestamped FPS
+  steps. Measure event-to-callback, callback-to-publication and window threshold
+  delay separately under idle/load, with loss/late-event correctness retained.
+  Validate WGC/DXGI independently and record engine hash/version and workload
+  conditions. Establish measured budgets before claiming improvement or changing
+  production timing; the existing
+  [Windows response investigation](./PHASE2_TESTING.md#delivery-age-and-drop-response-investigation)
+  specifies the evidence. Freshness rejection remains a separate completed fix.
 
 ## Handoff format
 
