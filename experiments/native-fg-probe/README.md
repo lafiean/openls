@@ -1,0 +1,234 @@
+# Native FG capability probe
+
+Experimental Windows x64 executable. No production automation is linked or
+changed. Native capabilities remain **undetermined until Windows evidence is
+reviewed**. A completed run means calls and observation finished, not that the
+engine adopted settings. See [Phase 1](../../docs/PHASE1.md) for the historical
+build baseline and experiment protocol.
+
+The project links the existing [ABI](../../openls/Native.cs),
+[profile mapping](../../openls/Profile.cs), [STA/OLE owner](../../openls/CoreThread.cs),
+and its [hotkey compile dependency](../../openls/Hotkey.cs) unchanged. It reuses
+the existing [manifest](../../openls/app.manifest); no hotkey, controller, timer,
+or production FPS reader is started. All Init/ApplySettings/Activate/UnInit calls
+run on that STA. Delays and observation run on the main thread with the message
+pump free. A parent process bounds hangs, including Init and cleanup, and kills
+only its own child tree if necessary. The hashed, explicitly selected engine
+module is used for all engine imports; no DLL is copied into the repository.
+
+## Prepare the Windows gaming PC
+
+Use native Windows x64 with a working graphics desktop, .NET 10 x64 runtime/SDK,
+a legitimately installed engine, and a known working windowed/borderless DXGI
+workload. Close the original Lossless Scaling app and all openls instances.
+Keep the engine externally installed. Do not run overlapping probes.
+
+Record engine file/product versions and SHA-256, Windows build, GPU/driver,
+display refresh/resolution, VRR, HDR, scaling, sync, queue settings, workload and
+source frame cap, source window/render PID, observer version/configuration/event
+loss, and commit/SDK/runtime versions. Do WGC and DXGI in separate sessions.
+GDI, renderer subprocess attribution, other engines/APIs, arbitrary target or
+fractional multiplier support, and latency are outside this utility's evidence.
+
+Use a stable moving pattern/game with visible frame IDs and spare GPU capacity.
+Verify source attribution and a distinct output swap chain first. Choose target
+A/B and multipliers from values verified in the installed vendor UI. Diagnostic
+numeric guardrails are deliberately bounded; they do not establish native ranges.
+Source FPS, display limits, VSync/VRR and GPU saturation must allow different
+expected outputs. Otherwise a target/multiplier test may be inconclusive.
+
+## Establish a reproducible build before capture
+
+From a clean checkout of this feature branch, record `git rev-parse HEAD`,
+`git status --porcelain`, `dotnet --info`, and `dotnet --version` privately.
+Select SDK **10.0.404** to reproduce the recorded baseline; a different SDK is a
+separate build condition. Do not test an unrecorded or dirty source version.
+Run these PowerShell commands from the repository root:
+
+```powershell
+dotnet build openls -c Release
+dotnet build probe -c Release
+dotnet build experiments/native-fg-probe -c Release
+dotnet build experiments/native-fg-probe-checks -c Release
+dotnet run --project experiments/native-fg-probe-checks -c Release --no-build
+if ($LASTEXITCODE -ne 0) { throw 'Configuration/scenario checks failed' }
+
+$assemblies = @(
+  'openls/bin/Release/net10.0-windows/openls.dll',
+  'probe/bin/Release/net10.0/probe.dll',
+  'experiments/native-fg-probe/bin/Release/net10.0-windows/native-fg-probe.dll'
+)
+$before = @($assemblies | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash })
+dotnet build openls -c Release --no-restore -t:Rebuild
+dotnet build probe -c Release --no-restore -t:Rebuild
+dotnet build experiments/native-fg-probe -c Release --no-restore -t:Rebuild
+$after = @($assemblies | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash })
+if (Compare-Object $before $after) { throw 'Repeat build hashes differ' }
+$after
+
+dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-contained false -o experiments/native-fg-probe/results/publish
+```
+
+Check **every command's exit code**, and save logs and hashes outside tracked
+files. A Windows host pack may need restore; there are no application package
+references. Same-location repeat hashes do not imply cross-path/cross-host
+identity. Record the published probe hash as well. Python 3.9+ is needed only for
+offline trace analysis/tests: `python -m unittest discover -s experiments/native-fg-probe -p test_analyze.py`.
+
+Run the unchanged frontend's existing `--probe`/`--diagnose` first to establish
+engine loading/init on this PC; exit it before the isolated probe. Ordinary
+frontend capture tests must use `--no-auto-fg`. The Win32 probe and hotkey smoke
+test do not establish FG capabilities. Export presence is checked by this probe;
+ABI compatibility and transitive native dependencies still require engine-scoped
+inspection/runtime evidence.
+
+## Trials and scheduling
+
+Every invocation is a fresh session: apply initial settings while inactive,
+activate the exact HWND once, require a matching active callback within 15s,
+observe baseline for 10s, submit B, observe for 10s, submit A, observe for 10s,
+then UnInit. The return to A is a second experiment, not confirmed rollback.
+Values other than the named argument stay identical. `setupPhase` remains zero.
+
+| `--trial` | Initial A -> first change B -> second change A |
+|---|---|
+| `baseline` | Fixed x2; observation markers only, no live ApplySettings |
+| `noop` | Fixed x2; identical settings submitted twice |
+| `target` | Adaptive target A -> B -> A (default 144 -> 120 -> 144) |
+| `multiplier` | Fixed multiplier A -> B -> A (default 2 -> 3 -> 2) |
+| `mode` | Fixed -> adaptive -> fixed; multiplier and target unchanged |
+| `fg-disable` | Fixed LSFG3 -> FG type 0 -> fixed LSFG3 |
+| `fg-enable` | FG type 0 -> fixed LSFG3 -> FG type 0 |
+| `multiplier-one` | Fixed x2 -> fixed multiplier 1 -> fixed x2; FG type stays LSFG3 |
+| `restart` | Separate control: Activate off, wait 1s, unchanged apply, Activate on, twice |
+
+The restart control deliberately interrupts capture and cannot prove live-update
+support. Its one-second interval is an exploratory reference, not a verified
+teardown completion wait. Both FG-off/on trials keep LSFG2/3 mode arguments zero
+to avoid a second change through the existing profile mapping. Off/on is tested
+separately from multiplier one. The multiplier-one experiment does not assume
+that one is accepted or provides bypass. Only fixed-mode multiplier one is tested.
+
+At every live submission the target HWND/PID must still match, the last callback
+must be active/error-free for that target, and the exact target must be foreground.
+Baseline aborts if these conditions fail. Observation after a change continues
+through off/paused/error statuses to retain evidence; a later submission requires
+active status again. No automatic restart/recovery occurs. A target closure or
+Ctrl+C prevents subsequent changes; teardown uses UnInit on the owner. If the
+engine hangs, the parent records a forced termination after its deadline (180s
+default); Ctrl+C allows eight seconds before forced termination. Callback rooting
+lasts until process exit; callback data arriving during teardown is still logged.
+Callback age is observable but not a native heartbeat or completion signal.
+
+Example (substitute the real external DLL path, HWND and window-owner PID):
+
+```powershell
+$probe = '.\experiments\native-fg-probe\results\publish\native-fg-probe.exe'
+& $probe --dll 'D:\SteamLibrary\steamapps\common\Lossless Scaling\Lossless.dll' --hwnd 0x123456 --pid 1234 --capture wgc --trial target --target-a 144 --target-b 120 --output experiments/native-fg-probe/results/wgc-target-01.jsonl
+```
+
+The console shows the **worker/output PID**, distinct from the watchdog PID.
+Focus the workload within the initial five-second delay; do not interact with
+the console during capture. Use a known HWND from your window inspection tool;
+the probe validates HWND ownership and never selects an arbitrary foreground
+window. Use `--delay-seconds` to allow more time. `--help` lists all settings.
+`--scaling-type ls1 --scale 1.5` can select a previously validated nonidentity
+scaling profile; preserve the same geometry/settings across trials and record
+visible scaling/content evidence. The default raw-scaling profile alone cannot
+prove nonidentity scaling persists.
+
+Run `baseline` first and externally verify stable output and moving content.
+Then run `noop`, `target`, `multiplier`, `mode`, `fg-disable`, `fg-enable`, and
+`multiplier-one` independently, with fresh output filenames. Run the separate
+restart control last. Repeat on DXGI. Start with one paired trial per scenario;
+if reliable, repeat 20 paired trials with matched source conditions. Record all
+failures/timeouts; do not discard failed trials from the denominator.
+
+## Observe presentation gaps
+
+There is no per-frame/settings-readback export in the declared ABI. Presentation
+timing is supplied by an **external observer**, not by status callbacks. This
+utility deliberately excludes the production rolling ETW reader, whose averages
+cannot resolve short interruptions.
+
+Use a pinned PresentMon or equivalent ETW observer; inspect that version's help
+for an all-process capture and **absolute raw QPC ticks** for every present start.
+Begin capture before starting the probe and stop after cleanup. All-process
+capture avoids missing a short-lived worker; filter the source and output PIDs
+afterwards. Save observer version, event-loss/health data, trace start/end, time
+units, and event semantics. Elevation/Performance Log Users may be necessary.
+Keep the observer settings constant across baseline and transition trials.
+
+Export a CSV with this contract (or map equivalent columns using the analyzer
+flags):
+
+```csv
+qpc,pid,swapchain
+123456789000,1234,0xsource
+123456789010,5678,0xoutput
+```
+
+These example values are placeholders. QPC must be the same machine/boot's raw
+integer counter used by Stopwatch, **not seconds, milliseconds, UTC, or time since
+trace start**. Verify the observer's timestamp contract and frequency. For a
+PresentMon version exposing `CPUStartQPC`, confirm it is raw QPC ticks in that
+version, then map it with `--qpc-column CPUStartQPC`; similarly map PID and
+swap-chain headers. No observer CLI/version/schema is silently assumed. If only
+relative timestamps are available, obtain a validated clock calibration before
+converting. Never align traces by guessing offsets from first-present time.
+
+```powershell
+python experiments/native-fg-probe/analyze.py experiments/native-fg-probe/results/wgc-target-01.jsonl presents.csv --output-chain 0xoutput --source-chain 0xsource --trace-health clean --output experiments/native-fg-probe/results/wgc-target-01-summary.json
+```
+
+Set `--trace-health clean` only after reviewing observer event loss/coverage.
+The default is `unknown`. Select one validated swap chain per PID; the analyzer
+does not sum swap chains. If the output swap chain changes, analyze each chain
+and inspect the union/lifecycle externally; otherwise a replacement chain looks
+like missing output. Source rendering in a different PID requires independent
+attribution; HWND ownership alone is insufficient and that trial is inconclusive.
+
+The analyzer records per-phase present counts, rate estimates, median/p95/max
+inter-present gaps, and output/source ratios. Complete gaps inside each phase
+form its pacing distribution; a separate boundary-inclusive maximum captures
+gaps crossing a transition. Window-gap lower bounds and censoring retain an
+unfinished gap when there is no later present. Missing data yields an unknown
+rate, never zero native FPS. QPC/PID overlap is checked, but observer coverage,
+wrong time scales that happen to overlap, clock calibration, and swap-chain
+identity still require operator verification.
+
+The journal records request/start/end QPC, UTC anchors, dispatch delay,
+synchronous operation duration, return kind/value, native error info, exception
+HRESULT, thread IDs, callbacks/dimensions/status/errors, and the 33 arguments.
+ApplySettings/UnInit have **void** returns. Synchronous timing includes managed
+wrapper work and does not measure adoption/GPU completion. Pre-existing native
+error info is drained separately; post-call errors are recovered immediately on
+the calling STA. The journal writer runs outside callbacks; dropped records and
+write failures invalidate evidence. A hung/crashed worker may leave a partial
+JSONL; the watchdog sidecar remains the completion authority. Exit 0 means the
+observation schedule completed, 2 startup/arguments, 3 experiment/cleanup failure,
+4 cancellation, 124 deadline kill, and 125 cancellation kill.
+
+## Classify and report evidence
+
+For each direction report engine/conditions, exact arguments, baseline gap
+distribution, largest transition gap, response/settling time from an explicitly
+chosen request/start origin, callbacks, errors, trace health, sample counts,
+and evidence links. Compare unchanged-profile and restart controls. For repeated
+trials, report median/p95/max durations and error/timeout counts. The automated
+summary deliberately leaves adoption and capture continuity unclassified.
+
+Classify each operation as observed update, no observable change, interruption,
+error/rejection, crash/hang, or inconclusive. Confirm content with visible source
+frame IDs, recording or high-speed observation: output cadence alone cannot
+distinguish interpolation from repeated frames or verify FG disable. Predetermine
+a settling condition (initial proposal: within the workload's baseline variation
+for two seconds, within a ten-second observation). A returned call, active
+callback, or continuous presents does not prove settings adoption or internal
+capture-resource preservation. No capture-session identifier/lifecycle readback
+is declared, so internal continuity remains unknown without separate evidence.
+
+Raw traces, logs and native error strings stay private in ignored `results/` or
+outside the checkout. Review sanitized summaries before adding any to shared
+docs; never commit the DLL, proprietary sources, raw private diagnostics,
+machine-specific paths, credentials, or recordings of unrelated windows.

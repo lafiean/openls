@@ -374,3 +374,45 @@ publishing succeeds. These are compilation/packaging results from macOS ARM64,
 not Windows runtime evidence. Live FG enable/disable, adaptive target updates,
 and scaling independence still require the documented Windows/GPU experiments.
 The original static-analysis scope above remains the historical baseline.
+
+### Isolated diagnostic implementation
+
+The [native FG probe](../experiments/native-fg-probe/README.md) now implements the
+proposal independently of the production executable. Its
+[project](../experiments/native-fg-probe/native-fg-probe.csproj) links Native,
+Profile, CoreThread, Hotkey, and the manifest unchanged. No production controller,
+ETW reader, or hotkey engine is started. All native lifecycle/settings calls use
+the existing STA/OLE/message-pump owner. The explicitly loaded and hashed module
+is bound through a diagnostic-only DllImport resolver.
+
+[Trial.cs](../experiments/native-fg-probe/Trial.cs) validates complete experiment
+inputs and constructs fresh settings for each submission. Target, fixed
+multiplier, mode, FG type, and multiplier-one trials each alter exactly one
+native argument and record both directions. Baseline, identical-profile, and
+explicit-restart controls are separate. Probe bounds are experimental guardrails,
+not verified engine ranges. FG off/on trials keep both mode fields fixed at zero.
+
+[Program.cs](../experiments/native-fg-probe/Program.cs) serializes calls and checks
+target identity, foreground state, cancellation, and observed active status
+before live changes. It does not automatically recover/restart capture. A parent
+watchdog bounds hung calls and teardown; a shared Windows event propagates stop
+even if the child misses the console signal. A return to the initial request is
+another unacknowledged submission, not a confirmed rollback.
+
+[Journal.cs](../experiments/native-fg-probe/Journal.cs) queues callback records
+without disk I/O or serialization on the callback thread. A bounded queue reports
+dropped records; an independent writer flushes JSONL. Request/start/return QPC,
+UTC anchors, dispatch/operation durations, return kind/value, complete arguments,
+thread IDs, dimensions, callbacks, and errors are retained. Thread-local native
+error information is read immediately on the caller STA. The delegate remains
+rooted until process exit; post-UnInit callback guarantees remain unverified.
+
+[analyze.py](../experiments/native-fg-probe/analyze.py) consumes an external
+per-present trace with explicit QPC/PID/swap-chain attribution. It reports phase
+rate estimates, gap distributions, boundary-crossing gaps, censoring, trace
+health, and partial journals. Internal capture lifecycle, displayed-frame
+continuity, interpolated-content identity, settings adoption, and latency are not
+inferred. Recording/trace tools and clock/schema verification are supplied by the
+Windows operator. This is diagnostic instrumentation, not Phase 2 production
+telemetry. Windows runtime validation of the utility and native behavior remains
+pending; compilation and deterministic checks do not resolve native questions.

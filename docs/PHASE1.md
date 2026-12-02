@@ -10,6 +10,13 @@ source, project definition, manifest, or existing probe source was modified.
 Related: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 [decisions](./DECISIONS.md), [progress](./PROGRESS.md).
 
+Implementation update, 2026-12-01: the separately authorized follow-up starts at
+`bab7983bdefdef6eb968233e3e2d66baee4b4a60` on the same dedicated branch. The
+[isolated probe and Windows runbook](../experiments/native-fg-probe/README.md) are
+now implemented. Sections 1-7 below preserve the earlier investigation/proposal;
+section 8 records the implementation. No native capability is runtime-verified.
+Section 9 records the subsequent delivery review and repeated local checks.
+
 ## Result and evidence levels
 
 The unmodified managed projects build, and Windows x64 packaging succeeds.
@@ -258,7 +265,7 @@ reliable. These are experiment parameters, not production performance budgets.
 Report median/p95/max durations, baseline pacing, errors, timeouts, and sample
 counts. A single repeated trial cannot establish an engine-wide guarantee.
 
-## 6. Smallest isolated proof of concept
+## 6. Smallest isolated proof of concept (historical proposal)
 
 Recommendation: implement a separate `experiments/native-fg-probe` executable in
 a subsequent scoped task. Do not add policy, averaging changes, a new backend,
@@ -317,3 +324,143 @@ scaling-independence runtime test, GPU timing, or input-latency test was run her
 Phase 1 is in progress, not complete. Implement the isolated probe next; do not
 implement the full latency-aware feature until evidence resolves the live-update
 and bypass constraints.
+
+## 8. Implemented diagnostic utility
+
+Owner: local development agent. Starting commit:
+`bab7983bdefdef6eb968233e3e2d66baee4b4a60`.
+Branch: `investigation/phase1-native-capabilities`. This handoff accompanies the
+implementation commit; no PR or remote publication is included. Production sources, projects, ABI, manifest,
+existing probe, and automation remain unchanged; the engine remains external.
+
+The separate [project](../experiments/native-fg-probe/native-fg-probe.csproj)
+implements fresh-session paired trials for adaptive target, fixed multiplier,
+fixed/adaptive mode, FG disable/re-enable, and fixed multiplier one. Baseline,
+unchanged-profile reapply, and explicit-restart controls are separate. All live
+trials avoid Activate between measurements. The restart control is explicitly
+disruptive. The [runbook](../experiments/native-fg-probe/README.md) covers exact
+commands, prerequisites, source/observer attribution, raw-QPC trace input,
+content/continuity review, repeat trials, failure classification, and private-data
+handling. A process watchdog bounds native/dispatcher hangs and logs forced
+termination separately. Ctrl+C signals a shared event; pending submissions check
+it on the owner before running. Cleanup uses UnInit only after successful Init.
+
+The JSONL journal records all submitted arguments, engine hash/version, worker
+PID, timestamp frequency, request/start/end times, synchronous operation and
+dispatch durations, bool or void return kind, thread-local errors, callback
+payloads/thread IDs, and failures. ApplySettings returning normally is never an
+adoption acknowledgment. An external per-present CSV supplies the observations
+for gap analysis; without that trace the probe records no presentation evidence.
+Phase rate and pacing summaries do not classify adoption or internal continuity.
+
+### Implementation validation
+
+On macOS ARM64 with the existing temporary SDK 10.0.404:
+
+- Unchanged application Release build and forced rebuild: zero warnings/errors;
+  same-location DLL/PDB hashes match. DLL SHA-256:
+  `9630f0fe1cd30e2049739094004016734b6dba6e4f5f5df2382e689be3b0bdfe`;
+  PDB: `af4ac49a340e9f9d86fb8340a3adc6ab5c4a92a527d06dbb91780fcd8febb1f0`.
+  Build locations differ from section 1; these are separate artifacts and no
+  cross-location identity is claimed.
+- Isolated probe and dependency-free configuration/scenario check project build
+  with zero warnings/errors. The 54 deterministic checks pass: complete 33-argument
+  snapshots, one-argument isolation for each trial, multiplier-one distinct from
+  FG off, integer/finiteness/bounds checks, duplicate options and watchdog timing.
+- Nine Python standard-library tests pass: phase-boundary gaps, full-window
+  stalls, censoring, missing-data rates, PID/swap-chain filtering, duplicate/time
+  origin rejection, partial journals and explicitly flagged crash-truncated tails.
+  No native calls occur in these checks.
+- Windows x64 framework-dependent probe publishing passes using the previously
+  cached 10.0.15 apphost pack with empty package feeds. The final exe and DLL are
+  PE32+ x86-64; executable SHA-256:
+  `fbbf875306a6db6eacb114bcd43a4199f2fdf521d8c0fc1a95e5826d17842feb`.
+  Probe DLL SHA-256:
+  `e9adf9b905800892b889ef963f3ce42656f34726469f169975a039bdcd34e974`.
+  The package has not been executed on Windows.
+- Editor build task integration returned `No invocation context`; direct SDK
+  commands were used. No editor configuration was added.
+
+These checks do not run Windows APIs. Native load/init, ABI compatibility,
+callback threading/teardown, cancellation/watchdog behavior on Windows, live
+updates, actual trace capture, GPU behavior and capture continuity still require
+the gaming PC. No target/multiplier range or native capability has been accepted.
+
+### Current capability evidence
+
+| Experiment | Instrumented | Runtime result |
+|---|---|---|
+| Adaptive target A/B/A | Yes | Not run; adoption/continuity unknown |
+| Fixed multiplier A/B/A | Yes | Not run; accepted values/continuity unknown |
+| Fixed/adaptive/fixed | Yes | Not run; adoption/continuity unknown |
+| FG disable/re-enable and independent enable/disable | Yes | Not run; FG content/scaling/capture behavior unknown |
+| Fixed multiplier one and restoration | Yes | Not run; acceptance/bypass equivalence unknown |
+| Callback status/error/thread observations | Yes | Not run; no settings completion acknowledgment assumed |
+| Presentation interruption | External trace analysis implemented | No trace captured; internal resource lifecycle still unobservable through the ABI |
+
+Next: verify the clean, recorded build on Windows; confirm baseline moving
+content and trace attribution; run no-op and independent paired trials under WGC
+and DXGI; review sanitized version-scoped evidence. Keep Phase 1 in progress until
+the acceptance matrix has real measurements and explicit remaining unknowns.
+
+## 9. Delivery review and repeated verification
+
+Date: 2026-12-01. Owner: local development agent. Starting commit:
+`c40c75b234358d4043b87b9adc0b78f4eca15b71`. Continued on
+`investigation/phase1-native-capabilities`; the working tree was clean.
+The implementation was already committed locally as `da5a66c`, followed by the
+testing handoff in `c40c75b`. This review preserves the existing implementation.
+These historical local commit IDs identify the checked builds; publication via
+the authenticated GitHub connector creates a separate delivery commit.
+
+Source review confirms all requested independent trials, complete settings
+snapshots, monotonic call/callback instrumentation, and process-level timeout
+handling are present. Live trials have no activation/restart fallback. The
+explicit restart control is separate. The original application and existing
+Win32 probe directories match `887597c` byte-for-byte, including the linked ABI,
+profile, STA/OLE/message pump, hotkey dependency, and manifest. The latency-aware
+controller remains unimplemented.
+
+Repeated checks on macOS ARM64, SDK 10.0.404 / runtime 10.0.15:
+
+- Release builds of the application, isolated probe, and configuration-check
+  executable: passed, zero warnings/errors. Editor task execution again returned
+  `No invocation context`; direct SDK commands were used.
+- Configuration/scenario checks: all 54 passed. Python 3.9.6 standard-library
+  gap-analysis tests: all nine passed. These execute no native Windows calls.
+- Framework-dependent Windows x64 publishing: passed with empty package feeds
+  and the cached 10.0.15 Windows apphost pack. Both executable and managed DLL
+  were inspected as PE32+ x86-64. The commands were:
+
+  ```sh
+  dotnet build experiments/native-fg-probe -c Release --configfile NuGet.Config
+  dotnet build experiments/native-fg-probe-checks -c Release --configfile NuGet.Config
+  dotnet experiments/native-fg-probe-checks/bin/Release/net10.0/native-fg-probe-checks.dll
+  python -m unittest discover -s experiments/native-fg-probe -p test_analyze.py
+  dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-contained false --configfile NuGet.Config -p:UseSharedCompilation=false --output windows-publish
+  ```
+
+  Here `NuGet.Config` is the temporary empty-feed configuration from section 1;
+  build outputs and SDK/cache paths remain private and untracked. This package
+  was built from `c40c75b`, before this documentation-only verification update.
+  Executable SHA-256:
+  `378c83f821d3a5539ab0b3a4dfeff9639cd4ba141c09ba009dfc472167f87c51`;
+  probe DLL SHA-256:
+  `a713d14c6a24460cdb72aca0e328e13774280e190b45554c96e3d077d5d01c68`.
+  These identify this package, not earlier packages or future rebuilds.
+
+Fetched origin before publication review: its investigation branch was still
+`bab7983`, an ancestor of both local implementation commits; no remote changes
+needed integration. The delivery target is the same investigation branch at
+lafiean/openls, without a merge into main or production automation changes.
+Direct HTTPS push failed because Git could not obtain a username; the existing
+SSH identity was also rejected. The authenticated GitHub connector has verified
+push permission. Publication uses a new commit containing the reviewed tree,
+with `bab7983` as parent and an expected-head check on the existing branch.
+The original local commits are retained on `backup/phase1-native-probe-local`.
+Align the local investigation branch only after fetching the delivery commit and
+verifying its tree is identical. No shared history is rewritten or force-pushed.
+Follow the [Windows runbook](../experiments/native-fg-probe/README.md) next.
+Native loading, ABI compatibility, callback and watchdog behavior, settings
+adoption, WGC/DXGI continuity, GPU cost, and input latency remain untested here.
+Phase 1 remains in progress.
