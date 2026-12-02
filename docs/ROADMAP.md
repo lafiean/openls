@@ -63,6 +63,14 @@ backend or native support would be a separate scope decision.
 
 ## Phase 2: Make telemetry trustworthy
 
+Delivery follow-up: explicit nominal 20ms flush requests, a dedicated queue owner,
+and separate provisional/confirmed views are implemented on
+`development/low-latency-telemetry`, based on measurement-age fix `789e254`.
+The confirmed 1.25s allowance/read-time guard remain; no Phase 3 controller is
+added. [Technical comparison and Windows validation](./TELEMETRY_LATENCY.md)
+remain the acceptance gate for actual <100ms delivery and protective response.
+Managed simulated timings and Windows x64 packaging cannot close that gate.
+
 Status: managed implementation and deterministic/performance characterization
 implemented on `development/phase2-fps-telemetry`; Windows acceptance pending.
 Based on merged main `6d3b4f503b1e87b99c6efcfc11897893481b2a18`, including the

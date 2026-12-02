@@ -1,6 +1,6 @@
 namespace OpenLs.Telemetry;
 
-public readonly record struct PresentEvent(long Generation, PresentStream Stream, long Timestamp);
+public readonly record struct PresentEvent(long Generation, PresentStream Stream, long Timestamp, long CallbackTimestamp = 0);
 
 /// <summary>Bounded single-producer/single-consumer ring. One ETW callback thread, one sampler.
 /// Full queues drop the new event; the owner must invalidate measurements on any loss.</summary>
@@ -14,6 +14,7 @@ public sealed class PresentEventQueue
         _items = new PresentEvent[capacity];
     }
     public long Dropped => Volatile.Read(ref _dropped);
+    public int Count => (int)Math.Clamp(Volatile.Read(ref _write) - Volatile.Read(ref _read), 0, _items.Length);
     public bool TryWrite(PresentEvent item)
     {
         long write = _write;

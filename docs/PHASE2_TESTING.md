@@ -1,5 +1,14 @@
 # Phase 2 telemetry contract and validation
 
+**Delivery follow-up (2026-12-02):** the baseline behavior/evidence below is
+retained as history. On `development/low-latency-telemetry`, explicit 20ms flush
+requests, a dedicated measurement owner, bounded reordering and a separate
+25ms provisional view supersede the collection architecture described below.
+Confirmed windows, the 1.25s holdback and the measurement-age fix remain.
+Use [TELEMETRY_LATENCY.md](./TELEMETRY_LATENCY.md) for the current contracts,
+alternative comparison, deterministic checks, benchmarks, Windows utility and
+reproducible acceptance procedure. No Windows improvement is claimed yet.
+
 Date: 2026-12-02. Owner: local development agent. Branch:
 `development/phase2-fps-telemetry`. Starting commit:
 `6d3b4f503b1e87b99c6efcfc11897893481b2a18` (inspected `origin/main`).

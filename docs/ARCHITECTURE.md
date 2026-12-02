@@ -8,6 +8,11 @@ telemetry replacement on `development/phase2-fps-telemetry`. Other baseline
 findings remain historical unless explicitly updated. Managed verification and
 remaining Windows gates are in [PHASE2_TESTING.md](./PHASE2_TESTING.md).
 
+Delivery update: `development/low-latency-telemetry`, based on measurement-age fix
+`789e254`. Section 3 now describes explicit flushing and separate provisional/
+confirmed views. [Investigation and Windows runbook](./TELEMETRY_LATENCY.md) record
+official/upstream evidence, alternatives, instrumentation and unverified targets.
+
 Development repository: [lafiean/openls](https://github.com/lafiean/openls).
 Original project: [Jossec101/openls](https://github.com/Jossec101/openls).
 
@@ -156,29 +161,50 @@ repository-reported, not newly Windows-verified. PresentStop is excluded.
 
 The single `ProcessTrace` consumer reads header PID/provider/ID/raw QPC only.
 Matching target/output records enter a fixed SPSC queue; no normal-path dictionary,
-logging, payload parsing, process lookup, or lock is used there. One asynchronous
-`PeriodicTimer` loop owns aggregation, process handles, loss queries and publication.
-There are no overlapping sampler callbacks. `--fps-dump` alone maintains capped
+logging, payload parsing, process lookup, or lock is used there. Callback QPC is
+also captured in each queued value record. A dedicated measurement thread owns
+aggregation, process handles and publication; its interruptible wait requests
+10ms. A separate normal-priority worker requests explicit ETW flushes and loss
+queries every 20ms, independent of the one-second automatic flush timer.
+Neither worker overlaps itself, spins, changes priority or changes timer resolution.
+`--fps-dump` alone maintains capped
 diagnostic dictionaries (256 PIDs and 256 event keys); its whole-collection rates
 are unqualified diagnostics and are not controller inputs.
 
 The immutable object graph contains publication timestamp, measurement endpoint,
-clock frequency, target HWND/generation, both PID/creation-time identities,
+clock frequency, separate computation/publication timestamps, target HWND/generation, both PID/creation-time identities,
 collection health, three windows, counts, coverage seconds/fraction, last-event
 age, attribution, validity, ratio, and resource/loss counters. Publication is an
 atomic reference write; readers retain snapshots without locks or mutable arrays.
+An optional separately typed `Provisional` view is part of that immutable graph;
+it never replaces the confirmed windows or the legacy rate facade.
 All durations use an injectable monotonic clock. UTC process creation time is
 only an identity token. Windows requests raw QPC records, sharing Stopwatch's
 clock domain; that integration still needs Windows verification.
 
-Windows experimental defaults are 250ms/1s/5s windows, 100ms publication, a 2s
+Windows experimental confirmed defaults are 250ms/1s/5s windows, 100ms publication, a 2s
 last-event freshness limit, and a 1.25s event-delivery allowance. A rate counts
 events in `(measurementEnd - window, measurementEnd]` divided by the full window.
-The endpoint is publication time minus the allowance, clamped to target start.
-Only full windows are eligible. Late records crossing an already published
-endpoint invalidate the epoch; out-of-order/future timestamps or clock reversal
-also invalidate it. The allowance is a hypothesis for testing buffered ETW
+The endpoint is captured owner time minus the allowance, clamped to target start;
+publication time is recorded separately.
+Only full windows are eligible. The delivery owner sorts per-stream pending events
+before the confirmed endpoint and uses that exact drained endpoint even if QPC
+advances during processing. Late records crossing it invalidate the epoch;
+same-stream equal timestamp keys are ambiguous and fail closed. Future timestamps
+or clock reversal also invalidate it. The underlying aggregator retains its strict
+ordering contract. The allowance is a hypothesis for testing buffered ETW
 delivery, not a verified bound or a latency budget. It adds to detection delay.
+
+The fast view counts delivered event times over the short window ending now,
+published nominally every 25ms. It is always provisional: an undelivered tail
+can bias the count downward. Per-stream statuses distinguish warmup, unsupported,
+available, delivery uncertainty, stopped and fault. Full coverage, recent event
+and loss-query evidence, no backlog and no recent delivery/owner stall beyond
+100ms are required for numbers. Delayed delivery suppresses numbers for a full
+short window; reads also age endpoint/event/loss-check evidence. No dynamic
+watermark or recovery/control use is implemented. The old long-window selector
+and console remain confirmed. Neither a successful flush nor a recent QUERY
+acknowledges callback completeness.
 
 Native and output are **process present-start estimates**, aggregating all swap
 chains. The effective ratio exists only for two valid windows from the same
@@ -199,7 +225,9 @@ never provide a numeric rate. Stopped telemetry clears identities and history.
 
 Only the two bound processes retain history (32768 timestamps each by default).
 Time retention is long-window plus delivery allowance, with fixed capacity as a
-second bound. Queue capacity is 8192 records. Overflow invalidates the epoch
+second bound. Additional bounded pending and fast histories support the dual
+views; default managed array payload is approximately 2.75MiB, including the
+8192-record callback queue. Normal events allocate no objects. Overflow invalidates the epoch
 instead of silently biasing rates. New target/session generations reset both
 streams. Process handles and creation-time tokens protect identity; the owner
 checks handle exit and HWND ownership each tick. It refuses to reattach a reused
@@ -210,7 +238,8 @@ epoch. Status observations invalidate readers immediately, before next-tick look
 Each instance creates a unique session name and stops only a successfully owned
 session handle. It never reclaims another instance's session by name. Abnormal
 process death may leave a session requiring operator cleanup. Session loss counters
-are queried once per second; consumer exit is observed immediately. Read-time
+are queried by the flush worker after each request (once per second only when
+explicit flushing is disabled for comparison); consumer exit is observed immediately. Read-time
 health and event-time freshness guards suppress failed or expired measurements.
 [TelemetryFreshness.cs](../telemetry/TelemetryFreshness.cs) checks monotonic
 `readTime - MeasurementTimestamp` against the configured freshness limit, so
@@ -222,8 +251,16 @@ this guard, so automation holds its mode when measurements expire. This does not
 make a delayed long window current: at default publication time it covers events
 roughly 1.25s to 6.25s old. The 2s endpoint freshness limit remains experimental
 and is not a drop-response budget. Shutdown
-cancels and awaits the sampler, stops the owned session, closes the consumer and
+cancels and joins measurement/flush workers, stops the owned session, closes the consumer and
 joins its thread. If the three-second join expires, callback state stays rooted.
+
+Optional fixed-memory pipeline histograms are disabled by default. The standalone
+[Windows utility](../experiments/telemetry-latency/Program.cs) measures callback,
+queue, both publication paths, snapshot reads, endpoint age, flush cadence/cost,
+ordering/loss and workload-marker threshold response. There is no integrated
+Phase 3 controller to time yet. Median/p95/p99 require sufficient samples;
+Windows measurements, ETW buffer behavior, CPU budgets and sub-100ms delivery
+remain acceptance gates, not claims from managed simulation or cross-publishing.
 
 The `asInvoker` manifest and normal hotkey behavior are unchanged. Startup ETW
 failure disables FPS features/automation while scaling remains available. The
@@ -303,7 +340,8 @@ exception to violating apartment/thread ownership.
 | Main thread | Startup, waiting, shutdown |
 | Core STA | Native calls, message pump, registered hotkey |
 | ETW consumer thread | Trace events |
-| Thread-pool timers | FPS sampling, automatic evaluation, console FPS output |
+| Telemetry workers | Serialized queue/measurement/publication owner and separate flush/query worker |
+| Thread-pool timers | Automatic evaluation, console FPS output |
 | Optional polling thread | 20-ms hotkey polling fallback |
 | Native callback context | Status delivery; actual callback thread identity is unverified |
 

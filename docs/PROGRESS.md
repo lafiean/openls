@@ -7,6 +7,14 @@ Analyzed application baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
 ## Current status
 
+Delivery-latency follow-up is implemented on `development/low-latency-telemetry`,
+based directly on reviewed measurement-age fix `789e254`; it remains unmerged.
+Explicit timed flushes and a separately labelled provisional view reduce the
+architectural sources of delay. Actual Windows ETW/drop-response acceptance is
+pending; the user will provide a Windows machine. The existing selector still
+uses conservative confirmed long-window rates. No Phase 3 controller is added.
+See [investigation, results and runbook](./TELEMETRY_LATENCY.md).
+
 Phase 1's isolated diagnostic utility is implemented and merged into main via
 `6d3b4f503b1e87b99c6efcfc11897893481b2a18`; native Windows/GPU capability trials
 remain pending. Phase 2 telemetry implementation, managed checks and performance
@@ -340,6 +348,51 @@ Do not bypass capability gates by labeling capture restarts seamless.
   and freshness defaults against measured response budgets, then select Phase 3
   windows and persistence semantics using event-time evidence. Review/integrate
   remote changes before any later publication of this local branch.
+
+## Low-latency telemetry handoff: 2026-12-02
+
+- Owner: local development agent. Starting checkout was
+  `development/phase3-responsiveness-policy` at `f0996d5`; origin was fetched and
+  the requested dedicated branch was created directly from the latest remote
+  measurement-age fix,
+  [`789e254c5a269d0f39e8819710f5b0765c3f5888`](https://github.com/lafiean/openls/commit/789e254c5a269d0f39e8819710f5b0765c3f5888).
+  Branch: `development/low-latency-telemetry`; this entry accompanies its
+  implementation commit. No merge into main or Phase 3 implementation is included.
+  The independent policy branch remains separate. Three pre-existing staged
+  Finder metadata additions are preserved and excluded from this delivery.
+- Investigation: one-second automatic ETW flush, sparse per-CPU buffers, a
+  thread-pool 100ms owner cadence and fixed 1.25s endpoint holdback are separate
+  sources of delay. Official Microsoft docs and version-pinned PresentMon source
+  justify testing explicit flushing. No undocumented callback-progress barrier,
+  unique event sequence, or hard Windows latency guarantee was inferred.
+- Implemented: normal-priority 20ms explicit flush/query worker; dedicated 10ms
+  measurement owner; bounded per-stream reordering; separately typed 25ms
+  provisional short-window view; unchanged conservative confirmed windows and
+  read-time age guard; uncertainty/loss/generation/identity protections; optional
+  fixed-memory stage histograms; standalone Windows utility with workload-QPC
+  step response analysis. D-030..D-033 record choices; alternatives and tradeoffs
+  are in [TELEMETRY_LATENCY.md](./TELEMETRY_LATENCY.md).
+- Validation: final counts, build/packaging and managed benchmark evidence are
+  recorded in that runbook. Existing 150 assertions are retained verbatim apart
+  from invoking a separate delivery-check file after their result. Fixed and
+  advancing-clock simulations establish measurement behavior only. The advancing
+  clock test caught and protects against moving confirmation beyond the drained
+  event endpoint while QPC advances during publication.
+- Environment: macOS ARM64 with cached SDK 10.0.404/runtime 10.0.15. VS Code task
+  runner returned `No invocation context`; direct build commands are used.
+  Sandboxed Windows compilation stalled after restore; approved compilation
+  outside the sandbox works. No SDK target/dependency/manifest changes.
+- Not run: Windows ETW/QPC/provider correctness, <100ms delivery distributions,
+  workload step response, process/session API behavior, Windows scheduling/loss/
+  overhead/long-run stability, WGC/DXGI integration, native engine or input latency.
+  No connected Windows device was available during implementation; the user says
+  one will be available. No engine hash or native findings exist for this task.
+- Delivery destination: `origin/development/low-latency-telemetry`, never upstream;
+  leave main unmerged. The final session handoff reports the verified remote SHA.
+- Next action: run the Windows comparison when the machine is available. Retain
+  every failed/unavailable/lost/ambiguous trial. Q-024 and release timing budgets
+  remain open; inspect stage evidence and compare the PresentMon service or a
+  cooperative workload channel if the target cannot be achieved.
 
 ## Handoff format
 

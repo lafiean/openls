@@ -320,6 +320,7 @@ for (int ms = 1; ms <= 10_000; ms++)
 finished.Cancel(); Task.WaitAll(readers); passed++;
 
 Console.WriteLine($"PASS: {passed} telemetry checks (simulated streams; no Windows/native runtime calls).");
+Console.WriteLine($"PASS: {DeliveryChecks.Run()} delivery architecture checks (simulated; no Windows latency evidence).");
 
 sealed class FakeClock : IMonotonicClock
 {

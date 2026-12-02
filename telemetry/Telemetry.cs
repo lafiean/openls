@@ -50,7 +50,12 @@ public sealed record StreamMeasurement(double? PresentsPerSecond, int Samples, d
 public sealed record WindowMeasurement(double Seconds, StreamMeasurement Native, StreamMeasurement Output, double? EffectiveRatio);
 public sealed record TelemetrySnapshot(long Timestamp, long MeasurementTimestamp, long Frequency, TargetIdentity? Target,
     TelemetryHealth Health, WindowMeasurement Short, WindowMeasurement Medium, WindowMeasurement Long,
-    long RejectedEvents, long DroppedEvents, long LostBuffers, int RetainedEvents);
+    long RejectedEvents, long DroppedEvents, long LostBuffers, int RetainedEvents)
+{
+    // Separate contract: never substituted for Short/Medium/Long or the legacy Rate facade.
+    public ProvisionalMeasurement? Provisional { get; init; }
+    public long PublishedTimestamp { get; init; } = Timestamp;
+}
 
 /// <summary>
 /// Single writer aggregation. Call lifecycle, Add and Publish from one owner. Readers only
@@ -82,6 +87,7 @@ public sealed class FrameAggregator
 
     public TelemetrySnapshot Latest => Volatile.Read(ref _latest);
     public TelemetryOptions Options => _options;
+    public long StartTimestamp => _start;
 
     public void Begin(TargetIdentity target, Attribution native = Attribution.Unsupported, Attribution output = Attribution.Unsupported)
     {
@@ -126,9 +132,11 @@ public sealed class FrameAggregator
         SetHealth(TelemetryHealth.EventLoss);
     }
 
-    public void Add(long generation, PresentStream stream, long timestamp)
+    public void Add(long generation, PresentStream stream, long timestamp, long? retentionEndpoint = null)
     {
         long now = Now();
+        if (retentionEndpoint is long retain && (retain < _publishedThrough || retain > End(now)))
+            throw new ArgumentOutOfRangeException(nameof(retentionEndpoint));
         History h = stream == PresentStream.Native ? _native : _output;
         if (_health != TelemetryHealth.Running || _target?.Generation != generation || timestamp <= _start)
         { _rejected++; return; }
@@ -136,18 +144,21 @@ public sealed class FrameAggregator
         { _rejected++; SetHealth(TelemetryHealth.ClockError); return; }
         if (timestamp <= _publishedThrough)
         { _rejected++; ReportLoss(1); return; }
-        Prune(h, now);
+        Prune(h, retentionEndpoint ?? End(now));
         if (!h.Add(timestamp)) { ReportLoss(1); return; }
         // Observation establishes process-level DXGI activity, not a specific render chain.
         if (h.Attribution == Attribution.Unsupported) h.Attribution = Attribution.ProcessAggregate;
     }
 
-    public TelemetrySnapshot Publish()
+    public TelemetrySnapshot Publish(long? measurementEndpoint = null)
     {
         long now = Now();
-        Prune(_native, now);
-        Prune(_output, now);
-        var snapshot = Build(now);
+        long end = measurementEndpoint ?? End(now);
+        if (measurementEndpoint.HasValue && (end < _publishedThrough || end > End(now)))
+            throw new ArgumentOutOfRangeException(nameof(measurementEndpoint));
+        Prune(_native, end);
+        Prune(_output, end);
+        var snapshot = Build(now, end);
         _publishedThrough = snapshot.MeasurementTimestamp;
         Volatile.Write(ref _latest, snapshot);
         return snapshot;
@@ -161,30 +172,29 @@ public sealed class FrameAggregator
         return now;
     }
 
-    private void Prune(History h, long now)
+    private void Prune(History h, long endpoint)
     {
-        double cutoff = now - (_options.LongSeconds + _options.MeasurementDelaySeconds) * _clock.Frequency;
+        double cutoff = endpoint - _options.LongSeconds * _clock.Frequency;
         while (h.Count > 0 && h.At(0) <= cutoff) h.RemoveFirst();
     }
 
     private long End(long now) => Math.Max(_start, now - (long)(_options.MeasurementDelaySeconds * _clock.Frequency));
 
-    private TelemetrySnapshot Build(long now) => new(now, End(now), _clock.Frequency, _target, _health,
-        Window(_options.ShortSeconds, now), Window(_options.MediumSeconds, now), Window(_options.LongSeconds, now),
+    private TelemetrySnapshot Build(long now, long? endpoint = null) => new(now, endpoint ?? End(now), _clock.Frequency, _target, _health,
+        Window(_options.ShortSeconds, now, endpoint ?? End(now)), Window(_options.MediumSeconds, now, endpoint ?? End(now)), Window(_options.LongSeconds, now, endpoint ?? End(now)),
         _rejected, _dropped, _lostBuffers, _native.Count + _output.Count);
 
-    private WindowMeasurement Window(double seconds, long now)
+    private WindowMeasurement Window(double seconds, long now, long end)
     {
-        var native = Measure(_native, seconds, now);
-        var output = Measure(_output, seconds, now);
+        var native = Measure(_native, seconds, now, end);
+        var output = Measure(_output, seconds, now, end);
         double? ratio = native.PresentsPerSecond is > 0 && output.PresentsPerSecond is double rate
             ? rate / native.PresentsPerSecond.Value : null;
         return new(seconds, native, output, ratio);
     }
 
-    private StreamMeasurement Measure(History h, double seconds, long now)
+    private StreamMeasurement Measure(History h, double seconds, long now, long end)
     {
-        long end = End(now);
         double coverage = Math.Clamp((end - _start) / (double)_clock.Frequency, 0, seconds);
         double? age = h.Last is long last ? (now - last) / (double)_clock.Frequency : null;
         double cutoff = end - seconds * _clock.Frequency;

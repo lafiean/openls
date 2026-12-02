@@ -36,6 +36,32 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | D-024 | Own uniquely named ETW sessions and never reclaim by shared name. | Stop only the successful instance's session handle; join consumer before releasing callback state. Crashed-process cleanup is an operator task. Windows lifecycle/permission/loss validation remains required. |
 | D-025 | Enforce measurement freshness at consumption using monotonic event time. | The existing rate facade rejects an endpoint older than the configured freshness limit (currently 2s), including delivery allowance plus publication age. Last-event age also advances at read. Unknown/stale rates hold the current mode. The limit is experimental, not a response budget; a new publication cannot renew an old interval. Phase 3 must account for window length as well as endpoint age. |
 
+## Delivery latency decisions
+
+Delivery decisions (2026-12-02, `development/low-latency-telemetry`):
+
+- D-030: Request explicit 20ms ETW flushes with ordinary interruptible waits on a
+  separate worker; retain the one-second automatic timer. Query loss separately
+  after each flush. Preserve default 64KiB buffers until measured comparisons
+  justify smaller ones. Flush completion is not a callback-progress acknowledgment.
+- D-031: Add a separately typed, explicitly provisional short-window delivered
+  count, alongside conservative confirmed windows. Never substitute it into the
+  legacy rate facade, console or recovery/controller decisions. Missing tail
+  events can bias it low; delivery/stall/loss uncertainty suppresses its number.
+  D-021's 1.25s holdback remains for confirmation, not the provisional view.
+- D-032: Sort bounded pending events before the fixed confirmed endpoint. Capture
+  that endpoint once across draining/aggregation/publication. Equal per-process
+  timestamps are ambiguous without a verified unique event key: fail closed
+  rather than silently deduplicate or double-count. Past-endpoint arrivals remain
+  explicit loss. Do not shrink watermarks based only on observed delay percentiles.
+- D-033: Keep fixed-memory pipeline diagnostics disabled normally; validate with
+  a standalone Windows collector and workload QPC markers. No Windows latency
+  success is inferred from macOS tests. Full comparison, costs, limitations and
+  fallback investigations are in [TELEMETRY_LATENCY.md](./TELEMETRY_LATENCY.md).
+
+IDs D-026..D-029 are left available for independent unmerged policy work; this
+delivery adds no Phase 3 logic. Q-024 remains open pending Windows evidence.
+
 ## Open native questions
 
 | ID | Question | Evidence needed / consequence |
