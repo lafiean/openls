@@ -1,14 +1,16 @@
-# Development progress
+# Historical development progress
+
+**Metadata** — Scope: completed handoffs and delivery records. Status: historical; not current instruction. Load: provenance, prior checks, or handoff context. Related: [PROJECT_STATE](../PROJECT_STATE.md), [history README](./README.md).
 
 Last updated: 2026-12-02.
 
 Repository: [lafiean/openls](https://github.com/lafiean/openls).
 Analyzed application baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
-## Current status
+## Status at this record
 
-The [cross-branch onboarding index](./PROJECT_STATE.md) and
-[remote audit](./BRANCH_AUDIT.md) now distinguish main from all unmerged work.
+The [cross-branch onboarding index](../PROJECT_STATE.md) and
+[remote audit](../reference/BRANCH_AUDIT.md) now distinguish main from all unmerged work.
 Verified main is `6d3b4f503b1e87b99c6efcfc11897893481b2a18`, with the Phase 1
 diagnostic merged. Production telemetry replacement, measurement-age correction,
 dual-path delivery and pure responsiveness policy exist on separate feature
@@ -16,11 +18,18 @@ branches. The new policy is not wired into the frontend. Phase 3 and low-latency
 telemetry require reconciliation before a controller consumes provisional input.
 Windows native capabilities, telemetry acceptance and release budgets remain open.
 
+*Dated correction, 2026-12-02 (later same day):* PR #2 merged
+`docs/multi-agent-onboarding`, so current verified main is `e964920`, not
+`6d3b4f5`. The
+[reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md#verified-remote-state)
+re-records every origin head and re-executes the managed suites; the phase and
+branch statements in this document remain accurate.
+
 This main-based documentation delivery contains no feature merge or production
 edit. Historical entries below retain their original branch/publication/test
 scope; “not run” and “local-only” statements there describe those dated tasks.
 Additional branch-specific handoffs are preserved through the
-[audit's immutable links](./BRANCH_AUDIT.md#implementation-deltas-and-preserved-history),
+[audit's immutable links](../reference/BRANCH_AUDIT.md#implementation-deltas-and-preserved-history),
 not replaced with the current summary.
 
 The shared documents are intended for the local development agent and the
@@ -33,12 +42,12 @@ commit/publication status; this initial record does not claim a future commit SH
 - [x] Reviewed the managed FG lifecycle, native interface, FPS monitoring,
   automatic selection, threading, configuration, and performance risks.
 - [x] Distinguished source evidence, repository-reported native behavior, and
-  unverified capabilities in [ARCHITECTURE.md](./ARCHITECTURE.md).
+  unverified capabilities in [ARCHITECTURE.md](../reference/ARCHITECTURE.md).
 - [x] Defined the phased implementation and acceptance gates in
-  [ROADMAP.md](./ROADMAP.md).
+  [ROADMAP.md](../reference/ROADMAP.md).
 - [x] Recorded responsiveness priorities, constraints, and unresolved questions in
-  [DECISIONS.md](./DECISIONS.md).
-- [x] Established project and handoff requirements in [AGENTS.md](../AGENTS.md).
+  [DECISIONS.md](../reference/DECISIONS.md).
+- [x] Established project and handoff requirements in [AGENTS.md](../../AGENTS.md).
 - [x] Verified origin fetch/push points to lafiean/openls and that local main
   matched the remote application baseline before this documentation delivery.
 - [x] Preserved Jossec101/openls as the local upstream remote.
@@ -92,9 +101,9 @@ smoke tests are not evidence for the planned feature.
 ## Next development action
 
 Review existing Phase 2/age/dual-path/Phase 3 work in the
-[recommended integration sequence](./PROJECT_STATE.md#integration-priorities-and-ownership),
+[recommended integration sequence](../PROJECT_STATE.md#integration-priorities-and-ownership),
 claiming a specific task before edits. Have a Windows operator execute the
-[native probe](../experiments/native-fg-probe/README.md) and linked telemetry
+[native probe](../../experiments/native-fg-probe/README.md) and linked telemetry
 runbooks. Resolve timing/native capability gates before Phase 4. Preserve desired
 bypass versus actual capture state; never label capture restarts seamless.
 
@@ -104,7 +113,7 @@ bypass versus actual capture state; never label capture restarts seamless.
   `887597cffef0b1257968cec24549781cc6907f0a`.
 - Branch: `investigation/phase1-native-capabilities`. Scope: builds, dependencies,
   runtime-interface review, native capability test matrix, measurement protocol,
-  and an isolated probe proposal; see [PHASE1.md](./PHASE1.md).
+  and an isolated probe proposal; see [PHASE1.md](../reference/PHASE1.md).
 - Completed: installed a checksum-verified temporary SDK 10.0.404; exported the
   unmodified baseline; built both projects with empty package feeds/cache;
   forced rebuilds without restore and compared DLL/PDB hashes (identical).
@@ -135,14 +144,14 @@ bypass versus actual capture state; never label capture restarts seamless.
   observed. This entry accompanies the implementation commit. No PR/push is
   included in this handoff; the feature branch remains unmerged and is not a
   completed shared baseline.
-- Scope: [standalone diagnostic](../experiments/native-fg-probe/README.md), paired
+- Scope: [standalone diagnostic](../../experiments/native-fg-probe/README.md), paired
   settings trials, watchdog/cancellation, full native-call/callback JSONL records,
   external raw-QPC present-gap analysis, and deterministic checks. The original
   twelve application/probe source/project/manifest files remain unchanged.
 - Baseline: rebuilt the unchanged application before native testing; Release
   build and forced rebuild passed with zero warnings/errors and matching
   same-location DLL/PDB hashes. SDK 10.0.404; no application packages. Detailed
-  evidence and limitations are in [PHASE1.md](./PHASE1.md#8-implemented-diagnostic-utility).
+  evidence and limitations are in [PHASE1.md](../reference/PHASE1.md#8-implemented-diagnostic-utility).
 - Validation: isolated probe/check project builds pass without warnings; 54
   deterministic configuration/scenario assertions and nine Python gap-analysis
   tests pass. Windows x64 framework-dependent probe publish passed using the
@@ -192,7 +201,7 @@ bypass versus actual capture state; never label capture restarts seamless.
 - Pending: access/operator execution on the Windows gaming PC. No Windows
   native call, WGC/DXGI capture, callback/teardown, settings-adoption, presentation
   continuity, or input-latency result was obtained on this Mac. Phase 1 remains
-  in progress; follow the [Windows runbook](../experiments/native-fg-probe/README.md).
+  in progress; follow the [Windows runbook](../../experiments/native-fg-probe/README.md).
 
 ## Phase 1 delivery review: 2026-12-01
 
@@ -208,11 +217,11 @@ bypass versus actual capture state; never label capture restarts seamless.
   passed with zero warnings/errors. All 54 configuration/scenario checks and nine
   Python gap-analysis tests passed. Windows x64 framework-dependent publishing
   passed; the executable and DLL are PE32+ x86-64. SDK 10.0.404, runtime 10.0.15,
-  Python 3.9.6, macOS ARM64. See [PHASE1.md](./PHASE1.md#9-delivery-review-and-repeated-verification)
+  Python 3.9.6, macOS ARM64. See [PHASE1.md](../reference/PHASE1.md#9-delivery-review-and-repeated-verification)
   for source identity, commands, package hashes, and limitations.
 - Verified the original application and existing probe directories still match
   `887597c`. This follow-up updates documentation only; no production behavior or
-  latency-aware controller was added. The [Windows runbook](../experiments/native-fg-probe/README.md)
+  latency-aware controller was added. The [Windows runbook](../../experiments/native-fg-probe/README.md)
   remains the build, packaging, execution, and evidence-classification entry point.
 - Fetched origin and inspected the branch before publication: remote remained at
   `bab7983`, with both existing local commits ahead and no divergent changes.
@@ -247,10 +256,10 @@ bypass versus actual capture state; never label capture restarts seamless.
   `bd7c4f4cbb207cae02f8d623f85776f5740c2ee9`. After fetching all origin/upstream
   branches, created `docs/multi-agent-onboarding` directly from verified
   `origin/main` at `6d3b4f503b1e87b99c6efcfc11897893481b2a18`.
-- Owned files: [PROJECT_STATE.md](./PROJECT_STATE.md), [BRANCH_AUDIT.md](./BRANCH_AUDIT.md),
-  [AGENTS.md](../AGENTS.md), [README.md](../README.md),
-  [ARCHITECTURE.md](./ARCHITECTURE.md), [ROADMAP.md](./ROADMAP.md),
-  [DECISIONS.md](./DECISIONS.md), and this progress record. No source/project,
+- Owned files: [PROJECT_STATE.md](../PROJECT_STATE.md), [BRANCH_AUDIT.md](../reference/BRANCH_AUDIT.md),
+  [AGENTS.md](../../AGENTS.md), [README.md](../../README.md),
+  [ARCHITECTURE.md](../reference/ARCHITECTURE.md), [ROADMAP.md](../reference/ROADMAP.md),
+  [DECISIONS.md](../reference/DECISIONS.md), and this progress record. No source/project,
   dependency, manifest, native binary, license or ignore change is included.
   Three pre-existing staged Finder metadata additions are preserved/excluded.
 - Completed audit: all six origin branches and both upstream branches fetched;
@@ -309,7 +318,7 @@ bypass versus actual capture state; never label capture restarts seamless.
   documentation tip: `efa47fb3d6f63cea2fed73e12a85341478d8b8d8`.
   GitHub comparison confirms two commits ahead, zero behind, eight Markdown paths.
 - Scope: existing documentation delivery plus this progress handoff and a dated
-  [project-state](./PROJECT_STATE.md) integration note. Preserve prior audit
+  [project-state](../PROJECT_STATE.md) integration note. Preserve prior audit
   snapshots and feature-branch history. No production integration is authorized.
 - Checks: all origin/upstream refs fetched; heads match the prior audit.
   Documentation-only scope and whitespace check pass. Relative-link review and
@@ -319,6 +328,44 @@ bypass versus actual capture state; never label capture restarts seamless.
 - Next action: merge the reviewed documentation PR, verify the published main
   head and record exact delivery in the PR merge history. Implementation and
   Windows validation owners remain unassigned; feature branches remain unmerged.
+
+## Telemetry/controller reconciliation review: 2026-12-02
+
+- Task: independent reconciliation review of
+  `development/low-latency-telemetry` (L) and
+  `development/phase3-responsiveness-policy` (P), per the initial familiarization
+  assignment. Owner role: local implementation agent. Scope: review only — no
+  production edit, no feature merge, no native call.
+- Exact starting commit: `origin/main` at
+  `e964920`; branch `docs/telemetry-reconciliation-review`.
+- Affected files: this handoff, the new
+  [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md), a dated
+  [project-state](../PROJECT_STATE.md#reconciliation-review-2026-12-02) note and
+  [decision D-035](../reference/DECISIONS.md#product-operating-region-direction-2026-12-02).
+  A pre-existing unstaged `.gitignore` macOS-metadata addition was preserved and
+  excluded.
+- Verified heads at review: main `e964920`, Phase 2 `2e2ef97`, age fix `789e254`,
+  Phase 3 `728bd8b`, low-latency `bd7c4f4`, Phase 1 `e9d0ebd`. Only Phase 1 is an
+  ancestor of main. P and L share only the age-fix commit `789e254`.
+- Checks actually run (macOS ARM64, SDK 11.0.100, runtime roll-forward to 11.0.0,
+  cached net10.0 reference pack; not the recorded SDK 10.0.404 host):
+  `PASS: 150` telemetry at `789e254`; `PASS: 153` telemetry and `PASS: 4449`
+  policy at `728bd8b` (policy only after adding the missing project reference);
+  `PASS: 150` telemetry + `PASS: 1358` delivery at `bd7c4f4`; a trial merge of P
+  into L compiled the Windows frontend with `EnableWindowsTargeting=true` and
+  passed `153 + 1358 + 4449`.
+- Blockers recorded: the Phase 3 policy-check project does not build as committed;
+  delivery-allowance and confirmation-holdback bounds are mutually inconsistent;
+  the confirmed endpoint is a fixed 1.25 s holdback that flushing cannot shorten;
+  the policy age budget is not cross-validated; provisional telemetry has no
+  policy input. The review quantifies the resulting ~1.5 s protective latency.
+- Checks not run: any Windows execution, native engine loading, ETW attribution or
+  delivery measurement, WGC/DXGI continuity, dedicated input-latency measurement,
+  and SDK 10.0.404 reproduction. No native probe or telemetry acceptance runbook
+  was executed.
+- Next action: authorize the behavior-preserving collector integration (Phase 2 →
+  age fix → L) as a separate task, then separately authorize the policy contract
+  reconciliation. Windows validation ownership remains unassigned.
 
 ## Handoff format
 
@@ -335,3 +382,34 @@ Coordinate ownership when two agents touch the same files. Fetch and inspect
 remote changes before integrating; preserve others' work and never force-push
 shared history to resolve divergence. Commit related documentation updates with
 the behavior they describe.
+
+
+## Context-efficient documentation refactor: 2026-12-02
+
+- Owner: documentation agent. Task: modularize documentation for progressive
+  loading; documentation only, with no production source, feature merge, or native
+  call.
+- Starting base: `e5f5a0c` (`origin/docs/telemetry-reconciliation-review`, which is
+  main `e964920` plus four documentation paths). Branch:
+  `docs/context-efficient-docs`.
+- Content delivery:
+  `98a4d0d63c070286857195c2a1dc1a4c18016ae9` on `origin/docs/context-efficient-docs`.
+  This handoff-record commit is a documentation-only child of that delivery.
+- Scope: `AGENTS.md`, README start links, `docs/INDEX.md`, `docs/ACTIVE_TASKS.md`,
+  Tier 1 subsystem summaries, Tier 2 reference moves, Tier 3 history archive and
+  pre-refactor project-state snapshot, and `docs/reference/CONTEXT_BUDGET.md`.
+  No source/project/manifest/license or feature behavior change.
+- Checks run: 337 relative/anchor links across 23 Markdown files, whitespace
+  (`git diff --check`), credential/private-path scan, line-count preservation for
+  moved documents, and full staged-scope review. No application build, native,
+  ETW, or Windows test was run; this was documentation-only.
+- Measurement: baseline mandatory reading estimated at 36,019 tokens (UTF-8
+  bytes ÷ 4); Tier 0 after refactor is 4,201 including AGENTS.md (2,765 excluding
+  the instruction layer). Routed task loads fall by roughly 54–89%.
+- Limitations: total documentation bytes grew because routing, ownership, and
+  summaries were added; the 1–2k mandatory target was not met while retaining all
+  safety, ABI, coordination, and evidence text. Branch-only runbooks remain
+  commit-pinned on their unmerged branches. No PR or merge is included.
+- Next action: independent review of the documentation branch; implementation and
+  Windows owners remain as listed in [ACTIVE_TASKS](../ACTIVE_TASKS.md). Main
+  remains `e964920`; no feature branch is merged.

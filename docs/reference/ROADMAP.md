@@ -1,14 +1,16 @@
 # Implementation roadmap
 
+**Metadata** — Scope: phases, acceptance criteria, dependencies. Status: current plan; implementation status in [PROJECT_STATE](../PROJECT_STATE.md). Load: planning/acceptance. Related: [DECISIONS](./DECISIONS.md), [VALIDATION](../subsystems/VALIDATION.md).
+
 First feature: latency-aware adaptive frame generation. Prioritize input
 responsiveness and native frame pacing over increased output FPS.
 
 This is a plan, not a statement that implementation or Windows testing has
 completed. See [ARCHITECTURE.md](./ARCHITECTURE.md) for source evidence,
 [DECISIONS.md](./DECISIONS.md) for constraints and open questions, and
-[PROGRESS.md](./PROGRESS.md) for current status.
+[PROJECT_STATE](../PROJECT_STATE.md) for current status and the [archive](../history/PROGRESS_ARCHIVE.md) for handoffs.
 
-Cross-branch status audit: **2026-12-02**. [PROJECT_STATE.md](./PROJECT_STATE.md)
+Cross-branch status audit: **2026-12-02**. [PROJECT_STATE.md](../PROJECT_STATE.md)
 and [BRANCH_AUDIT.md](./BRANCH_AUDIT.md) identify exact remote commits. “Implemented”
 below can mean unmerged managed work; it never substitutes for Windows acceptance.
 This documentation update authorizes no feature merge or production change.
@@ -34,7 +36,7 @@ minimum-FPS eligibility threshold.
 ## Phase 1: Establish native capabilities
 
 Status: in progress. Unmodified-source build/rebuild checks passed; the isolated
-[native FG probe](../experiments/native-fg-probe/README.md) is implemented with
+[native FG probe](../../experiments/native-fg-probe/README.md) is implemented with
 serialized STA calls, paired independent trials, a process watchdog, JSONL
 instrumentation, and external presentation-trace analysis. Deterministic
 configuration/scenario and gap-analysis checks passed. Native Windows/GPU trials
@@ -73,7 +75,7 @@ Status: managed implementation and checks exist, **unmerged**, on
 `development/phase2-fps-telemetry`; measurement-age and dual-path delivery
 follow-ups also exist. Windows acceptance remains pending. This can proceed
 independently of the native capability experiments; it does not close Phase 1.
-See [branch-specific contracts/results](./PROJECT_STATE.md#development-phases-and-reported-checks).
+See [branch-specific contracts/results](../PROJECT_STATE.md#development-phases-and-reported-checks).
 
 Implemented across those branches: monotonic immutable full-window estimates,
 bounded ownership/health/identity, read-time endpoint/event-age correction, and
@@ -83,8 +85,8 @@ undelivered tail can undercount; no protective controller uses it yet. Validate
 or reject the experimental timing settings with actual Windows delivery/drop
 tests. macOS throughput/simulation and Windows x64 packaging cannot do so.
 
-Expected area: [EtwFps.cs](../openls/EtwFps.cs) and FPS integration in
-[Program.cs](../openls/Program.cs).
+Expected area: [EtwFps.cs](../../openls/EtwFps.cs) and FPS integration in
+[Program.cs](../../openls/Program.cs).
 
 - Use monotonic time for durations and define how ETW timestamps/delivery affect
   measurements.
@@ -117,7 +119,7 @@ both branches' tests/settings. See [required integration work](./BRANCH_AUDIT.md
 The requirements below remain the acceptance checklist, not a request to recreate
 that implementation. Windows response budgets and native actuation remain open.
 
-Extract decisions from [AutoFrameGen.cs](../openls/AutoFrameGen.cs) into logic that
+Extract decisions from [AutoFrameGen.cs](../../openls/AutoFrameGen.cs) into logic that
 can run without Windows or the DLL. Inputs should be validated settings, a
 measurement snapshot, monotonic time, user intent, and current policy state.
 Outputs should be desired settings, state, and reason.
@@ -159,9 +161,9 @@ Manual stop/session replacement must invalidate pending work before any settings
 submission. If seamless bypass is unsupported, record the capability blocker;
 an automatic capture restart is not an acceptable silent substitute.
 
-Expected areas: [AutoFrameGen.cs](../openls/AutoFrameGen.cs),
-[CoreThread.cs](../openls/CoreThread.cs), [Profile.cs](../openls/Profile.cs), and
-lifecycle integration in [Program.cs](../openls/Program.cs).
+Expected areas: [AutoFrameGen.cs](../../openls/AutoFrameGen.cs),
+[CoreThread.cs](../../openls/CoreThread.cs), [Profile.cs](../../openls/Profile.cs), and
+lifecycle integration in [Program.cs](../../openls/Program.cs).
 
 - Give one execution context ownership of controller state and profile application.
   Preserve the STA/OLE/message-pump native-call requirement.
@@ -186,9 +188,9 @@ and the verified continuity guarantees.
 
 Status: not started. Depends on the policy and serialized application contracts.
 
-Expected areas: CLI parsing in [Program.cs](../openls/Program.cs), profile mapping
-in [Profile.cs](../openls/Profile.cs), and startup argument handling in
-[Startup.cs](../openls/Startup.cs).
+Expected areas: CLI parsing in [Program.cs](../../openls/Program.cs), profile mapping
+in [Profile.cs](../../openls/Profile.cs), and startup argument handling in
+[Startup.cs](../../openls/Startup.cs).
 
 - Consolidate defaults and fix initial target propagation.
 - Reject nonfinite, out-of-range, fractional integer, and contradictory inputs.
@@ -225,8 +227,8 @@ credentials in artifacts, and documentation matching the shipped feature.
 
 ## Shared delivery workflow
 
-Use [AGENTS.md](../AGENTS.md) for repository-wide requirements and
-[PROJECT_STATE.md](./PROJECT_STATE.md) for onboarding. Coordinate local
+Use [AGENTS.md](../../AGENTS.md) for repository-wide requirements and
+[PROJECT_STATE.md](../PROJECT_STATE.md) for onboarding. Coordinate local
 and GitHub agents through commits and the shared documents. Record the base
 commit, task scope, active branch/PR, checks, blockers, and next action in progress
 updates. Do not claim another agent's unmerged work as completed.

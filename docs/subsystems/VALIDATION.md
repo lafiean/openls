@@ -1,0 +1,113 @@
+# Validation and Windows acceptance
+
+**Metadata** — Scope: managed checks, Windows runbooks, evidence/budget rules.
+Status: current; Windows gates pending. Load: test/release tasks. Related:
+[PHASE1](../reference/PHASE1.md),
+[reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
+[probe runbook](../../experiments/native-fg-probe/README.md),
+[TELEMETRY](./TELEMETRY.md), [POLICY](./POLICY.md).
+
+## Evidence rules
+
+| Label | Establishes |
+|---|---|
+| Source-verified | Code/contract at the cited commit; not native execution |
+| Reported managed result | Committed handoff records a build/check; not rerun here |
+| Simulation | Deterministic clock/event model; not Windows scheduling/ETW/GPU |
+| Native runtime evidence | Engine version/hash + Windows/GPU/workload conditions + observations |
+| Historical report | Original README/comments or earlier handoff |
+| Proposed | Needs separate authorization and acceptance evidence |
+
+Never mark a feature or test complete without evidence. Record checks not run and
+why. macOS results, Windows x64 packaging, and throughput benchmarks do not prove
+Windows delivery latency, GPU performance, settings adoption, capture continuity,
+or input latency. Higher output FPS is not lower input latency.
+
+## Managed checks
+
+Run on the branch containing each project, from the repository root. Assertion
+runners use exit codes; they are not `dotnet test` projects. Check every command.
+
+```sh
+dotnet --info
+dotnet build openls -c Release
+dotnet build probe -c Release
+dotnet build experiments/native-fg-probe -c Release
+dotnet run --project experiments/native-fg-probe-checks -c Release
+python -m unittest discover -s experiments/native-fg-probe -p test_analyze.py
+
+# Phase 2 / age fix / low-latency / Phase 3 descendants:
+dotnet run --project tests/telemetry-checks -c Release
+dotnet run --project experiments/telemetry-perf -c Release
+dotnet build experiments/telemetry-latency -c Release   # low-latency branch
+
+# Phase 3 branch (needs the R-1 project reference fix):
+dotnet build tests/policy-checks -c Release
+dotnet run --project tests/policy-checks -c Release --no-build
+```
+
+Recorded counts (branch-specific, not additive): Phase 1 `54` config/scenario +
+`9` Python; Phase 2 `126`; age fix `150`; low-latency `150` + `1358`; Phase 3
+`4449` policy + `153` telemetry. The reconciliation review re-ran `150` (age),
+`153` (Phase 3), `150 + 1358` (low-latency), and `153 + 1358 + 4449` on a trial
+merge, after adding the missing policy-check reference. Reproduce with SDK
+10.0.404/runtime 10.0.15 where possible; later hosts used SDK 11.0.100 with
+roll-forward and are not a reproduction. Offline builds need cached reference
+packs; cross-publish needs the Windows x64 apphost pack.
+
+Packaging (not execution):
+
+```sh
+dotnet publish openls -c Release -r win-x64 --self-contained false -o openls/bin/win-x64
+dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-contained false -o experiments/native-fg-probe/bin/win-x64
+dotnet publish experiments/telemetry-latency -c Release -r win-x64 --self-contained false -o experiments/telemetry-latency/bin/win-x64
+```
+
+## Windows handoff and evidence checklist
+
+Use native Windows x64 with a suitable GPU/driver/display, a licensed installed
+engine, .NET 10 SDK/runtime, a controlled workload, and measurement privileges.
+A VM or compatibility layer needs separate graphics/ABI validation.
+
+Record: exact commit/SDK/runtime, Windows build, CPU/GPU/driver, display/refresh
+and VRR state, workload/render PID/HWND/swap chains, engine version/SHA-256, full
+settings, observer version, trace settings/loss, and elevation/group membership.
+Keep unrelated/private titles out of reports.
+
+Required gates:
+
+1. **Phase 1 capability matrix.** Verify exports and ABI against the installed
+   engine; test target, fixed multiplier, mode, and FG type independently; test
+   FG off/on and multiplier one separately; determine resource recreation and
+   asynchronous behavior; record what can be observed/acknowledged. Run WGC and
+   DXGI separately. A call return, active status, or continuous presents do not
+   prove capture-resource preservation.
+2. **Telemetry attribution/clock.** Verify provider GUID, event ID/version,
+   keyword, raw-QPC units/frequency/epoch, one count per present start, and
+   observer agreement. Exclude stop events and unrelated same-ID providers.
+3. **Telemetry health/lifecycle.** Test warmup, valid zero, stale, trace failure,
+   permission failure, event loss, clock faults, target exit/PID reuse, rapid
+   replacement, session ownership, and teardown. Trace failure must never become
+   zero game FPS.
+4. **Delivery/drop response (Q-024).** Measure event→callback, allowance,
+   publication→read, endpoint age, window replacement, and decision delay under
+   idle/CPU/GPU/competing-ETW load. Include p50/p95/p99/max. Validate or reject the
+   1.25 s holdback, 2 s freshness, 25/100 ms publication, and policy age budget.
+5. **Continuity and cost.** Test transitions, focus changes, target closure,
+   permissions, shutdown, memory/CPU/GPU cost, and long runs. Preserve failed and
+   unavailable trials.
+6. **Input latency.** Use a dedicated measurement; output FPS and present-rate
+   ratios are not latency evidence.
+
+Agree numeric response/pacing/overhead/latency budgets from measured baselines
+before accepting defaults. `<100 ms` delivery and ~250 ms protective observation
+are investigation targets, not obtained results. Do not claim seamless bypass or
+strict instantaneous caps without native evidence.
+
+## Documentation validation
+
+For docs-only work: verify every relative link and heading anchor resolves, check
+whitespace and content for credentials/private paths, and inspect the complete
+staged diff for scope. Update the [INDEX](../INDEX.md) routing/ownership tables
+when a document moves or changes authority. Update the context budget measurements
+when Tier 0 pages change materially.
