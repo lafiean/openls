@@ -11,14 +11,15 @@ work. Detailed ancestry/evidence: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md),
 
 ## Verified baseline and branches
 
-Shared baseline `origin/main` = `e964920` (PR #2). This refactor starts from the
-published docs branch `origin/docs/telemetry-reconciliation-review` = `e5f5a0c`
-(main plus four docs paths; no production change). Phase 1 diagnostic
-`e9d0ebd` is an ancestor of main. Unmerged: Phase 2 `2e2ef97`, age fix `789e254`,
-Phase 3 `728bd8b`, low-latency `bd7c4f4`. Phase 3 and low-latency share only the
-age-fix ancestry; neither is merged. Upstream: `main` `a382695`, `openls-hdr`
-`ecb34f5` (not integrated). The context-efficient docs refactor is published on
-`docs/context-efficient-docs` at `98a4d0d`; local backup refs are provenance, not
+Shared baseline at this record: `origin/main` = `c53ea31` (reconciliation
+corrections), following `c4db6af` (PR #3 merged the context-efficient docs
+refactor). The original docs branch was based on `e5f5a0c`, which was main
+`e964920` plus four documentation paths; no production change was involved. Phase
+1 diagnostic `e9d0ebd` is an ancestor of main. Unmerged: Phase 2 `2e2ef97`, age
+fix `789e254`, Phase 3 `728bd8b`, low-latency `bd7c4f4`. Phase 3 and low-latency
+share only the age-fix ancestry; neither is merged. Upstream: `main` `a382695`,
+`openls-hdr` `ecb34f5` (not integrated). A documentation-only delivery-record
+follow-up commit is the resulting main tip; local backup refs are provenance, not
 deliveries.
 
 ## Objective and boundaries

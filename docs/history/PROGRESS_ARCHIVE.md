@@ -420,3 +420,31 @@ the behavior they describe.
 - Next action: independent review of the documentation branch; implementation and
   Windows owners remain as listed in [ACTIVE_TASKS](../ACTIVE_TASKS.md). Main
   remains `e964920`; no feature branch is merged.
+
+
+## Reconciliation corrections: 2026-12-02
+
+- Owner: documentation agent. Task: apply accepted corrections to the
+  context-efficient documentation; no production source or feature merge.
+- Starting base: `origin/main` `c4db6af`. Branch:
+  `docs/reconciliation-corrections`.
+- Content delivery:
+  `c53ea31d5028f2a21a19c9d4785b1e73bd226f36`; merged to main by fast-forward
+  (`c4db6af..c53ea31`). A documentation-only delivery-record follow-up is the
+  final main tip; the content commit remains `c53ea31`.
+- Changes: correct R-2 (provisional delivery tolerance and confirmed holdback are
+  independent); define fresh-provisional protective precedence with confirmed
+  recovery after the protective event and no provisional recovery/generation/
+  increased targets; add D-036; preserve the original review with dated
+  corrections; update PROJECT_STATE, ACTIVE_TASKS, INDEX, TELEMETRY, POLICY,
+  INTEGRATION, VALIDATION, and the context budget.
+- Ownership check: no `integration/*` remote branch and no open integration PR
+  existed at 2026-12-02; INT-001/INT-002 remain unassigned. DOCS-002/DOCS-003 are
+  complete.
+- Checks: 348 relative/anchor links across 23 Markdown files; whitespace;
+  credential/private-path scan; full diff docs-only. No application build,
+  native, ETW, or Windows test was run.
+- Remaining blockers: R-1 and R-3..R-7; Windows capability/delivery acceptance;
+  native actuation. No feature branch is merged.
+- Next action: claim INT-001/INT-002 under separate authorization and implement
+  the corrected protective precedence with combined tests.

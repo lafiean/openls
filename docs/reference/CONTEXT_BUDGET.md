@@ -20,8 +20,8 @@ Baseline is the pre-refactor documentation at
 
 | Set | Baseline bytes | Baseline est. tokens | After bytes | After est. tokens |
 |---|---|---|---|---|
-| AGENTS + index/state/ownership | 144,075 | 36,019 | 18,177 | 4,544 |
-| Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 12,431 | 3,108 |
+| AGENTS + index/state/ownership | 144,075 | 36,019 | 18,029 | 4,507 |
+| Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 12,283 | 3,071 |
 
 Baseline mandatory set: AGENTS, PROJECT_STATE, BRANCH_AUDIT, ARCHITECTURE,
 ROADMAP, DECISIONS, PROGRESS, README. After set: AGENTS, INDEX, PROJECT_STATE,
