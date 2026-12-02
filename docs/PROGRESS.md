@@ -301,6 +301,25 @@ bypass versus actual capture state; never label capture restarts seamless.
   the final delivery reply reports that tip SHA. Next task/Windows ownership
   remains unassigned as described above; no implementation or merge is inferred.
 
+## Documentation merge handoff: 2026-12-02
+
+- Owner: current Codex merge agent, explicitly authorized by the user to merge
+  only `docs/multi-agent-onboarding` into `main` through the GitHub connector.
+- Exact starting main: `6d3b4f503b1e87b99c6efcfc11897893481b2a18`;
+  documentation tip: `efa47fb3d6f63cea2fed73e12a85341478d8b8d8`.
+  GitHub comparison confirms two commits ahead, zero behind, eight Markdown paths.
+- Scope: existing documentation delivery plus this progress handoff and a dated
+  [project-state](./PROJECT_STATE.md) integration note. Preserve prior audit
+  snapshots and feature-branch history. No production integration is authorized.
+- Checks: all origin/upstream refs fetched; heads match the prior audit.
+  Documentation-only scope and whitespace check pass. Relative-link review and
+  GitHub mergeability/head verification are required before merging.
+- Existing three staged Finder metadata additions remain local and excluded.
+  No application/native tests are required for this documentation-only merge.
+- Next action: merge the reviewed documentation PR, verify the published main
+  head and record exact delivery in the PR merge history. Implementation and
+  Windows validation owners remain unassigned; feature branches remain unmerged.
+
 ## Handoff format
 
 For each task, append or update a concise entry containing:
