@@ -13,6 +13,11 @@ and pure-policy implementations remain unmerged. Use [PROJECT_STATE.md](../PROJE
 for exact branch heads and [the reconciliation section below](#cross-branch-architecture-and-reconciliation)
 before applying any baseline defect or “proposed” statement to a feature branch.
 
+Delivery update: `development/low-latency-telemetry`, based on measurement-age fix
+`789e254`. Section 3 now describes explicit flushing and separate provisional/
+confirmed views. [Investigation and Windows runbook](./TELEMETRY_LATENCY.md) record
+official/upstream evidence, alternatives, instrumentation and unverified targets.
+
 Development repository: [lafiean/openls](https://github.com/lafiean/openls).
 Original project: [Jossec101/openls](https://github.com/Jossec101/openls).
 
@@ -77,7 +82,7 @@ automatic policy and optional console FPS output.
 | [Profile.cs](../../openls/Profile.cs) | `Default`, `Apply`, `ParseCaptureApi`: profile values and native argument mapping |
 | [CoreThread.cs](../../openls/CoreThread.cs) | `Start`, `ThreadMain`, `RunPump`, `DrainQueue`, `Invoke`, `Post`, `Dispose`: native thread ownership |
 | [AutoFrameGen.cs](../../openls/AutoFrameGen.cs) | `Options`, `Evaluate`, `BeginSwitch`, `AdvanceSwitch`, `CurrentMode`: automatic mode selection and restart sequence |
-| [EtwFps.cs](../../openls/EtwFps.cs) | `Start`, `OnEvent`, `Sample`, `Ring.Rate`, `Rate`, `StopByName`, `Dispose`: ETW and rolling process rates |
+| [EtwFps.cs](../../openls/EtwFps.cs) | `Start`, `OnEvent`, `SampleLoop`, `FlushLoop`, `Snapshot`, `Rate`, `Dispose`: ETW collection adapter for the portable telemetry library |
 | [Hotkey.cs](../../openls/Hotkey.cs) | `RegisterHotkeyEngine`, `PollHotkeyEngine`: registered hotkey and polling fallback |
 | [Startup.cs](../../openls/Startup.cs) | `Install`, `Uninstall`: per-user startup command registration |
 | [app.manifest](../../openls/app.manifest) | `asInvoker`, PerMonitorV2, Windows compatibility declarations |
@@ -156,53 +161,112 @@ That is not evidence that active live updates preserve capture resources.
 having been observed with the existing `--fps-dump` diagnostic. They were not
 revalidated in this analysis.
 
-A dedicated thread consumes events. Counts are accumulated per PID, and a timer
-samples cumulative counts every 250 ms into locked rings. `Ring.Rate` computes
-the count difference divided by elapsed sample time.
+The single `ProcessTrace` consumer reads header PID/provider/ID/raw QPC only.
+Matching target/output records enter a fixed SPSC queue; no normal-path dictionary,
+logging, payload parsing, process lookup, or lock is used there. Callback QPC is
+also captured in each queued value record. A dedicated measurement thread owns
+aggregation, process handles and publication; its interruptible wait requests
+10ms. A separate normal-priority worker requests explicit ETW flushes and loss
+queries every 20ms, independent of the one-second automatic flush timer.
+Neither worker overlaps itself, spins, changes priority or changes timer resolution.
+`--fps-dump` alone maintains capped
+diagnostic dictionaries (256 PIDs and 256 event keys); its whole-collection rates
+are unqualified diagnostics and are not controller inputs.
 
-The default five-second configuration allocates 20 slots, spanning approximately
-4.75 seconds once full at the nominal sampling interval. A rate becomes available
-after only two samples; a full averaging window is not required before control.
+The immutable object graph contains publication timestamp, measurement endpoint,
+clock frequency, separate computation/publication timestamps, target HWND/generation, both PID/creation-time identities,
+collection health, three windows, counts, coverage seconds/fraction, last-event
+age, attribution, validity, ratio, and resource/loss counters. Publication is an
+atomic reference write; readers retain snapshots without locks or mutable arrays.
+An optional separately typed `Provisional` view is part of that immutable graph;
+it never replaces the confirmed windows or the legacy rate facade.
+All durations use an injectable monotonic clock. UTC process creation time is
+only an identity token. Windows requests raw QPC records, sharing Stopwatch's
+clock domain; that integration still needs Windows verification.
 
-| Console metric | Actual measurement |
-|---|---|
-| Real/native FPS | Present submissions by the target window's owning PID |
-| Generated/output FPS | Present submissions by the frontend PID |
-| Effective multiplier | Output-process rate divided by target-process rate |
+Windows experimental confirmed defaults are 250ms/1s/5s windows, 100ms publication, a 2s
+last-event freshness limit, and a 1.25s event-delivery allowance. A rate counts
+events in `(measurementEnd - window, measurementEnd]` divided by the full window.
+The endpoint is captured owner time minus the allowance, clamped to target start;
+publication time is recorded separately.
+Only full windows are eligible. The delivery owner sorts per-stream pending events
+before the confirmed endpoint and uses that exact drained endpoint even if QPC
+advances during processing. Late records crossing it invalidate the epoch;
+same-stream equal timestamp keys are ambiguous and fail closed. Future timestamps
+or clock reversal also invalidate it. The underlying aggregator retains its strict
+ordering contract. The allowance is a hypothesis for testing buffered ETW
+delivery, not a verified bound or a latency budget. It adds to detection delay.
 
-Output FPS includes native-derived and interpolated output presentations. It is
-not a count of synthetic frames alone. Present-start activity does not prove
-successful display, distinct rendered content, or capture consumption.
+The fast view counts delivered event times over the short window ending now,
+published nominally every 25ms. It is always provisional: an undelivered tail
+can bias the count downward. Per-stream statuses distinguish warmup, unsupported,
+available, delivery uncertainty, stopped and fault. Full coverage, recent event
+and loss-query evidence, no backlog and no recent delivery/owner stall beyond
+100ms are required for numbers. Delayed delivery suppresses numbers for a full
+short window; reads also age endpoint/event/loss-check evidence. No dynamic
+watermark or recovery/control use is implemented. The old long-window selector
+and console remain confirmed. Neither a successful flush nor a recent QUERY
+acknowledges callback completeness.
+
+Native and output are **process present-start estimates**, aggregating all swap
+chains. The effective ratio exists only for two valid windows from the same
+target epoch with a positive native denominator. It does not prove settings
+adoption, synthetic-frame identity, displayed cadence, input latency, or a strict
+FG cap. Child renderers, multi-chain isolation, Vulkan/OpenGL and displayed-frame
+attribution remain unsupported. The library computes interval count, mean,
+minimum, maximum and population standard deviation only when a caller provides
+reliably isolated single-swap-chain events. The current header-only Windows
+adapter never claims that attribution; its frame-time statistics remain null.
 
 Attribution and quality limitations:
 
-- All swap chains in a PID are aggregated.
-- Window ownership can differ from rendering-process ownership, including browser
-  and Electron GPU subprocesses.
-- Only DXGI is enabled. A DxgKrnl identifier exists but is unused; broader
-  Vulkan/OpenGL coverage is not implemented.
-- Normal counting filters event ID without provider identity. Additional providers
-  would require a provider-aware filter to avoid false counts.
-- Although QPC timestamps are requested for ETW, averaging uses `DateTime.UtcNow`
-  at sampling time. Clock changes, event delivery, and timer scheduling affect it.
-- There is no last-event age, confidence, full-window readiness, frame-time
-  distribution, displayed-frame tracking, or reported event-loss health.
-- PID histories are not removed or reset for termination/reuse.
-- Rates can reflect different warmup histories and mix activity across mode
-  transitions, weakening the effective-multiplier estimate.
+Only the two bound processes retain history (32768 timestamps each by default).
+Time retention is long-window plus delivery allowance, with fixed capacity as a
+second bound. Additional bounded pending and fast histories support the dual
+views; default managed array payload is approximately 2.75MiB, including the
+8192-record callback queue. Normal events allocate no objects. Overflow invalidates the epoch
+instead of silently biasing rates. New target/session generations reset both
+streams. Process handles and creation-time tokens protect identity; the owner
+checks handle exit and HWND ownership each tick. It refuses to reattach a reused
+PID under the old request; a new off/on or target request is required. Buffered
+events predating binding and old-generation queue records cannot enter the new
+epoch. Status observations invalidate readers immediately, before next-tick lookup.
 
-If `ProcessTrace` exits, `Running` is not cleared. The sampling timer can continue
-sampling unchanged counts, making trace failure resemble a game falling to zero
-FPS. Runtime health must be separate from a numeric zero rate.
+Each instance creates a unique session name and stops only a successfully owned
+session handle. It never reclaims another instance's session by name. Abnormal
+process death may leave a session requiring operator cleanup. Session loss counters
+are queried by the flush worker after each request (once per second only when
+explicit flushing is disabled for comparison); consumer exit is observed immediately. Read-time
+health and event-time freshness guards suppress failed or expired measurements.
+[TelemetryFreshness.cs](../../telemetry/TelemetryFreshness.cs) checks monotonic
+`readTime - MeasurementTimestamp` against the configured freshness limit, so
+delivery allowance and publication age share the same budget. It also adds time
+since publication to each stream's last-event age. Expiry clears affected rates,
+frame times and ratios without changing the stored snapshot; inconsistent clock
+domains or future endpoints are clock errors. The existing `Rate` facade uses
+this guard, so automation holds its mode when measurements expire. This does not
+make a delayed long window current: at default publication time it covers events
+roughly 1.25s to 6.25s old. The 2s endpoint freshness limit remains experimental
+and is not a drop-response budget. Shutdown
+cancels and joins measurement/flush workers, stops the owned session, closes the consumer and
+joins its thread. If the three-second join expires, callback state stays rooted.
 
-The fixed ETW session name is `openlsFps`. Startup and shutdown stop that name,
-which can interfere with another frontend instance. The current single-instance
-check only warns and releases its mutex handle; it does not prevent this case.
+Optional fixed-memory pipeline histograms are disabled by default. The standalone
+[Windows utility](../../experiments/telemetry-latency/Program.cs) measures callback,
+queue, both publication paths, snapshot reads, endpoint age, flush cadence/cost,
+ordering/loss and workload-marker threshold response. There is no integrated
+Phase 3 controller to time yet. Median/p95/p99 require sufficient samples;
+Windows measurements, ETW buffer behavior, CPU budgets and sub-100ms delivery
+remain acceptance gates, not claims from managed simulation or cross-publishing.
 
-The manifest requests `asInvoker`; it does not automatically obtain ETW privileges.
-On session startup failure, FPS features and automatic FG are disabled while the
-normal hotkey path remains available. Startup registration does not guarantee
-that ETW access will be available at sign-in.
+The `asInvoker` manifest and normal hotkey behavior are unchanged. Startup ETW
+failure disables FPS features/automation while scaling remains available. The
+existing controller now receives null until a complete, fresh long window exists,
+and during failures or target changes; its policy/settings logic is unchanged.
+The former wall-clock rings, indefinite PID maps and shared fixed session name
+are historical baseline defects replaced by this implementation. Windows
+acceptance, process API behavior and shutdown guarantees remain pending runtime
+evidence; managed checks do not establish them.
 
 ## 4. Existing automatic and adaptive logic
 
@@ -273,7 +337,8 @@ exception to violating apartment/thread ownership.
 | Main thread | Startup, waiting, shutdown |
 | Core STA | Native calls, message pump, registered hotkey |
 | ETW consumer thread | Trace events |
-| Thread-pool timers | FPS sampling, automatic evaluation, console FPS output |
+| Telemetry workers | Serialized queue/measurement/publication owner and separate flush/query worker |
+| Thread-pool timers | Automatic evaluation, console FPS output |
 | Optional polling thread | 20-ms hotkey polling fallback |
 | Native callback context | Status delivery; actual callback thread identity is unverified |
 

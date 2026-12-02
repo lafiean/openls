@@ -325,7 +325,7 @@ public static class Program
             return;
         }
         _fps.SetTarget(_lastStatus != 0 ? _targetHwnd : IntPtr.Zero);
-        Log($"FPS: ETW collection started (window {window:0.#}s; 100ms snapshots, experimental 1.25s delivery allowance). native/output = process present-start estimates.");
+        Log($"FPS: ETW collection started (window {window:0.#}s; 20ms flush requests, 100ms confirmed snapshots, experimental 1.25s confirmation delay). native/output = process present-start estimates.");
 
         if (fpsLineMs > 0)
             _fpsLineTimer = new Timer(_ => FpsLine(), null, fpsLineMs, fpsLineMs);

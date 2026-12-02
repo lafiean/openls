@@ -37,14 +37,16 @@ below; this summary preserves their IDs and evidence scope.
 | D-017 | Use external per-present observation for the isolated probe, without changing production ETW telemetry. | The declared native ABI has no per-frame/settings readback. Analyze independently attributed PID/swap-chain records on a verified raw-QPC clock. Callback activity and void ApplySettings returns are not adoption acknowledgments. |
 | D-018 | Bound diagnostic native calls with a parent watchdog and retain failure evidence. | The unchanged STA dispatcher can wait indefinitely. A shared cancellation event prevents later submissions after Ctrl+C; forced termination applies only to the owned worker tree and is a failed trial, never automatic capture recovery. |
 
-## Unmerged telemetry and policy decisions
+## Telemetry and policy decisions
 
-The following summarize existing branch decisions, not new implementation in
-this documentation task. See the original
+The following summarize existing branch decisions. D-019..D-025 and D-030..D-033
+are integrated on `integration/telemetry-controller`; D-026..D-028 remain
+Phase 3 policy work on their unmerged branch. See the original
 [Phase 2/age decision record](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/docs/DECISIONS.md),
 [Phase 3 record](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/DECISIONS.md),
 and [low-latency record](https://github.com/lafiean/openls/blob/bd7c4f4cbb207cae02f8d623f85776f5740c2ee9/docs/DECISIONS.md).
-Below, P means the Phase 3 branch and L means the low-latency branch.
+Below, P means the Phase 3 branch and L means the low-latency branch. Detailed
+D-030..D-033 text is in [Delivery latency decisions](#delivery-latency-decisions).
 
 | ID | Direction and scope | Remaining limitation |
 |---|---|---|
@@ -58,10 +60,6 @@ Below, P means the Phase 3 branch and L means the low-latency branch.
 | D-026 | Separate measurement validity from independent controller-age suitability; preserve read guard | Pure policy only. Its integer-second EtwFlushSeconds option must be reconciled with explicit millisecond flushing |
 | D-027 | Missing/invalid/unsuitable evidence requests desired bypass; protection overrides dwell; recovery requires bands, advancing endpoints/new activity, persistence and bounded gaps | Resolves Q-014/Q-015 for pure policy only; no native application |
 | D-028 | Estimated request `min(target, measured native FPS * cap)`; cap one means desired bypass; intent/target/settings changes reset recovery | Fractional inputs are abstract managed calculations, not native accepted values or instantaneous guarantees |
-| D-030 | Separate explicit 20ms flush/query worker; keep automatic timer, default buffers pending evidence | Successful flush/query is not callback-completeness acknowledgment |
-| D-031 | Separately typed provisional delivered-count view alongside confirmed windows; no legacy reader/controller adoption in L | Downward bias is possible. Future protective use requires a separate reconciled contract; never treat fast data as confirmed recovery |
-| D-032 | Bounded per-stream reordering before a frozen confirmed endpoint; equal timestamp ambiguity fails closed | No guessed deduplication or dynamic watermark shrinking; late events invalidate epoch |
-| D-033 | Optional bounded diagnostics and standalone Windows comparison utility | Disabled normally; macOS tests establish no Windows latency success |
 
 D-029 is unused at this audit. L's reservation of D-026..D-029 predates discovery
 of P's assigned D-026..D-028; do not reuse those assigned IDs or discard either
@@ -116,6 +114,33 @@ independently authorize recovery, generation, or increased output targets. This
 supersedes the R-2 interpretation in the 2026-12-02 reconciliation review, which
 is retained as historical evidence. Native actuation and Windows budgets remain
 open.
+
+## Delivery latency decisions
+
+Delivery decisions (2026-12-02, `development/low-latency-telemetry`):
+
+- D-030: Request explicit 20ms ETW flushes with ordinary interruptible waits on a
+  separate worker; retain the one-second automatic timer. Query loss separately
+  after each flush. Preserve default 64KiB buffers until measured comparisons
+  justify smaller ones. Flush completion is not a callback-progress acknowledgment.
+- D-031: Add a separately typed, explicitly provisional short-window delivered
+  count, alongside conservative confirmed windows. Never substitute it into the
+  legacy rate facade, console or recovery/controller decisions. Missing tail
+  events can bias it low; delivery/stall/loss uncertainty suppresses its number.
+  D-021's 1.25s holdback remains for confirmation, not the provisional view.
+- D-032: Sort bounded pending events before the fixed confirmed endpoint. Capture
+  that endpoint once across draining/aggregation/publication. Equal per-process
+  timestamps are ambiguous without a verified unique event key: fail closed
+  rather than silently deduplicate or double-count. Past-endpoint arrivals remain
+  explicit loss. Do not shrink watermarks based only on observed delay percentiles.
+- D-033: Keep fixed-memory pipeline diagnostics disabled normally; validate with
+  a standalone Windows collector and workload QPC markers. No Windows latency
+  success is inferred from macOS tests. Full comparison, costs, limitations and
+  fallback investigations are in [TELEMETRY_LATENCY.md](./TELEMETRY_LATENCY.md).
+
+D-026..D-028 remain the Phase 3 pure-policy decisions and are not part of this
+collector delivery; D-029 is unused. This delivery adds no Phase 3 logic and no
+controller adoption. Q-024 remains open pending Windows evidence.
 
 ## Open native questions
 

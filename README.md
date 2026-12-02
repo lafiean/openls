@@ -65,7 +65,7 @@ GPU adapters (gpuId):
   [0] NVIDIA GeForce RTX 3090
 Displays (displayId):
   [0] 3840x2160 (NVIDIA GeForce RTX 3090)
-FPS: ETW collection started (window 5s; 100ms snapshots, experimental 1.25s delivery allowance). native/output = process present-start estimates.
+FPS: ETW collection started (window 5s; 20ms flush requests, 100ms confirmed snapshots, experimental 1.25s confirmation delay). native/output = process present-start estimates.
 auto-fg: LSFG3 adaptive@144 while source >= 60 fps, else fixed x2 (x3 when x3 fits under the target) | band +/-5 fps, dwell 20s
 hotkey engine: RegisterHotKey - active: Ctrl+Alt+S
 default profile: scale x1.5 | type off (raw scale) | LSFG3 adaptive (target 144, multiplier x2) | sync default | gsync true | capture WGC | fps counter true | gpu 0 display 0
@@ -182,13 +182,22 @@ Notes:
   DXGI are another blind spot. Broader API coverage would need separately
   validated provider parsing; it is not implemented here.
 
-The Phase 2 implementation publishes immutable 250ms/1s/5s rolling snapshots at
-a proposed 100ms cadence. Those are experimental defaults; the console and
-existing automatic selector use the configured long window. Windows buffering
-is handled with an experimental 1.25s measurement delay. Default long-window
+The collector now requests explicit ETW flushes nominally every 20ms and drains
+events on a dedicated measurement thread. It publishes confirmed immutable
+250ms/1s/5s rolling measurements nominally every 100ms. The console and existing
+automatic selector still use the configured long window, with an experimental
+1.25s confirmation delay. Default long-window
 warmup therefore takes about 6.25s after target binding, plus scheduling delay.
-A 100ms snapshot cadence does not imply 100ms event delivery or drop detection.
+A flush request or publication cadence does not guarantee event delivery or drop detection.
 `--fps-window` below one second also shortens the other windows to fit.
+
+A separate provisional API view publishes nominally every 25ms without that
+holdback, with explicit delivery uncertainty. Undelivered events can bias it
+downward; it is not confirmed FPS and is not used by the existing selector or
+console rates. No new protective controller is implemented. Windows delivery
+improvements remain unverified. The [latency investigation and standalone Windows
+utility](docs/TELEMETRY_LATENCY.md) describe comparisons, diagnostics, and remaining
+acceptance tests; diagnostic histograms are disabled normally.
 
 At each read, the console and automatic selector enforce the experimental 2s
 freshness limit against the **measurement endpoint**, including the delivery

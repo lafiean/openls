@@ -86,6 +86,28 @@ Measure("event + 100ms snapshots (1000 events/s)", events, () => {
         }
     };
 });
+
+foreach (bool instrumented in new[] { false, true })
+{
+    Measure($"dual-path event + 25ms provisional/100ms confirmed (diagnostics={instrumented})", events, () => {
+        var clock = new BenchClock();
+        var diagnostics = instrumented ? new PipelineDiagnostics(clock.Frequency, 8192) : null;
+        var frames = new DeliveryMeasurements(clock, new(MeasurementDelaySeconds: 1.25), diagnostics: diagnostics);
+        frames.Begin(new(1, 1, new(10, 100), new(20, 200)));
+        return () => {
+            for (int i = 1; i <= events; i++)
+            {
+                clock.Now = i * 1000L;
+                diagnostics?.EventToCallback.Record(0);
+                frames.LossChecked(clock.Now);
+                frames.Add(new(1, PresentStream.Native, clock.Now, clock.Now));
+                if (i % 25 == 0) checksum += frames.Publish(i % 100 == 0).Provisional!.PendingEvents;
+            }
+            if (frames.Latest.Health != TelemetryHealth.Running) throw new Exception("dual-path benchmark lost events");
+        };
+    });
+}
+
 Console.WriteLine($"Checksum={checksum}; results characterize this managed host only; no Windows, ETW, GPU or latency evidence.");
 
 sealed class BenchClock : IMonotonicClock

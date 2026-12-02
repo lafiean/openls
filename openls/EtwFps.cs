@@ -107,6 +107,9 @@ public sealed class EtwFps : IDisposable
     private readonly bool _dump;
     private readonly IMonotonicClock _clock = new StopwatchClock();
     private readonly FrameAggregator _frames;
+    private readonly DeliveryMeasurements _measurements;
+    private readonly DeliveryOptions _delivery;
+    public PipelineDiagnostics? Diagnostics { get; }
     private readonly PresentEventQueue _events;
     private readonly string _sessionName = $"openlsFps-{Environment.ProcessId}-{Guid.NewGuid():N}";
     private readonly ConcurrentDictionary<(Guid, int), long> _dumpCounts = new();
@@ -116,13 +119,14 @@ public sealed class EtwFps : IDisposable
     private ulong _session, _trace = InvalidHandle;
     private IntPtr _loggerName;
     private Thread? _processThread;
-    private Task? _sampler;
+    private Thread? _sampler, _flushThread;
     private bool _started, _stopped;
     private int _traceHealth = (int)TelemetryHealth.Stopped;
     private string? _error;
     private Request _request = new(0, 0);
     private Binding? _binding;
     private long _dumpStart, _sampledGeneration = -1;
+    private long _lossCheckTimestamp, _etwEventsLost, _etwBuffersLost;
     public long RawEvents;
     public int ProcessTraceRc = -1;
     public ulong TraceHandle => _trace;
@@ -134,7 +138,8 @@ public sealed class EtwFps : IDisposable
         {
             // A new publication can describe an old event-time interval. Include delivery
             // allowance and time since publication in the freshness budget used by Rate().
-            var s = TelemetryFreshness.AtRead(_frames.Latest, _clock, _frames.Options.StaleSeconds);
+            var s = TelemetryFreshness.AtRead(_measurements.Latest, _clock, _frames.Options.StaleSeconds,
+                _delivery.MaximumDeliverySeconds);
             var request = Volatile.Read(ref _request);
             var health = (TelemetryHealth)Volatile.Read(ref _traceHealth);
             MeasurementValidity? invalid = null;
@@ -149,7 +154,11 @@ public sealed class EtwFps : IDisposable
             else if (Volatile.Read(ref _sampledGeneration) != request.Generation || request.Window == 0 ||
                 (s.Target != null && s.Target.Generation != request.Generation))
                 invalid = request.Window == 0 ? MeasurementValidity.Stopped : MeasurementValidity.Warmup;
-            if (invalid is not MeasurementValidity validity) return s;
+            if (invalid is not MeasurementValidity validity)
+            {
+                Diagnostics?.ObserveRead(s, _clock.Timestamp);
+                return s;
+            }
             static WindowMeasurement Invalidate(WindowMeasurement w, MeasurementValidity v) => w with
             {
                 Native = w.Native with { PresentsPerSecond = null, Validity = v, FrameTimes = null },
@@ -159,6 +168,7 @@ public sealed class EtwFps : IDisposable
             return s with
             {
                 Health = health, Target = s.Target?.Generation == request.Generation ? s.Target : null,
+                Provisional = null,
                 Short = Invalidate(s.Short, validity), Medium = Invalidate(s.Medium, validity), Long = Invalidate(s.Long, validity)
             };
         }
@@ -167,12 +177,17 @@ public sealed class EtwFps : IDisposable
     private sealed record Binding(long Generation, int NativePid, int OutputPid, long Start);
 
     // Windows delivery allowance is experimental, independent of the 100ms publication cadence.
-    public EtwFps(double windowSeconds = 5, bool dump = false, TelemetryOptions? options = null)
+    public EtwFps(double windowSeconds = 5, bool dump = false, TelemetryOptions? options = null,
+        DeliveryOptions? delivery = null)
     {
         _dump = dump;
         options ??= new(Math.Min(.25, windowSeconds), Math.Min(1, windowSeconds), windowSeconds,
             Math.Min(.1, windowSeconds), MeasurementDelaySeconds: 1.25);
-        _frames = new(_clock, options);
+        _delivery = delivery ?? new();
+        _delivery.Validate(options);
+        Diagnostics = _delivery.Diagnostics ? new(_clock.Frequency, options.QueueCapacity) : null;
+        _measurements = new(_clock, options, _delivery, Diagnostics);
+        _frames = _measurements.Confirmed;
         _events = new(options.QueueCapacity);
     }
 
@@ -220,11 +235,17 @@ public sealed class EtwFps : IDisposable
                 _dumpStart = _clock.Timestamp;
                 _processThread = new Thread(Consume) { IsBackground = true, Name = "etw-fps" };
                 _processThread.Start();
-                _sampler = Task.Run(SampleLoop);
+                _sampler = new Thread(SampleLoop) { IsBackground = true, Name = "etw-measurements" };
+                _flushThread = new Thread(FlushLoop) { IsBackground = true, Name = "etw-flush" };
+                _flushThread.Start();
+                _sampler.Start();
                 return true;
             }
             catch (Exception ex)
             {
+                _cancel.Cancel();
+                if (_sampler?.IsAlive == true) _sampler.Join();
+                if (_flushThread?.IsAlive == true) _flushThread.Join();
                 Volatile.Write(ref _error, "ETW startup: " + ex.GetType().Name);
                 Volatile.Write(ref _traceHealth, (int)TelemetryHealth.TraceFailure);
                 _frames.SetHealth(TelemetryHealth.TraceFailure);
@@ -282,21 +303,29 @@ public sealed class EtwFps : IDisposable
         if (binding == null) return;
         long timestamp = *(long*)(p + 16); // EVENT_HEADER.TimeStamp, raw QPC.
         if (timestamp <= binding.Start) return; // buffered records from a previous process/session
+        if (pid != binding.NativePid && pid != binding.OutputPid) return;
+        long callbackTime = _clock.Timestamp;
+        if (Diagnostics is {} diagnostics)
+        {
+            diagnostics.EventToCallback.Record(callbackTime - timestamp);
+            if ((callbackTime - timestamp) / (double)_clock.Frequency > _delivery.MaximumDeliverySeconds)
+                Interlocked.Increment(ref diagnostics.LateDeliveries);
+        }
         if (pid == binding.NativePid)
-            _events.TryWrite(new(binding.Generation, PresentStream.Native, timestamp));
+            _events.TryWrite(new(binding.Generation, PresentStream.Native, timestamp, callbackTime));
         else if (pid == binding.OutputPid)
-            _events.TryWrite(new(binding.Generation, PresentStream.Output, timestamp));
+            _events.TryWrite(new(binding.Generation, PresentStream.Output, timestamp, callbackTime));
     }
 
-    private async Task SampleLoop()
+    private void SampleLoop()
     {
         Request? active = null;
         Process? native = null, output = null;
-        long seenLoss = 0, lastQuery = _clock.Timestamp;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(_frames.Options.SnapshotSeconds));
+        long seenLoss = 0, seenEtwLoss = 0, seenBuffersLost = 0;
+        long lastConfirmed = _clock.Timestamp, lastFast = lastConfirmed;
         try
         {
-            while (await timer.WaitForNextTickAsync(_cancel.Token).ConfigureAwait(false))
+            while (!_cancel.Token.WaitHandle.WaitOne(_delivery.DrainMilliseconds))
             {
                 var request = Volatile.Read(ref _request);
                 if (request != active)
@@ -304,7 +333,7 @@ public sealed class EtwFps : IDisposable
                     Volatile.Write(ref _binding, null);
                     native?.Dispose(); output?.Dispose(); native = output = null;
                     active = request;
-                    _frames.Stop();
+                    _measurements.Stop();
                     if (request.Window != 0 && Running)
                     {
                         try
@@ -318,13 +347,13 @@ public sealed class EtwFps : IDisposable
                             var target = new TargetIdentity(request.Generation, request.Window,
                                 new(pid, native.StartTime.ToUniversalTime().Ticks),
                                 new(Environment.ProcessId, output.StartTime.ToUniversalTime().Ticks));
-                            _frames.Begin(target);
+                            _measurements.Begin(target);
                             Volatile.Write(ref _binding, new(request.Generation, pid, Environment.ProcessId, _frames.Latest.Timestamp));
                         }
                         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 5)
-                        { _frames.SetHealth(TelemetryHealth.PermissionFailure); }
-                        catch (ArgumentException) { _frames.SetHealth(TelemetryHealth.TargetExited); }
-                        catch (InvalidOperationException) { _frames.SetHealth(TelemetryHealth.TargetExited); }
+                        { _measurements.SetHealth(TelemetryHealth.PermissionFailure); }
+                        catch (ArgumentException) { _measurements.SetHealth(TelemetryHealth.TargetExited); }
+                        catch (InvalidOperationException) { _measurements.SetHealth(TelemetryHealth.TargetExited); }
                         if (_frames.Latest.Health != TelemetryHealth.Running)
                         {
                             native?.Dispose(); output?.Dispose(); native = output = null;
@@ -334,62 +363,109 @@ public sealed class EtwFps : IDisposable
                 if (native != null && (native.HasExited || Native.WindowPid(new IntPtr(request.Window)) != native.Id))
                 {
                     Volatile.Write(ref _binding, null);
-                    _frames.SetHealth(TelemetryHealth.TargetExited);
+                    _measurements.SetHealth(TelemetryHealth.TargetExited);
                     native.Dispose(); native = null;
                 }
                 // Bound draining even under an ongoing producer; this owner never overlaps itself.
-                for (int i = 0; i < _frames.Options.QueueCapacity && _events.TryRead(out var e); i++)
-                    _frames.Add(e.Generation, e.Stream, e.Timestamp);
-                long loss = _events.Dropped;
-                if (loss != seenLoss) { _frames.ReportLoss(loss - seenLoss); seenLoss = loss; }
-                if (!Running) _frames.SetHealth((TelemetryHealth)Volatile.Read(ref _traceHealth));
-                long now = _clock.Timestamp;
-                if ((now - lastQuery) / (double)_clock.Frequency >= 1)
+                if (Diagnostics is {} queueStats)
                 {
-                    QueryLoss(); lastQuery = now;
-                    if (!Running) _frames.SetHealth((TelemetryHealth)Volatile.Read(ref _traceHealth));
+                    queueStats.MaximumQueueDepth = Math.Max(queueStats.MaximumQueueDepth, _events.Count);
+                    queueStats.QueueDrops = _events.Dropped;
                 }
-                _frames.Publish();
+                for (int i = 0; i < _frames.Options.QueueCapacity && _events.TryRead(out var e); i++)
+                    _measurements.Add(e);
+                long loss = _events.Dropped;
+                if (loss != seenLoss) { _measurements.ReportLoss(loss - seenLoss); seenLoss = loss; }
+                long etwLoss = Volatile.Read(ref _etwEventsLost), bufferLoss = Volatile.Read(ref _etwBuffersLost);
+                if (etwLoss != seenEtwLoss || bufferLoss != seenBuffersLost)
+                {
+                    _measurements.ReportLoss(etwLoss - seenEtwLoss, bufferLoss - seenBuffersLost);
+                    seenEtwLoss = etwLoss; seenBuffersLost = bufferLoss;
+                }
+                if (!Running) _measurements.SetHealth((TelemetryHealth)Volatile.Read(ref _traceHealth));
+                long now = _clock.Timestamp;
+                long checkedAt = Volatile.Read(ref _lossCheckTimestamp);
+                if (checkedAt > 0) _measurements.LossChecked(checkedAt);
+                bool confirmed = (now - lastConfirmed) / (double)_clock.Frequency >= _frames.Options.SnapshotSeconds;
+                if (confirmed || (now - lastFast) * 1000.0 / _clock.Frequency >= _delivery.ProvisionalPublishMilliseconds)
+                {
+                    _measurements.Publish(confirmed, _events.Count > 0);
+                    lastFast = now;
+                    if (confirmed) lastConfirmed = now;
+                }
                 if (_frames.Latest.Health != TelemetryHealth.Running) Volatile.Write(ref _binding, null);
                 Volatile.Write(ref _sampledGeneration, request.Generation);
             }
         }
-        catch (OperationCanceledException) when (_cancel.IsCancellationRequested) { }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == ERROR_ACCESS_DENIED)
-        { Fail("Telemetry sampler: process access denied", TelemetryHealth.PermissionFailure); _frames.SetHealth(TelemetryHealth.PermissionFailure); }
-        catch (Exception ex) { Fail("Telemetry sampler: " + ex.GetType().Name); _frames.SetHealth(TelemetryHealth.TraceFailure); }
+        { Fail("Telemetry sampler: process access denied", TelemetryHealth.PermissionFailure); _measurements.SetHealth(TelemetryHealth.PermissionFailure); }
+        catch (Exception ex) { Fail("Telemetry sampler: " + ex.GetType().Name); _measurements.SetHealth(TelemetryHealth.TraceFailure); }
         finally
         {
             Volatile.Write(ref _binding, null);
             native?.Dispose(); output?.Dispose();
-            if (_cancel.IsCancellationRequested) _frames.Stop();
+            if (_cancel.IsCancellationRequested) _measurements.Stop();
         }
     }
 
-    private void QueryLoss()
+    private void FlushLoop()
     {
-        if (_session == 0 || !Running) return;
-        IntPtr props = Properties();
+        // Separate normal-priority worker: a slow ControlTrace never blocks queue draining.
+        // No precision-timer changes, spinning, concurrent control calls or per-flush allocations.
+        IntPtr props = IntPtr.Zero;
         try
         {
-            int rc = ControlTraceW(_session, null, props, 0); // EVENT_TRACE_CONTROL_QUERY
-            if (rc != 0)
+            props = Properties();
+            long last = _clock.Timestamp;
+            int wait = _delivery.ExplicitFlushMilliseconds == 0 ? 1000 : _delivery.ExplicitFlushMilliseconds;
+            while (!_cancel.Token.WaitHandle.WaitOne(wait) && Running)
             {
-                Fail($"ControlTrace(QUERY): Win32 {rc}", rc == ERROR_ACCESS_DENIED
-                    ? TelemetryHealth.PermissionFailure : TelemetryHealth.TraceFailure);
-                return;
-            }
-            var p = Marshal.PtrToStructure<EVENT_TRACE_PROPERTIES>(props);
-            long loss = (long)p.EventsLost + p.LogBuffersLost + p.RealTimeBuffersLost;
-            if (loss != 0)
-            {
-                Volatile.Write(ref _error, $"ETW lost events/buffers: {loss}");
-                Volatile.Write(ref _traceHealth, (int)TelemetryHealth.EventLoss);
-                _frames.ReportLoss(p.EventsLost, (long)p.LogBuffersLost + p.RealTimeBuffersLost);
-                Volatile.Write(ref _binding, null);
+                if (_delivery.ExplicitFlushMilliseconds != 0)
+                {
+                    long started = _clock.Timestamp;
+                    if (Diagnostics is {} d)
+                    {
+                        Interlocked.Increment(ref d.FlushCalls);
+                        d.FlushInterval.Record(started - last);
+                    }
+                    last = started;
+                    int flushRc = ControlTraceW(_session, null, props, 3); // EVENT_TRACE_CONTROL_FLUSH
+                    Diagnostics?.FlushDuration.Record(_clock.Timestamp - started);
+                    if (flushRc != 0)
+                    {
+                        if (Diagnostics is {} failed) Interlocked.Increment(ref failed.FlushErrors);
+                        Fail($"ControlTrace(FLUSH): Win32 {flushRc}");
+                        return;
+                    }
+                }
+                // QUERY is deliberately distinct: a successful flush is neither a loss check
+                // nor an acknowledgment that ProcessTrace delivered all earlier records.
+                int rc = ControlTraceW(_session, null, props, 0);
+                if (rc != 0)
+                {
+                    Fail($"ControlTrace(QUERY): Win32 {rc}", rc == ERROR_ACCESS_DENIED
+                        ? TelemetryHealth.PermissionFailure : TelemetryHealth.TraceFailure);
+                    return;
+                }
+                var p = Marshal.PtrToStructure<EVENT_TRACE_PROPERTIES>(props);
+                Volatile.Write(ref _etwEventsLost, p.EventsLost);
+                Volatile.Write(ref _etwBuffersLost, (long)p.LogBuffersLost + p.RealTimeBuffersLost);
+                Volatile.Write(ref _lossCheckTimestamp, _clock.Timestamp);
+                if (Diagnostics is {} stats)
+                {
+                    stats.EventsLost = p.EventsLost; stats.BuffersLost = (long)p.LogBuffersLost + p.RealTimeBuffersLost;
+                    stats.EffectiveBufferKilobytes = p.BufferSize;
+                    stats.EffectiveMinimumBuffers = p.MinimumBuffers; stats.EffectiveMaximumBuffers = p.MaximumBuffers;
+                    stats.AllocatedBuffers = p.NumberOfBuffers; stats.BuffersWritten = p.BuffersWritten;
+                }
+                if (p.BufferSize > 64 || p.MaximumBuffers > 1024 || p.NumberOfBuffers > 1024)
+                { Fail("ETW adjusted buffer allocation beyond supported resource budget."); return; }
+                if (p.EventsLost != 0 || p.LogBuffersLost != 0 || p.RealTimeBuffersLost != 0)
+                { Fail("ETW reported event/buffer loss.", TelemetryHealth.EventLoss); return; }
             }
         }
-        finally { Marshal.FreeHGlobal(props); }
+        catch (Exception ex) { Fail("ETW flush worker: " + ex.GetType().Name); }
+        finally { if (props != IntPtr.Zero) Marshal.FreeHGlobal(props); }
     }
 
     // Legacy controller facade. Snapshot checks event-time age at read, not just publication age.
@@ -424,7 +500,8 @@ public sealed class EtwFps : IDisposable
         var p = new EVENT_TRACE_PROPERTIES
         {
             WnodeBufferSize = (uint)total, WnodeFlags = WNODE_FLAG_TRACED_GUID, WnodeClientContext = 1,
-            BufferSize = 64, MinimumBuffers = 8, MaximumBuffers = 64,
+            BufferSize = (uint)_delivery.BufferKilobytes, MinimumBuffers = 8,
+            MaximumBuffers = (uint)Math.Clamp(2 * Environment.ProcessorCount, 64, 1024),
             LogFileMode = EVENT_TRACE_REAL_TIME_MODE, FlushTimer = 1, LoggerNameOffset = (uint)size
         };
         Marshal.StructureToPtr(p, buffer, false);
@@ -454,10 +531,11 @@ public sealed class EtwFps : IDisposable
             _cancel.Cancel();
             Volatile.Write(ref _binding, null);
             // Wait for the single sampler before changing its native session handle.
-            _sampler?.GetAwaiter().GetResult();
+            if (_sampler?.IsAlive == true) _sampler.Join();
+            if (_flushThread?.IsAlive == true) _flushThread.Join();
             StopOwnedSession();
             if (_trace != InvalidHandle) CloseTrace(_trace);
-            if (_processThread != null && !_processThread.Join(TimeSpan.FromSeconds(3)))
+            if (_processThread?.IsAlive == true && !_processThread.Join(TimeSpan.FromSeconds(3)))
             {
                 // The thread roots this instance and its delegate; never free callback state early.
                 Volatile.Write(ref _error, "ETW consumer did not exit within 3 seconds; callback state retained.");
@@ -468,7 +546,7 @@ public sealed class EtwFps : IDisposable
                 _loggerName = IntPtr.Zero;
                 _callback = null;
             }
-            _frames.Stop();
+            _measurements.Stop();
             Volatile.Write(ref _traceHealth, (int)TelemetryHealth.Stopped);
             _cancel.Dispose();
         }

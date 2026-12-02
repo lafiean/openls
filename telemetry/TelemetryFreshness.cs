@@ -3,10 +3,34 @@ namespace OpenLs.Telemetry;
 /// <summary>Read-time freshness in the snapshot's monotonic clock domain.</summary>
 public static class TelemetryFreshness
 {
-    public static TelemetrySnapshot AtRead(TelemetrySnapshot snapshot, IMonotonicClock clock, double maximumAgeSeconds)
+    public static TelemetrySnapshot AtRead(TelemetrySnapshot snapshot, IMonotonicClock clock, double maximumAgeSeconds,
+        double maximumProvisionalAgeSeconds = .1)
     {
         if (!double.IsFinite(maximumAgeSeconds) || maximumAgeSeconds <= 0)
             throw new ArgumentOutOfRangeException(nameof(maximumAgeSeconds));
+        if (!double.IsFinite(maximumProvisionalAgeSeconds) || maximumProvisionalAgeSeconds <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumProvisionalAgeSeconds));
+        if (snapshot.Provisional is {} fast)
+        {
+            double age = (clock.Timestamp - fast.Timestamp) / (double)snapshot.Frequency;
+            bool fault = snapshot.Health != TelemetryHealth.Running || snapshot.Frequency <= 0 || clock.Frequency != snapshot.Frequency ||
+                age < 0 || fast.MeasurementTimestamp > fast.Timestamp;
+            ProvisionalStream ReadFast(ProvisionalStream stream) => fault || age > maximumProvisionalAgeSeconds ||
+                fast.LossCheckAgeSeconds == null || fast.LossCheckAgeSeconds + age > maximumProvisionalAgeSeconds ||
+                stream.LastEventAgeSeconds + age > maximumProvisionalAgeSeconds ? stream with
+                {
+                    PresentsPerSecond = null,
+                    Status = fault ? ProvisionalStatus.Fault : ProvisionalStatus.DeliveryUncertain
+                } : stream;
+            var native = ReadFast(fast.Native); var output = ReadFast(fast.Output);
+            if (!ReferenceEquals(native, fast.Native) || !ReferenceEquals(output, fast.Output))
+                snapshot = snapshot with { Provisional = fast with
+                {
+                    Native = native, Output = output,
+                    Confidence = native.Status == ProvisionalStatus.Available || output.Status == ProvisionalStatus.Available
+                        ? MeasurementConfidence.Provisional : MeasurementConfidence.Unavailable
+                } };
+        }
         if (snapshot.Health != TelemetryHealth.Running) return snapshot;
 
         long now = clock.Timestamp;
@@ -18,6 +42,13 @@ public static class TelemetryFreshness
             invalid = MeasurementValidity.Stale;
 
         double publicationAge = ((double)now - snapshot.Timestamp) / snapshot.Frequency;
+        if (invalid == MeasurementValidity.ClockError && snapshot.Provisional is {} inconsistent)
+            snapshot = snapshot with { Provisional = inconsistent with
+            {
+                Confidence = MeasurementConfidence.Unavailable,
+                Native = inconsistent.Native with { PresentsPerSecond = null, Status = ProvisionalStatus.Fault },
+                Output = inconsistent.Output with { PresentsPerSecond = null, Status = ProvisionalStatus.Fault }
+            } };
         StreamMeasurement ReadStream(StreamMeasurement stream)
         {
             var reason = invalid;
