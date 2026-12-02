@@ -20,30 +20,31 @@ Baseline is the pre-refactor documentation at
 
 | Set | Baseline bytes | Baseline est. tokens | After bytes | After est. tokens |
 |---|---|---|---|---|
-| AGENTS + index/state/ownership | 144,075 | 36,019 | 18,029 | 4,507 |
-| Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 12,283 | 3,071 |
+| AGENTS + index/state/ownership | 144,075 | 36,019 | 18,965 | 4,741 |
+| Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 13,219 | 3,305 |
 
 Baseline mandatory set: AGENTS, PROJECT_STATE, BRANCH_AUDIT, ARCHITECTURE,
 ROADMAP, DECISIONS, PROGRESS, README. After set: AGENTS, INDEX, PROJECT_STATE,
 ACTIVE_TASKS.
 
-The ~4.5k total includes AGENTS.md, which is the instruction layer. The additional
-reading load is ~3.1k. The 1–2k target was not reachable while retaining every
+The ~4.7k total includes AGENTS.md, which is the instruction layer. The additional
+reading load is ~3.3k. The 1–2k target was not reachable while retaining every
 safety constraint, ABI rule, coordination rule, exact audit head, and evidence
-standard; those were treated as the practical floor. The reduction is ~88%.
+standard; those were treated as the practical floor. The reduction is ~87%.
 
 ## Task-specific loads
 
 Estimates are ranges: the low end is the routed Tier 0 + Tier 1 material; the high
-end adds the optional deep references or branch runbook the task may need. Branch
-runbooks are not copied into main; their sizes are from their verified commits.
+end adds the optional deep references or merged runbooks. Phase 2 and delivery
+runbooks are now local reference pages (about 6.1k and 6.3k tokens); still-unmerged
+branch runbooks remain commit-pinned.
 
 | Task | Before (mandatory + relevant docs) | After (routed) | Reduction |
 |---|---|---|---|
-| Telemetry / ETW | 41.8k (36.0k + Phase 2 runbook 5.8k) | 5.6k core; 11.4k with pinned runbook; 18.8k with full architecture | 55–87% |
+| Telemetry / ETW | 41.8k (36.0k + Phase 2 runbook 5.8k) | 5.6k core; 12.4k with both collector runbooks; 18.8k with full architecture | 55–87% |
 | Policy / controller | 38.2k (36.0k + Phase 3 runbook 2.2k) | 5.7k core; 13.1k with decisions + roadmap | 66–85% |
 | Native engine / probe | 47.0k (36.0k + Phase 1 7.5k + probe 3.5k) | 5.4k core; 16.4k with Phase 1 + probe | 65–89% |
-| Branch integration | 40.2k (36.0k + reconciliation review 4.1k) | 7.0k core; 18.3k with review, audit, decisions | 54–83% |
+| Branch integration | 40.2k (36.0k + reconciliation review 4.1k) | 7.0k core; 19.4k with both runbooks, review, audit, decisions | 52–83% |
 | Docs maintenance | 36.0k | 4.4k (Tier 0 reading + this page) | 88% |
 
 ## What changed
@@ -55,8 +56,9 @@ runbooks are not copied into main; their sizes are from their verified commits.
   reconciliation review moved to `docs/reference/` unchanged in substance, with
   links rebased and metadata added.
 - Completed handoffs moved to `docs/history/` with provenance preserved.
-- Branch-only runbooks remain with their unmerged branches and are cited by
-  commit-pinned URL rather than duplicated.
+- Branch runbooks for merged work move into `docs/reference/` with provenance;
+  runbooks for still-unmerged work stay with their branches and are cited by
+  commit-pinned URL.
 
 Total repository documentation bytes may grow slightly because routing, ownership,
 and summaries were added. That is intentional: the goal is to reduce **loaded**

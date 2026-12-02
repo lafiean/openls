@@ -448,3 +448,47 @@ the behavior they describe.
   native actuation. No feature branch is merged.
 - Next action: claim INT-001/INT-002 under separate authorization and implement
   the corrected protective precedence with combined tests.
+
+
+## INT-001 collector integration: 2026-12-02
+
+- Owner: Copilot coding agent. Task: INT-001 collector integration, authorized
+  2026-12-02. Delivery branch: `integration/telemetry-controller`.
+- Starting base: `origin/main` `be23501` (main). Feature sources:
+  `789e254` (`fix/telemetry-measurement-age`, containing Phase 2 `2e2ef97`) and
+  `bd7c4f4` (`development/low-latency-telemetry`).
+- Implementation commits: `8028864` (claim), `74ac748` (merge `789e254`),
+  `82399a1` (merge `bd7c4f4`), followed by documentation commits. The branch is
+  pushed to `origin`, not merged to main. Phase 3 `728bd8b` is not included.
+- Scope: Phase 2 telemetry, measurement-age fix and low-latency collector;
+  documentation reconciliation only. No controller, policy, native actuation,
+  capture, profile or manifest change.
+- Conflict resolution: source and tests merged without textual conflicts. The
+  pre-refactor `ARCHITECTURE`, `DECISIONS`, `ROADMAP` and `PROGRESS` paths were
+  resolved in favour of the modular main structure; branch evidence stays pinned
+  to its commits. The Phase 2/delivery runbooks moved to `docs/reference/`.
+- Configuration/interface result: one `DeliveryOptions` contract
+  (`ExplicitFlushMilliseconds=20`, `DrainMilliseconds=10`,
+  `ProvisionalPublishMilliseconds=25`, `MaximumDeliverySeconds=0.1`,
+  `BufferKilobytes=64`, diagnostics off) validated together with
+  `TelemetryOptions`. Automatic `FlushTimer` stays one second. The 1.25 s
+  confirmed holdback and 100 ms provisional tolerance remain independent per
+  D-036. No policy consumes provisional data.
+- Checks run (macOS, SDK 11.0.100, `DOTNET_ROLL_FORWARD=Major` because only
+  runtime 11.0.0 is installed): `PASS: 150 telemetry checks`; `PASS: 1358
+  delivery architecture checks`; `dotnet build openls -c Release` (0 warnings,
+  0 errors); `dotnet build probe -c Release` (pre-existing CS8632 warning);
+  `dotnet build experiments/telemetry-latency -c Release` and
+  `experiments/telemetry-perf -c Release` (0 warnings, 0 errors); `dotnet publish
+  openls -c Release -r win-x64 --self-contained false -o openls/bin/win-x64`.
+- Evidence limits: managed simulations, cross-compilation and packaging only. No
+  Windows ETW, GPU, delivery-latency, settings-adoption or capture-continuity
+  evidence. SDK 10.0.404 was not reproduced. `153` telemetry and `4449` policy
+  counts do not apply because Phase 3 is not merged.
+- Remaining issues: R-1 and R-3..R-7; Phase 3 policy merge; provisional protective
+  precedence and recovery rules; Phase 3 `EtwFlushSeconds` versus explicit flush
+  ownership; combined suites; Windows acceptance (WIN-001); native actuation
+  (PHASE4-001).
+- Next action: INT-002 on a branch based on INT-001, under separate
+  authorization. INT-001 does not authorize native actuation or protective policy
+  implementation.

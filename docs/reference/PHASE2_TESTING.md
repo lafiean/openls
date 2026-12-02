@@ -1,5 +1,10 @@
 # Phase 2 telemetry contract and validation
 
+**Integration status (2026-12-02):** merged into
+`integration/telemetry-controller` via `74ac748`; the content below remains the
+Phase 2 contract and Windows runbook. The low-latency follow-up adds the current
+collection architecture. No Windows acceptance has been performed.
+
 **Delivery follow-up (2026-12-02):** the baseline behavior/evidence below is
 retained as history. On `development/low-latency-telemetry`, explicit 20ms flush
 requests, a dedicated measurement owner, bounded reordering and a separate
@@ -23,15 +28,15 @@ successful Phase 1 Windows experiments. Native questions remain unresolved.
 
 See [architecture](./ARCHITECTURE.md#3-fps-monitoring-and-telemetry),
 [decisions](./DECISIONS.md), [roadmap](./ROADMAP.md), and
-[progress](./PROGRESS.md). The [Phase 1 Windows runbook](../experiments/native-fg-probe/README.md)
+[progress](../history/PROGRESS_ARCHIVE.md). The [Phase 1 Windows runbook](../../experiments/native-fg-probe/README.md)
 continues to govern native settings experiments.
 
 ## Implemented contract
 
-[Telemetry.cs](../telemetry/Telemetry.cs) defines the portable clock, options,
-identities, health/validity and immutable snapshots. [Frame aggregation](../telemetry/Telemetry.cs)
+[Telemetry.cs](../../telemetry/Telemetry.cs) defines the portable clock, options,
+identities, health/validity and immutable snapshots. [Frame aggregation](../../telemetry/Telemetry.cs)
 has one writer; concurrent consumers read `Latest`. Windows collection uses
-[EtwFps.cs](../openls/EtwFps.cs) and a [bounded SPSC queue](../telemetry/PresentEventQueue.cs).
+[EtwFps.cs](../../openls/EtwFps.cs) and a [bounded SPSC queue](../../telemetry/PresentEventQueue.cs).
 No native DLL or Windows API is required by the portable library/checks/benchmark.
 There are no new package dependencies.
 
@@ -113,7 +118,7 @@ Windows defaults need approximately 1.5s/2.25s/6.25s for first full short/medium
 coverage after binding, plus scheduler delay. Last-event age is measured at
 publication, not at the delayed endpoint.
 
-The read guard in [TelemetryFreshness.cs](../telemetry/TelemetryFreshness.cs) is
+The read guard in [TelemetryFreshness.cs](../../telemetry/TelemetryFreshness.cs) is
 shared by snapshot consumers and the legacy controller's `Rate` facade. At read
 time `R`, publication `P`, measurement endpoint `E`, frequency `F`:
 
@@ -180,7 +185,7 @@ already provisioned. Framework-dependent publishing requires a Windows .NET 10
 x64 runtime on the destination. Outputs above are ignored by existing rules.
 Packaging is not Windows execution. Raw private logs and binaries stay untracked.
 
-Deterministic checks in [Program.cs](../tests/telemetry-checks/Program.cs) cover
+Deterministic checks in [Program.cs](../../tests/telemetry-checks/Program.cs) cover
 steady rates and ratio, drop/recovery, sparse/quiet/stale streams, exact time
 boundaries, count/coverage, unsupported attribution, reliable interval statistics,
 wall-clock independence, reversed/future/out-of-order/forward-jump clocks,
@@ -200,7 +205,7 @@ portable read-guard checks, not Windows adapter or controller actuation tests.
 
 ## Managed performance characterization
 
-[Benchmark source](../experiments/telemetry-perf/Program.cs): one full warmup,
+[Benchmark source](../../experiments/telemetry-perf/Program.cs): one full warmup,
 five measured repetitions per case, fixed operation counts, explicit checksums,
 current-thread allocation counters, Stopwatch duration and GC between repetitions.
 Event cases use 1,000,000 operations; snapshot cases use 10,000; read case uses

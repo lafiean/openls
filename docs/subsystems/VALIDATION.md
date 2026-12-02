@@ -39,21 +39,27 @@ python -m unittest discover -s experiments/native-fg-probe -p test_analyze.py
 # Phase 2 / age fix / low-latency / Phase 3 descendants:
 dotnet run --project tests/telemetry-checks -c Release
 dotnet run --project experiments/telemetry-perf -c Release
-dotnet build experiments/telemetry-latency -c Release   # low-latency branch
+dotnet build experiments/telemetry-latency -c Release   # integration/low-latency
 
 # Phase 3 branch (needs the R-1 project reference fix):
 dotnet build tests/policy-checks -c Release
 dotnet run --project tests/policy-checks -c Release --no-build
 ```
 
+If only a newer runtime is installed, prefix check runs with
+`DOTNET_ROLL_FORWARD=Major`. That uses a different runtime than the recorded
+10.0.15 and is not a reproduction.
+
 Recorded counts (branch-specific, not additive): Phase 1 `54` config/scenario +
 `9` Python; Phase 2 `126`; age fix `150`; low-latency `150` + `1358`; Phase 3
-`4449` policy + `153` telemetry. The reconciliation review re-ran `150` (age),
-`153` (Phase 3), `150 + 1358` (low-latency), and `153 + 1358 + 4449` on a trial
-merge, after adding the missing policy-check reference. Reproduce with SDK
-10.0.404/runtime 10.0.15 where possible; later hosts used SDK 11.0.100 with
-roll-forward and are not a reproduction. Offline builds need cached reference
-packs; cross-publish needs the Windows x64 apphost pack.
+`4449` policy + `153` telemetry. INT-001 reproduced `150` telemetry + `1358`
+delivery on `integration/telemetry-controller` and built/published the frontend,
+probe, telemetry-latency and telemetry-perf projects. The reconciliation review
+re-ran `150` (age), `153` (Phase 3), `150 + 1358` (low-latency), and
+`153 + 1358 + 4449` on a trial merge, after adding the missing policy-check
+reference. Reproduce with SDK 10.0.404/runtime 10.0.15 where possible; later hosts
+used SDK 11.0.100 with roll-forward and are not a reproduction. Offline builds
+need cached reference packs; cross-publish needs the Windows x64 apphost pack.
 
 Packaging (not execution):
 

@@ -1,8 +1,9 @@
 # Integration and reconciliation
 
-**Metadata** — Scope: merging unmerged telemetry/policy work. Status: current
-plan, no merge authorized. Load: integration/reconciliation tasks. Related:
-[BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
+**Metadata** — Scope: merging unmerged telemetry/policy work. Status: INT-001
+collector integration complete on `integration/telemetry-controller`; policy
+reconciliation and merge to main not authorized. Load: integration/reconciliation
+tasks. Related: [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
 [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
 [DECISIONS](../reference/DECISIONS.md), [TELEMETRY](./TELEMETRY.md),
 [POLICY](./POLICY.md).
@@ -13,17 +14,47 @@ Verified 2026-12-02:
 
 ```text
 upstream/main a382695
-  └─ 887597c ─┬─ main e964920 ─┬─ Phase 2 2e2ef97 ─ age fix 789e254 ─┬─ Phase 3 728bd8b
+  └─ 887597c ─┬─ main be23501 ─┬─ integration/telemetry-controller (INT-001)
+              │               │     ├─ 74ac748  merge age fix 789e254
+              │               │     └─ 82399a1  merge low-latency bd7c4f4
+              │               ├─ Phase 2 2e2ef97 ─ age fix 789e254 ─┬─ Phase 3 728bd8b
               │               │                                      └─ low-latency bd7c4f4
               └─ Phase 1 e9d0ebd (ancestor of main, diagnostic merged)
 ```
 
-Phase 3 and low-latency share only `789e254`. They are not ancestors of main and
-do not include each other. Exact merge bases, ahead/behind counts, source deltas,
-and path overlaps are in [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md). No trial
-merge is a deliverable.
+Phase 3 and low-latency share only `789e254`. The integration branch contains the
+Phase 2, age-fix and low-latency collector trees, not Phase 3. Exact merge bases,
+ahead/behind counts, source deltas, and path overlaps are in
+[BRANCH_AUDIT](../reference/BRANCH_AUDIT.md).
 
-## Trial merge result
+## INT-001 result (2026-12-02)
+
+Base `be23501` (main). Merges `74ac748` (age fix `789e254`) and `82399a1`
+(low-latency `bd7c4f4`); a documentation commit follows. Textual conflicts were
+limited to pre-refactor documentation paths; modular docs were kept and source
+merged without conflicts. The branch is **not merged to main** and no PR was
+opened.
+
+Checks on the integration branch: `PASS: 150` telemetry, `PASS: 1358` delivery,
+frontend/probe/telemetry-latency/telemetry-perf builds, and a Windows x64
+framework-dependent publish of `openls`. Environment: macOS, .NET SDK 11.0.100
+with runtime roll-forward (the recorded SDK 10.0.404 is not reproduced). These are
+managed simulations and packaging checks, not Windows ETW, GPU, or delivery
+evidence.
+
+Resolved for the collector: one `DeliveryOptions` record owns explicit flush
+(20 ms), drain wait (10 ms), provisional cadence (25 ms), provisional delivery
+tolerance (100 ms), buffers and diagnostics; the automatic ETW timer stays at one
+second. Validation covers both `DeliveryOptions` and `TelemetryOptions` together.
+The 1.25 s confirmed holdback and the 100 ms provisional tolerance remain
+independent per D-036. No controller behavior was added.
+
+Remaining for INT-002: R-1, R-3..R-7, Phase 3 policy merge, provisional protective
+precedence, Phase 3 `EtwFlushSeconds` versus explicit millisecond flush ownership,
+and the combined suites. The earlier trial merge result (Phase 3 into low-latency)
+remains historical evidence, not the delivered branch.
+
+## Historical trial merge (pre-INT-001)
 
 The reconciliation review merged Phase 3 into low-latency with `--no-commit` in a
 disposable worktree. Textual conflicts were limited to
@@ -33,7 +64,8 @@ disposable worktree. Textual conflicts were limited to
 3's configurable flush timer compiled the Windows frontend and passed
 `153 + 1358 + 4449` after adding the missing policy-check reference.
 
-Conclusion: the merge is textually cheap; the blocking work is semantic.
+Conclusion: the Phase 3 merge is textually cheap; the blocking work is semantic.
+INT-001 delivered only the collector without Phase 3.
 
 ## Reconciliation items (R-1..R-7; R-2 corrected)
 
@@ -64,12 +96,14 @@ must cover the confirmed holdback. Provisional telemetry still has no policy API
 
 Each step is independently reviewable and requires separate authorization.
 
-1. **Collector base.** Branch an integration branch from the age-fix ancestry;
-   merge Phase 2, then the age fix. Expect `PASS: 150` telemetry.
-2. **Low-latency collector.** Merge low-latency. Resolve `Properties()` as
-   low-latency buffers + Phase 3 configurable timer; carry the three flush-bound
-   assertions. Acceptance: `153` telemetry, `1358` delivery, frontend cross-compile.
-3. **Policy contract (separate review).** Fix R-1 and R-3..R-7. Add a
+1. **Collector base — complete (INT-001).** Branched from main; the age-fix
+   branch supplied Phase 2 plus the measurement-age fix. Reproduced `PASS: 150`.
+2. **Low-latency collector — complete (INT-001).** Merged low-latency with the
+   single `DeliveryOptions` contract and the fixed one-second automatic timer.
+   Reproduced `PASS: 150` telemetry and `PASS: 1358` delivery, frontend
+   cross-compile, and Windows x64 publish. The Phase 3 flush-bound `153` count
+   does not apply until INT-002.
+3. **Policy contract (separate review, INT-002).** Fix R-1 and R-3..R-7. Add a
    protective-only input from fresh provisional observations that can request
    bypass and must take precedence over older confirmed observations even when
    those confirmed observations remain valid. Recovery must require sufficiently

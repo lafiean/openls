@@ -1,11 +1,25 @@
 # Remote branch audit and integration boundaries
 
-**Metadata** — Scope: ancestry, branch deltas, path overlaps, reconciliation boundaries. Status: current audit, 2026-12-02. Load: integration/reconciliation or branch review. Related: [PROJECT_STATE](../PROJECT_STATE.md), [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md).
+**Metadata** — Scope: ancestry, branch deltas, path overlaps, reconciliation boundaries. Status: current audit, 2026-12-02, plus INT-001 integration update. Load: integration/reconciliation or branch review. Related: [PROJECT_STATE](../PROJECT_STATE.md), [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md).
 
 Verified 2026-12-02 by `git fetch --all --no-prune`, local commit/source inspection,
 and authenticated GitHub branch/PR reads. No branch merge, production edit or
-runtime test was performed. [PROJECT_STATE.md](../PROJECT_STATE.md) is the concise
-onboarding index; this document retains the detailed audit evidence.
+runtime test was performed for the audit itself. [PROJECT_STATE.md](../PROJECT_STATE.md)
+is the concise onboarding index; this document retains the detailed audit evidence.
+The M/T/A/P/L SHAs below record the audit-start inventory; later heads and the
+INT-001 integration branch are recorded separately.
+
+## INT-001 integration update: 2026-12-02
+
+`integration/telemetry-controller` was created from `origin/main` `be23501` and
+merged `789e254` (T + A) then `bd7c4f4` (L). Merge commits are `74ac748` and
+`82399a1`; documentation commits follow. Phase 3 `728bd8b` is not included.
+Textual conflicts were documentation-only (pre-refactor `ARCHITECTURE`,
+`DECISIONS`, `ROADMAP`, `PROGRESS`); source and tests merged cleanly. The branch
+keeps the modular docs and moved the Phase 2/delivery runbooks to
+`docs/reference/`. Managed checks: `150` telemetry, `1358` delivery, frontend,
+probe, telemetry-latency and telemetry-perf builds, Windows x64 publish. Main
+remains `be23501`; the integration branch is not merged.
 
 ## Ref identity and common ancestors
 

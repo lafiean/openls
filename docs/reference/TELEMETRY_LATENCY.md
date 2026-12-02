@@ -1,5 +1,10 @@
 # ETW delivery latency investigation and Windows validation
 
+**Integration status (2026-12-02):** merged into
+`integration/telemetry-controller` via `82399a1`; this runbook remains the
+delivery contract and Windows validation procedure. Windows acceptance is still
+pending.
+
 Implementation date: 2026-12-02. Base: measurement-age fix
 `789e254c5a269d0f39e8819710f5b0765c3f5888`. Branch:
 `development/low-latency-telemetry`. This is a collection/measurement change;
@@ -81,9 +86,9 @@ DXGI present-start / QPC
   -> one immutable snapshot reference, two explicitly separate contracts
 ```
 
-See [adapter](../openls/EtwFps.cs), [delivery measurement](../telemetry/DeliveryMeasurements.cs),
-[configuration/contracts](../telemetry/DeliveryOptions.cs),
-[aggregator](../telemetry/Telemetry.cs), and [read guards](../telemetry/TelemetryFreshness.cs).
+See [adapter](../../openls/EtwFps.cs), [delivery measurement](../../telemetry/DeliveryMeasurements.cs),
+[configuration/contracts](../../telemetry/DeliveryOptions.cs),
+[aggregator](../../telemetry/Telemetry.cs), and [read guards](../../telemetry/TelemetryFreshness.cs).
 
 - `Short`, `Medium`, `Long`, `Rate(pid)` and console rates remain confirmed.
   The 1.25s holdback and event-time read freshness fix remain. The old selector
@@ -133,8 +138,8 @@ timer or priority change is used. Existing `--fps-dump` behavior is preserved.
 
 ## Optional instrumentation
 
-[PipelineDiagnostics](../telemetry/PipelineDiagnostics.cs) is null/disabled normally.
-The standalone [utility](../experiments/telemetry-latency/Program.cs) enables it
+[PipelineDiagnostics](../../telemetry/PipelineDiagnostics.cs) is null/disabled normally.
+The standalone [utility](../../experiments/telemetry-latency/Program.cs) enables it
 explicitly. Histograms/counters separately record:
 
 | Stage | Clock observations / sampling |
@@ -179,7 +184,7 @@ dotnet publish openls -c Release -r win-x64 --self-contained false -o openls/bin
 dotnet publish experiments/telemetry-latency -c Release -r win-x64 --self-contained false -o experiments/telemetry-latency/bin/latency-win-x64
 ```
 
-The unchanged 150 assertions are still executed first. [Additional checks](../tests/telemetry-checks/DeliveryChecks.cs)
+The unchanged 150 assertions are still executed first. [Additional checks](../../tests/telemetry-checks/DeliveryChecks.cs)
 cover immediate/burst/delayed delivery, independent confirmation, sudden drops,
 short dips/recovery, reordered/ambiguous/late events, queue/history saturation,
 clock errors, CPU-owner stalls, stale loss queries, trace failure and new epochs,
@@ -270,7 +275,7 @@ and native flush/query overhead still require loaded Windows trials.
    Use actual QPC integers from that workload, not illustrative timestamps.
    Each response also requires a fresh pre-step rate on the other side of the
    threshold; already-crossed/missing baselines are ineligible. Drop and recovery
-   distributions are separate. [Portable response checks](../tests/telemetry-checks/DeliveryChecks.cs)
+   distributions are separate. [Portable response checks](../../tests/telemetry-checks/DeliveryChecks.cs)
    protect against crediting old endpoints or invalid samples as fast response.
    The utility never changes workload pace or FG settings. It writes snapshot
    CSV, `.summary.json`, and optional `.responses.json`; existing files are refused.

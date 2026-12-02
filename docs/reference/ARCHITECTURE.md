@@ -1,6 +1,6 @@
 # Architecture analysis
 
-**Metadata** — Scope: full architecture analysis of the main baseline, plus a dated cross-branch overlay. Status: current reference (main analysis at `a382695`/`6d3b4f5`, overlay 2026-12-02). Load: design/native/controller deep dives. Related: [PROJECT_STATE](../PROJECT_STATE.md), [BRANCH_AUDIT](./BRANCH_AUDIT.md), [DECISIONS](./DECISIONS.md).
+**Metadata** — Scope: full architecture analysis of the main baseline, plus a dated cross-branch overlay. Status: current reference (main analysis at `a382695`/`6d3b4f5`; overlay 2026-12-02; INT-001 collector integration 2026-12-02). Load: design/native/controller deep dives. Related: [PROJECT_STATE](../PROJECT_STATE.md), [BRANCH_AUDIT](./BRANCH_AUDIT.md), [DECISIONS](./DECISIONS.md).
 
 Analysis date: 2026-12-01. Source baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
@@ -8,15 +8,19 @@ Cross-branch audit update: **2026-12-02**. Sections 1–9 retain the original
 application/main analysis, not the union of feature branches. The code baseline
 `6d3b4f503b1e87b99c6efcfc11897893481b2a18` includes the isolated Phase 1 probe;
 main later advanced to `e964920` through a documentation-only merge, and its
-production frontend still matches that analyzed baseline. Later telemetry
-and pure-policy implementations remain unmerged. Use [PROJECT_STATE.md](../PROJECT_STATE.md)
+production frontend still matches that analyzed baseline. The INT-001 collector
+integration (`integration/telemetry-controller`) replaces section 3's telemetry on
+that unmerged branch; the pure-policy implementation remains unmerged and absent
+from both main and the integration branch. Use [PROJECT_STATE.md](../PROJECT_STATE.md)
 for exact branch heads and [the reconciliation section below](#cross-branch-architecture-and-reconciliation)
 before applying any baseline defect or “proposed” statement to a feature branch.
 
-Delivery update: `development/low-latency-telemetry`, based on measurement-age fix
-`789e254`. Section 3 now describes explicit flushing and separate provisional/
-confirmed views. [Investigation and Windows runbook](./TELEMETRY_LATENCY.md) record
-official/upstream evidence, alternatives, instrumentation and unverified targets.
+Delivery update: `integration/telemetry-controller` integrates Phase 2, the
+measurement-age fix `789e254` and low-latency `bd7c4f4`. Section 3 now describes
+explicit flushing and separate provisional/confirmed views. [Investigation and
+Windows runbook](./TELEMETRY_LATENCY.md) record official/upstream evidence,
+alternatives, instrumentation and unverified targets. No controller behavior is
+added.
 
 Development repository: [lafiean/openls](https://github.com/lafiean/openls).
 Original project: [Jossec101/openls](https://github.com/Jossec101/openls).
@@ -496,16 +500,17 @@ pending; compilation and deterministic checks do not resolve native questions.
 ## Cross-branch architecture and reconciliation
 
 This dated overlay records inspected implementations without replacing the
-historical analysis above. Commit-pinned links identify source/runbooks absent
-from this main-based documentation checkout; local documentation links remain
-relative. See [branch audit](./BRANCH_AUDIT.md) for full heads and path overlaps.
+historical analysis above. Commit-pinned links identify source/runbooks at their
+original branch commits; local documentation links remain relative and are now
+present on the integration branch. See [branch audit](./BRANCH_AUDIT.md) for full
+heads and path overlaps.
 
 | Delivery | Relationship to the architecture above |
 |---|---|
 | Phase 1 diagnostic | Merged standalone observer/experiment runner, not a production controller or telemetry replacement. Links unchanged ABI/profile/STA owner and uses external attributed presentation records. Windows capability trials remain pending. |
-| [Phase 2 telemetry](https://github.com/lafiean/openls/blob/2e2ef974ffb8637a1f9315efc1df4e94e1259e67/docs/PHASE2_TESTING.md) | Replaces section 3's legacy rings on its descendants: portable monotonic aggregation, bounded event handoff/history, immutable full-window measurements, process/session epochs, provider filtering, explicit health/loss and uniquely owned traces. Integrates snapshots/target binding into the frontend; does not change AutoFrameGen or native application. |
+| [Phase 2 telemetry](./PHASE2_TESTING.md) (from `2e2ef97`/`789e254`) | Replaces section 3's legacy rings on the integration branch: portable monotonic aggregation, bounded event handoff/history, immutable full-window measurements, process/session epochs, provider filtering, explicit health/loss and uniquely owned traces. Integrates snapshots/target binding into the frontend; does not change AutoFrameGen or native application. |
 | [Measurement-age correction](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/telemetry/TelemetryFreshness.cs) | Extends Phase 2 consumption guards to endpoint age and advancing event age. Defaults include 1.25s delivery holdback inside the 2s freshness limit. New publication is not new evidence. Does not accelerate delivery or averaging. |
-| [Dual-path low-latency telemetry](https://github.com/lafiean/openls/blob/bd7c4f4cbb207cae02f8d623f85776f5740c2ee9/docs/TELEMETRY_LATENCY.md) | Descends from age fix; separate 20ms flush/query worker, dedicated 10ms measurement owner, bounded reorder layer, 25ms provisional delivered-count view, diagnostics/utility. Retains 100ms confirmed publication, 1.25s holdback and read-age guard. Actual Windows latency remains unverified. |
+| [Dual-path low-latency telemetry](./TELEMETRY_LATENCY.md) (from `bd7c4f4`) | Separate 20ms flush/query worker, dedicated 10ms measurement owner, bounded reorder layer, 25ms provisional delivered-count view, diagnostics/utility. Retains 100ms confirmed publication, 1.25s holdback and read-age guard. Actual Windows latency remains unverified. |
 | [Phase 3 pure policy](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/PHASE3_TESTING.md) | Independently descends from age fix. Portable settings/state/intent plus confirmed snapshot produce desired bypass or `min(target, native estimate * cap)`. Independent age suitability, floor/saturation, separate recovery bands/persistence/gaps/dwell. No native calls or frontend wiring; section 4's legacy behavior remains. |
 | Phase 4 native application | Still proposed. Must serialize state/settings/native submissions, preserve STA/OLE ownership, invalidate stale session operations and implement only verified native changes. No capture-preserving bypass is established by policy output. |
 

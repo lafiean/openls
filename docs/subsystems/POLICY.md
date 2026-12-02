@@ -84,6 +84,9 @@ operating region.
 
 ## Integration constraints
 
+- INT-001 integrated the collector base on `integration/telemetry-controller`;
+  Phase 3 remains unmerged and based on `789e254`, so INT-002 must merge onto the
+  integration branch and re-run both suites.
 - Phase 3 currently reads confirmed Short/Medium/Long only. Low-latency provisional
   data has no policy input. A future protective-only input must be separately
   designed and reconciled. It may request bypass, never generation or recovery.

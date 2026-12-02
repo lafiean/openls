@@ -1,8 +1,8 @@
 # Project state
 
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
-2026-12-02. Load: always (Tier 0). Related: [AGENTS](../AGENTS.md),
-[INDEX](./INDEX.md), [ACTIVE_TASKS](./ACTIVE_TASKS.md),
+2026-12-02 (INT-001 collector integration). Load: always (Tier 0). Related:
+[AGENTS](../AGENTS.md), [INDEX](./INDEX.md), [ACTIVE_TASKS](./ACTIVE_TASKS.md),
 [branch audit](./reference/BRANCH_AUDIT.md).
 
 Dated snapshot, not a claim that all described code is on main. Re-fetch before
@@ -11,16 +11,17 @@ work. Detailed ancestry/evidence: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md),
 
 ## Verified baseline and branches
 
-Shared baseline at this record: `origin/main` = `c53ea31` (reconciliation
-corrections), following `c4db6af` (PR #3 merged the context-efficient docs
-refactor). The original docs branch was based on `e5f5a0c`, which was main
-`e964920` plus four documentation paths; no production change was involved. Phase
-1 diagnostic `e9d0ebd` is an ancestor of main. Unmerged: Phase 2 `2e2ef97`, age
-fix `789e254`, Phase 3 `728bd8b`, low-latency `bd7c4f4`. Phase 3 and low-latency
-share only the age-fix ancestry; neither is merged. Upstream: `main` `a382695`,
-`openls-hdr` `ecb34f5` (not integrated). A documentation-only delivery-record
-follow-up commit is the resulting main tip; local backup refs are provenance, not
-deliveries.
+Shared baseline at this record: `origin/main` = `be23501` (reconciliation
+corrections delivery, after `c53ea31`). The original docs branch was based on
+`e5f5a0c`, which was main `e964920` plus four documentation paths; no production
+change was involved. Phase 1 diagnostic `e9d0ebd` is an ancestor of main.
+
+INT-001 delivered `integration/telemetry-controller` from main `be23501`, with
+merge commits `74ac748` (age fix `789e254`, containing Phase 2 `2e2ef97`) and
+`82399a1` (low-latency `bd7c4f4`), plus documentation commits. It is **not merged
+to main**. Phase 3 `728bd8b` remains unmerged and is not included. Upstream:
+`main` `a382695`, `openls-hdr` `ecb34f5` (not integrated). Local backup refs are
+provenance, not deliveries.
 
 ## Objective and boundaries
 
@@ -35,8 +36,9 @@ authorizing task. Full constraints, ABI/STA rules, and evidence labels:
 ## Current status by phase
 
 Phase 1 diagnostic is merged; Windows capability trials are pending. Phase 2, the
-measurement-age fix, dual-path delivery, and the pure policy are implemented with
-reported checks, but unmerged and unwired. Phase 3 and low-latency require
+measurement-age fix, and the low-latency collector are integrated on
+`integration/telemetry-controller` with reported checks; they are **not merged to
+main** and not wired to policy. Phase 3 pure policy remains unmerged and requires
 reconciliation before a controller consumes provisional measurements. Phases 4–6
 are not started. Counts are branch-specific, not combined results; see
 [VALIDATION](./subsystems/VALIDATION.md). No Windows runtime result is claimed.
@@ -52,10 +54,12 @@ project needed one direct project reference to build.
 ## Integration priorities and ownership
 
 Keep protective inputs and confirmed recovery evidence distinct. Separately
-authorized order: integrate Phase 2 then the age fix; reconcile low-latency
-collection and Phase 3 policy together; run Windows acceptance in parallel; begin
-Phase 4 only with native evidence, serialized state/manual-stop design, and agreed
-response budgets. See [INTEGRATION](./subsystems/INTEGRATION.md).
+authorized order: Phase 2 and the age fix are integrated; the low-latency
+collector is integrated on `integration/telemetry-controller` (INT-001). Next is
+policy contract reconciliation with Phase 3 (INT-002); Windows acceptance runs in
+parallel; Phase 4 begins only with native evidence, serialized state/manual-stop
+design, and agreed response budgets. See
+[INTEGRATION](./subsystems/INTEGRATION.md).
 
 Current owners: [ACTIVE_TASKS](./ACTIVE_TASKS.md). An old handoff is not a lock.
 Avoid concurrent edits to telemetry contracts, controller/native application, or
@@ -64,11 +68,13 @@ shared docs without agreement.
 ## Environment, commands and Windows handoff
 
 Recorded toolchain: SDK 10.0.404, runtime 10.0.15, Python 3.9.6. Later macOS
-audits report SDK 11.0.100 with roll-forward; that does not reproduce SDK 10. No
-SDK pin/package lock exists. Targets: frontend/probe `net10.0-windows` x64;
-portable projects `net10.0`; no application packages. Windows needs x64 .NET 10,
-Windows 10 build 19041+, compatible GPU/driver, licensed external engine, and ETW
-permissions (`asInvoker`). Commands, packaging, and the Windows checklist:
+audits report SDK 11.0.100 with roll-forward; that does not reproduce SDK 10. The
+INT-001 host used SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major` because only
+runtime 11.0.0 is installed. No SDK pin/package lock exists. Targets:
+frontend/probe `net10.0-windows` x64; portable projects `net10.0`; no application
+packages. Windows needs x64 .NET 10, Windows 10 build 19041+, compatible
+GPU/driver, licensed external engine, and ETW permissions (`asInvoker`). Commands,
+packaging, and the Windows checklist:
 [VALIDATION](./subsystems/VALIDATION.md) and [PHASE1](./reference/PHASE1.md).
 Assertion runners use exit codes, not `dotnet test`. The Win32 probe and
 synthetic-hotkey smoke test validate neither FG policy nor capture continuity.
@@ -86,9 +92,15 @@ fresh provisional data may override older confirmed evidence for bypass only;
 recovery requires sufficiently new confirmed evidence after the protective event;
 provisional data never authorizes recovery, generation, or increased targets.
 See the [historical review](./reference/TELEMETRY_RECONCILIATION_REVIEW.md) and
-[D-036](./reference/DECISIONS.md#reconciliation-corrections-2026-12-02). No merge,
-production edit, or native call is authorized by the review. Owner-reported
+[D-036](./reference/DECISIONS.md#reconciliation-corrections-2026-12-02). No merge
+to main, production edit, or native call is authorized by the review. Owner-reported
 operating region: [D-035](./reference/DECISIONS.md#product-operating-region-direction-2026-12-02).
+
+INT-001 integrated the collector (Phase 2, age fix, low-latency) without changing
+controller behavior. The independent provisional delivery tolerance (`100 ms`
+default) and confirmed holdback (`1.25 s` adapter default) are preserved as
+separate contracts. R-1 and R-3..R-7, Phase 3's policy merge, and the
+provisional-protective precedence remain INT-002.
 
 ## Evidence vocabulary
 

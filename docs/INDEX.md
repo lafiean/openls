@@ -19,18 +19,19 @@ cross-subsystem rows it triggers.
   not current instruction.
 
 If a Tier 1 summary and Tier 2 reference disagree, the reference at its stated
-commit wins. Branch-only runbooks stay with their unmerged branch and are cited by
-commit-pinned URL.
+commit wins. The Phase 2 and delivery runbooks are now in Tier 2 with their branch
+provenance; runbooks for still-unmerged work stay with those branches and are
+cited by commit-pinned URL.
 
 ## Routing matrix
 
 | Task | Tier 1 | Load next |
 |---|---|---|
 | Onboarding / task start | — | PROJECT_STATE, ACTIVE_TASKS |
-| Telemetry, ETW, FPS | TELEMETRY, VALIDATION | ARCHITECTURE §3; BRANCH_AUDIT; reconciliation review; pinned Phase 2/low-latency runbooks |
+| Telemetry, ETW, FPS | TELEMETRY, VALIDATION | ARCHITECTURE §3; BRANCH_AUDIT; reconciliation review; Phase 2 and delivery runbooks |
 | Policy, controller, bypass | POLICY, INTEGRATION | ARCHITECTURE §4, §9; DECISIONS; ROADMAP 3–4; pinned Phase 3 runbook |
 | Native ABI, STA/OLE, capabilities | NATIVE_ENGINE, VALIDATION | ARCHITECTURE §2, §5; PHASE1; probe runbook; README ABI |
-| Branch merge / reconciliation | INTEGRATION, TELEMETRY, POLICY | BRANCH_AUDIT; reconciliation review; DECISIONS |
+| Branch merge / reconciliation | INTEGRATION, TELEMETRY, POLICY | BRANCH_AUDIT; reconciliation review; DECISIONS; Phase 2 and delivery runbooks |
 | CLI, profile, settings | CONFIGURATION | ARCHITECTURE §6; README options; ROADMAP 5 |
 | Tests / Windows acceptance | VALIDATION | PHASE1; reconciliation review; pinned runbooks |
 | User-facing behavior | CONFIGURATION | README |
@@ -55,6 +56,8 @@ ACTIVE_TASKS and owner confirmation.
 | Architecture contracts | [reference/ARCHITECTURE](./reference/ARCHITECTURE.md) + subsystem contracts |
 | Decisions / open questions | [reference/DECISIONS](./reference/DECISIONS.md) |
 | Testing procedures | [subsystems/VALIDATION](./subsystems/VALIDATION.md) + runbooks |
+| Phase 2 telemetry runbook | [reference/PHASE2_TESTING](./reference/PHASE2_TESTING.md) (provenance `789e254`) |
+| Delivery latency runbook | [reference/TELEMETRY_LATENCY](./reference/TELEMETRY_LATENCY.md) (provenance `bd7c4f4`) |
 | Historical evidence | [history/PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md), [pre-refactor state snapshot](./history/PROJECT_STATE_2026-12-02.md), [reference/PHASE1](./reference/PHASE1.md), pinned branch docs |
 | Phases / acceptance | [reference/ROADMAP](./reference/ROADMAP.md) |
 | Branch ancestry / overlaps | [reference/BRANCH_AUDIT](./reference/BRANCH_AUDIT.md) |

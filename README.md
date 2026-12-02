@@ -196,7 +196,7 @@ holdback, with explicit delivery uncertainty. Undelivered events can bias it
 downward; it is not confirmed FPS and is not used by the existing selector or
 console rates. No new protective controller is implemented. Windows delivery
 improvements remain unverified. The [latency investigation and standalone Windows
-utility](docs/TELEMETRY_LATENCY.md) describe comparisons, diagnostics, and remaining
+utility](docs/reference/TELEMETRY_LATENCY.md) describe comparisons, diagnostics, and remaining
 acceptance tests; diagnostic histograms are disabled normally.
 
 At each read, the console and automatic selector enforce the experimental 2s
@@ -214,7 +214,7 @@ windows can report zero; unknown telemetry is never treated as zero. Target
 changes/off/on reset both histories. All swap chains in each PID remain aggregated;
 this Windows backend does not provide trustworthy per-chain frame-time statistics.
 Its provider/timestamp/process/shutdown behavior still needs controlled Windows
-validation. See [Phase 2 contract, checks and Windows runbook](docs/PHASE2_TESTING.md)
+validation. See [Phase 2 contract, checks and Windows runbook](docs/reference/PHASE2_TESTING.md)
 for the exact limits, portable test commands and managed-only performance results.
 The existing adaptive/fixed policy, native ABI and capture switching are unchanged.
 

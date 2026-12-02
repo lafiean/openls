@@ -71,13 +71,15 @@ backend or native support would be a separate scope decision.
 
 ## Phase 2: Make telemetry trustworthy
 
-Status: managed implementation and checks exist, **unmerged**, on
-`development/phase2-fps-telemetry`; measurement-age and dual-path delivery
-follow-ups also exist. Windows acceptance remains pending. This can proceed
-independently of the native capability experiments; it does not close Phase 1.
-See [branch-specific contracts/results](../PROJECT_STATE.md#development-phases-and-reported-checks).
+Status: Phase 2, the measurement-age fix and the low-latency collector are
+integrated on `integration/telemetry-controller` (INT-001, unmerged to main) with
+`PASS: 150` telemetry and `PASS: 1358` delivery checks. Windows acceptance remains
+pending. This proceeds independently of the native capability experiments; it does
+not close Phase 1. See [branch-specific contracts/results](../PROJECT_STATE.md#development-phases-and-reported-checks)
+and the [Phase 2](./PHASE2_TESTING.md) / [delivery](./TELEMETRY_LATENCY.md)
+runbooks.
 
-Implemented across those branches: monotonic immutable full-window estimates,
+Implemented on the integration branch: monotonic immutable full-window estimates,
 bounded ownership/health/identity, read-time endpoint/event-age correction, and
 separate provisional/confirmed views with explicit timed flush requests. The
 legacy selector still uses confirmed long-window rates. The fast view's

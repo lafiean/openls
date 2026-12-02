@@ -35,9 +35,13 @@ Source-verified defects and gaps:
 - `--no-auto-fg` disables automatic selection, not frame generation.
 - Target, band, dwell, and FPS window lack comprehensive finite/range checks; some
   integer options truncate floats before validation; there is no coherent
-  cross-setting validation.
+  cross-setting validation. The integrated collector branch validates
+  `--fps-window` as finite `0.1..30` at startup; the other options remain
+  unguarded.
 - `--fps-window` is retained for the long telemetry window, but there is no
-  runtime interface for the newer policy/telemetry options.
+  runtime interface for the newer policy/telemetry options. `DeliveryOptions`
+  (flush, drain, provisional cadence, delivery tolerance, buffers, diagnostics)
+  is programmatic only; no CLI flag or settings file is added.
 
 ## Proposed Phase 5 contract
 

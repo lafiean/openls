@@ -1,11 +1,13 @@
 # Telemetry subsystem
 
 **Metadata** — Scope: ETW FPS measurement and delivery. Status: main legacy path
-current; replacement unmerged. Load: telemetry/measurement tasks. Related:
-[ARCHITECTURE §3](../reference/ARCHITECTURE.md#3-fps-monitoring-and-telemetry),
+current; integrated collector unmerged on `integration/telemetry-controller`.
+Load: telemetry/measurement tasks. Verified 2026-12-02 at the commits below.
+Related: [ARCHITECTURE §3](../reference/ARCHITECTURE.md#3-fps-monitoring-and-telemetry),
 [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
 [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
-[VALIDATION](./VALIDATION.md).
+[VALIDATION](./VALIDATION.md), [Phase 2 runbook](../reference/PHASE2_TESTING.md),
+[low-latency runbook](../reference/TELEMETRY_LATENCY.md).
 
 ## Current main behavior
 
@@ -40,29 +42,36 @@ Source-verified main limitations:
 - `asInvoker` does not grant ETW privileges; on session failure FPS and auto-FG are
   disabled while hotkeys/scaling remain.
 
-## Unmerged replacement (Phase 2, age fix, low-latency)
+## Integrated collector (INT-001 branch, not merged to main)
 
-These paths exist only on descendants of `origin/development/phase2-fps-telemetry`
-(`2e2ef97`), `origin/fix/telemetry-measurement-age` (`789e254`), and
-`origin/development/low-latency-telemetry` (`bd7c4f4`). Do not diagnose main's
-legacy defects as unchanged on those branches.
+`integration/telemetry-controller` (from `origin/main` `be23501`) contains the
+Phase 2 telemetry, the measurement-age fix and the low-latency collector:
 
-Phase 2 replaces rings with a portable single-writer aggregator, bounded SPSC
-event handoff, immutable full windows (250 ms/1 s/5 s), monotonic raw-QPC
-timestamps, process/target generations, provider filtering, explicit health/loss/
-validity, and uniquely owned ETW sessions. Windows uses process aggregates;
-per-chain statistics are unavailable. The age fix adds read-time endpoint and
-advancing per-stream event-age guards (default 2 s freshness includes the
-experimental 1.25 s holdback). Low-latency adds bounded reordering, a separate
-provisional delivered-count view, explicit 20 ms flush/query requests, 10 ms owner
-waits, 25 ms provisional and 100 ms confirmed publication, optional histograms,
-and a standalone comparison utility. Confirmed data retains the 1.25 s holdback.
+| Merge | Source | Content |
+|---|---|---|
+| `74ac748` | `789e254` (`fix/telemetry-measurement-age`, contains Phase 2 `2e2ef97`) | Portable single-writer aggregator, bounded handoff, immutable windows, health/loss/identity, read-time endpoint and event-age guards |
+| `82399a1` | `bd7c4f4` (`development/low-latency-telemetry`) | Explicit flush/query worker, measurement owner, bounded reordering, provisional delivered-count view, delivery checks and diagnostics utility |
 
-Canonical branch runbooks (commit-pinned):
-[Phase 2](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/docs/PHASE2_TESTING.md),
-[low-latency](https://github.com/lafiean/openls/blob/bd7c4f4cbb207cae02f8d623f85776f5740c2ee9/docs/TELEMETRY_LATENCY.md).
-They remain authoritative at those commits; do not copy them into main before the
-branch is merged.
+Behavior on that branch: immutable 250 ms/1 s/5 s confirmed windows and 100 ms
+confirmed publication; raw-QPC event timestamps; process/target generations;
+provider filtering; explicit health/loss/validity; uniquely owned ETW sessions.
+The age fix adds read-time endpoint age and advancing per-stream event age
+(default 2 s freshness, including the experimental 1.25 s confirmed holdback).
+
+Collector configuration on the branch is a single `DeliveryOptions` contract:
+`ExplicitFlushMilliseconds = 20` (0 disables explicit requests),
+`DrainMilliseconds = 10`, `ProvisionalPublishMilliseconds = 25`,
+`MaximumDeliverySeconds = 0.1`, `BufferKilobytes = 64`, diagnostics off. The
+automatic ETW `FlushTimer` remains one second.
+`DeliveryOptions.Validate(TelemetryOptions)` validates both records together;
+confirmed holdback (`MeasurementDelaySeconds`, adapter default 1.25 s) and
+provisional delivery tolerance (`MaximumDeliverySeconds`, default 0.1 s) stay
+independent per [D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02).
+No policy or controller consumes the provisional view on this branch.
+
+The moved runbooks are now local references:
+[Phase 2](../reference/PHASE2_TESTING.md) (branch provenance `789e254`) and
+[low-latency delivery](../reference/TELEMETRY_LATENCY.md) (provenance `bd7c4f4`).
 
 ## Reconciliation items
 
@@ -75,9 +84,17 @@ with the 2026-12-02 correction:
   not widen the provisional tolerance to match the holdback.
 - R-3: the confirmed endpoint is a fixed holdback that flushing cannot shorten;
   treat it as a confirmed-latency budget, not a delivery measurement.
-- R-5: `AtRead` has a silent provisional-age default.
-- R-6: automatic and explicit flush controls overlap.
-- R-7: health/loss reports advance the confirmed endpoint as a side effect.
+- R-5: `AtRead` keeps a silent provisional-age default (`0.1 s`). The integrated
+  adapter passes `DeliveryOptions.MaximumDeliverySeconds` explicitly; a policy
+  consumer must pass its own budget or use a confirmed-only view. Deferred to
+  INT-002.
+- R-6: Phase 3's integer `EtwFlushSeconds` and the low-latency explicit
+  millisecond flush overlap. The collector branch has no `EtwFlushSeconds`; it
+  uses explicit 20 ms requests with a fixed one-second automatic fallback.
+  Primary/fallback ownership remains an INT-002 requirement; neither setting is
+  evidence of callback completion.
+- R-7: health/loss publication advancing the confirmed endpoint needs an explicit
+  drain-before-publish ordering test. Deferred to INT-002.
 
 Fresh provisional observations may protectively request bypass ahead of older
 confirmed observations even when those confirmed observations remain valid. They
@@ -89,12 +106,14 @@ and tested. See [D-036](../reference/DECISIONS.md#reconciliation-corrections-202
 ## Verification
 
 Managed assertion counts by branch: Phase 2 `126`; age fix `150`; low-latency
-`150` telemetry + `1358` delivery. The reconciliation review re-ran `150` on the
-age fix, `153` on Phase 3, `150 + 1358` on low-latency, and `153 + 1358 + 4449` on
-a trial merge. Counts are branch-specific, not additive baselines. Commands and
-Windows acceptance gates are in [VALIDATION](./VALIDATION.md). Simulations and
-macOS benchmarks do not establish Windows delivery latency, ETW attribution, or
-input latency.
+`150` telemetry + `1358` delivery. INT-001 reproduced `PASS: 150` telemetry and
+`PASS: 1358` delivery on `integration/telemetry-controller` (no Phase 3 merge, so
+the `153` telemetry count does not apply). The reconciliation review re-ran `150`
+on the age fix, `153` on Phase 3, `150 + 1358` on low-latency, and
+`153 + 1358 + 4449` on a trial merge. Counts are branch-specific, not additive
+baselines. Commands and Windows acceptance gates are in [VALIDATION](./VALIDATION.md).
+Simulations and macOS benchmarks do not establish Windows delivery latency, ETW
+attribution, or input latency.
 
 ## Change rules
 
