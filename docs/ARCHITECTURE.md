@@ -2,6 +2,14 @@
 
 Analysis date: 2026-12-01. Source baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
+Cross-branch audit update: **2026-12-02**. Sections 1–9 retain the original
+application/main analysis, not the union of feature branches. Main at
+`6d3b4f503b1e87b99c6efcfc11897893481b2a18` includes the isolated Phase 1 probe;
+its production frontend still matches that analyzed baseline. Later telemetry
+and pure-policy implementations remain unmerged. Use [PROJECT_STATE.md](./PROJECT_STATE.md)
+for exact branch heads and [the reconciliation section below](#cross-branch-architecture-and-reconciliation)
+before applying any baseline defect or “proposed” statement to a feature branch.
+
 Development repository: [lafiean/openls](https://github.com/lafiean/openls).
 Original project: [Jossec101/openls](https://github.com/Jossec101/openls).
 
@@ -416,3 +424,58 @@ inferred. Recording/trace tools and clock/schema verification are supplied by th
 Windows operator. This is diagnostic instrumentation, not Phase 2 production
 telemetry. Windows runtime validation of the utility and native behavior remains
 pending; compilation and deterministic checks do not resolve native questions.
+
+## Cross-branch architecture and reconciliation
+
+This dated overlay records inspected implementations without replacing the
+historical analysis above. Commit-pinned links identify source/runbooks absent
+from this main-based documentation checkout; local documentation links remain
+relative. See [branch audit](./BRANCH_AUDIT.md) for full heads and path overlaps.
+
+| Delivery | Relationship to the architecture above |
+|---|---|
+| Phase 1 diagnostic | Merged standalone observer/experiment runner, not a production controller or telemetry replacement. Links unchanged ABI/profile/STA owner and uses external attributed presentation records. Windows capability trials remain pending. |
+| [Phase 2 telemetry](https://github.com/lafiean/openls/blob/2e2ef974ffb8637a1f9315efc1df4e94e1259e67/docs/PHASE2_TESTING.md) | Replaces section 3's legacy rings on its descendants: portable monotonic aggregation, bounded event handoff/history, immutable full-window measurements, process/session epochs, provider filtering, explicit health/loss and uniquely owned traces. Integrates snapshots/target binding into the frontend; does not change AutoFrameGen or native application. |
+| [Measurement-age correction](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/telemetry/TelemetryFreshness.cs) | Extends Phase 2 consumption guards to endpoint age and advancing event age. Defaults include 1.25s delivery holdback inside the 2s freshness limit. New publication is not new evidence. Does not accelerate delivery or averaging. |
+| [Dual-path low-latency telemetry](https://github.com/lafiean/openls/blob/bd7c4f4cbb207cae02f8d623f85776f5740c2ee9/docs/TELEMETRY_LATENCY.md) | Descends from age fix; separate 20ms flush/query worker, dedicated 10ms measurement owner, bounded reorder layer, 25ms provisional delivered-count view, diagnostics/utility. Retains 100ms confirmed publication, 1.25s holdback and read-age guard. Actual Windows latency remains unverified. |
+| [Phase 3 pure policy](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/PHASE3_TESTING.md) | Independently descends from age fix. Portable settings/state/intent plus confirmed snapshot produce desired bypass or `min(target, native estimate * cap)`. Independent age suitability, floor/saturation, separate recovery bands/persistence/gaps/dwell. No native calls or frontend wiring; section 4's legacy behavior remains. |
+| Phase 4 native application | Still proposed. Must serialize state/settings/native submissions, preserve STA/OLE ownership, invalidate stale session operations and implement only verified native changes. No capture-preserving bypass is established by policy output. |
+
+The two future data/control paths are conceptually:
+
+```text
+Windows ETW -> bounded measurement owner -> confirmed immutable windows
+                                      \-> provisional delivered-count view
+confirmed evidence -> existing portable policy -> desired request (unintegrated)
+provisional evidence -> protective policy input (not implemented; reconcile first)
+desired request -> serialized Phase 4 native owner (not implemented)
+```
+
+**Phase 3 and the low-latency branch require reconciliation before a new
+controller consumes provisional measurements.** Phase 3 currently reads only
+confirmed Short/Medium/Long. The fast view may undercount missing tail events;
+even `Available` status does not certify completeness. A future authorized
+protective path may conservatively request bypass, but it must never use
+provisional observations to prove recovery or increase generation. Confirmed
+recovery must still require fresh, advancing intervals and newly observed native
+activity; repeated reads/publications cannot satisfy persistence.
+
+The [reconciliation matrix](./BRANCH_AUDIT.md#reconciliation-required-before-controller-integration)
+identifies overlapping TelemetryOptions/snapshot/adapter/test changes, seconds
+versus milliseconds flush settings, independent read-age budgets and conflicting
+status summaries/decision reservations. Preserve both suites and history; do not
+resolve these interfaces through this documentation delivery.
+
+On Phase 2 descendants the legacy section 3 health/history/session defects are
+replaced. Header-only process aggregation, child-renderer/non-DXGI blind spots
+and Windows provider/QPC acceptance remain limitations. Section 6's FPS-window
+validation defect is corrected there, but legacy target/band/dwell and initial
+profile/controller issues remain. New policy validation does not repair CLI
+validation or legacy state ordering. Section 8's “no policy test suite” applies
+to main; the unmerged Phase 3 branch contains portable executable assertions.
+
+Native settings adoption, adaptive cap semantics, accepted ranges and internal
+capture continuity remain unknown across all branches. Manual stop/session
+replacement precedence is a requirement, not a completed legacy-controller
+guarantee. Native calls stay on the existing owner, and no automatic restart may
+be substituted for seamless bypass. See [environment/checks and Windows gates](./PROJECT_STATE.md#environment-commands-and-windows-handoff).

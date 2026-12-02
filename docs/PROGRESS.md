@@ -1,17 +1,27 @@
 # Development progress
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-02.
 
 Repository: [lafiean/openls](https://github.com/lafiean/openls).
 Analyzed application baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
 ## Current status
 
-Architecture and implementation planning are complete. Phase 1 investigation is
-in progress: unmodified-source builds and Windows x64 packaging passed; the
-Windows/GPU capability tests remain pending. The isolated diagnostic probe is now
-implemented; latency-aware adaptive frame generation remains unimplemented.
-Production application sources, project definitions, and the manifest remain unchanged.
+The [cross-branch onboarding index](./PROJECT_STATE.md) and
+[remote audit](./BRANCH_AUDIT.md) now distinguish main from all unmerged work.
+Verified main is `6d3b4f503b1e87b99c6efcfc11897893481b2a18`, with the Phase 1
+diagnostic merged. Production telemetry replacement, measurement-age correction,
+dual-path delivery and pure responsiveness policy exist on separate feature
+branches. The new policy is not wired into the frontend. Phase 3 and low-latency
+telemetry require reconciliation before a controller consumes provisional input.
+Windows native capabilities, telemetry acceptance and release budgets remain open.
+
+This main-based documentation delivery contains no feature merge or production
+edit. Historical entries below retain their original branch/publication/test
+scope; “not run” and “local-only” statements there describe those dated tasks.
+Additional branch-specific handoffs are preserved through the
+[audit's immutable links](./BRANCH_AUDIT.md#implementation-deltas-and-preserved-history),
+not replaced with the current summary.
 
 The shared documents are intended for the local development agent and the
 separate GitHub-connected agent. A plan item is not completed merely because it
@@ -43,8 +53,8 @@ these documents. Each clone must configure its own origin/upstream appropriately
 | Phase | Status | Next evidence or deliverable |
 |---|---|---|
 | 1. Native capabilities | In progress | Isolated probe and deterministic checks implemented; Windows runtime trials and capability evidence pending |
-| 2. Trustworthy telemetry | Not started | Measurement contract, health model, deterministic and Windows validation |
-| 3. Pure responsiveness policy | Not started | Resolved policy semantics and deterministic tests |
+| 2. Trustworthy telemetry | Implemented/checks reported, unmerged; age and dual-path follow-ups also unmerged | Reconcile interfaces and validate Windows attribution, QPC, delivery, loss, lifecycle and cost |
+| 3. Pure responsiveness policy | Portable implementation/checks reported, unmerged; no frontend wiring | Reconcile dual-path protective input while retaining confirmed-only recovery; Windows response budgets |
 | 4. Serialized native application | Not started | Session ownership, cancellation, verified live changes |
 | 5. Runtime configuration | Not started | Validated atomic settings and chosen runtime interface |
 | 6. Validation and release | Not started | Reproducible pacing, continuity, overhead, and latency evidence |
@@ -55,7 +65,8 @@ these documents. Each clone must configure its own origin/upstream appropriately
 - Low FPS selects fixed x2/x3 rather than bypassing FG.
 - A multiplier parameter is not verified as an adaptive-mode cap.
 - Initial target propagation is defective; no fix has been applied.
-- ETW process rates are estimates with attribution/health gaps.
+- ETW process rates are estimates. Main's health/history/session defects are
+  replaced on Phase 2 descendants; broader attribution and Windows acceptance remain open.
 - Native-call serialization does not serialize all controller state.
 - Increased output FPS is not a demonstrated input-latency improvement.
 
@@ -72,18 +83,20 @@ proprietary source, or production application changes are included.
 
 The initial documentation baseline had no application build results. The later
 Phase 1 handoff below records the build checks now performed. Windows capture/ETW
-tests, native settings experiments, automated policy tests, and latency benchmarks
-remain unperformed. The native binary and decompiled original application are
-absent. Existing CLI smoke tests are not evidence for the planned feature.
+tests, native settings experiments and input-latency benchmarks remain unperformed
+in the recorded development tasks. Portable policy tests were subsequently
+implemented/reported on the Phase 3 branch; see PROJECT_STATE for scoped counts.
+The native binary and decompiled original application are absent. Existing CLI
+smoke tests are not evidence for the planned feature.
 
 ## Next development action
 
-Run the implemented [isolated probe](../experiments/native-fg-probe/README.md) on a
-suitable Windows/GPU system with a legitimately installed engine, after verifying
-its baseline build and external observation. Phase 2 measurement
-design can progress independently. Resolve cap semantics, missing-telemetry
-behavior, and bypass/recovery rules before production policy implementation.
-Do not bypass capability gates by labeling capture restarts seamless.
+Review existing Phase 2/age/dual-path/Phase 3 work in the
+[recommended integration sequence](./PROJECT_STATE.md#integration-priorities-and-ownership),
+claiming a specific task before edits. Have a Windows operator execute the
+[native probe](../experiments/native-fg-probe/README.md) and linked telemetry
+runbooks. Resolve timing/native capability gates before Phase 4. Preserve desired
+bypass versus actual capture state; never label capture restarts seamless.
 
 ## Phase 1 handoff: 2026-12-01
 
@@ -226,12 +239,93 @@ Do not bypass capability gates by labeling capture restarts seamless.
   then each independent trial under both capture APIs and review sanitized data.
   Phase 1 remains in progress; branch work is not a merged shared baseline.
 
+## Multi-agent onboarding handoff: 2026-12-02
+
+- Owner: current documentation agent. Task: repository-wide onboarding and
+  coordination only; no production functionality or feature merge authorized.
+- Starting checkout: `development/low-latency-telemetry` at
+  `bd7c4f4cbb207cae02f8d623f85776f5740c2ee9`. After fetching all origin/upstream
+  branches, created `docs/multi-agent-onboarding` directly from verified
+  `origin/main` at `6d3b4f503b1e87b99c6efcfc11897893481b2a18`.
+- Owned files: [PROJECT_STATE.md](./PROJECT_STATE.md), [BRANCH_AUDIT.md](./BRANCH_AUDIT.md),
+  [AGENTS.md](../AGENTS.md), [README.md](../README.md),
+  [ARCHITECTURE.md](./ARCHITECTURE.md), [ROADMAP.md](./ROADMAP.md),
+  [DECISIONS.md](./DECISIONS.md), and this progress record. No source/project,
+  dependency, manifest, native binary, license or ignore change is included.
+  Three pre-existing staged Finder metadata additions are preserved/excluded.
+- Completed audit: all six origin branches and both upstream branches fetched;
+  exact heads, all 15 origin merge-base/ahead-behind comparisons, divergent source,
+  overlapping files, historical handoffs, checks and runbooks inspected. main
+  includes Phase 1; Phase 2/age/policy/delivery remain unmerged. P/L share age-fix
+  ancestry and need reconciliation. Local and remote Phase 3/latency trees match
+  despite differing publication IDs. See BRANCH_AUDIT for exact identities.
+- Decisions/limitations: D-034 establishes onboarding/ownership/evidence rules.
+  Preserve D-019..D-033 branch scope; D-029 remains unused. Existing Phase 3
+  implementation and low-latency telemetry must not be recreated from stale
+  “not started” summaries. Provisional protection cannot establish recovery.
+  Estimated caps, active settings adoption and capture-preserving bypass remain
+  separate native gates. No engine hash/runtime evidence is supplied here.
+- Environment discovery: IDE tools report system SDK 11.0.100 ARM64 and .NET
+  runtimes 11.0.0. Prior branch results used SDK 10.0.404/runtime 10.0.15;
+  those results are attributed to their committed handoffs, not rerun here.
+- Validation: all 162 relative link occurrences, 33 pinned source/tree links and
+  18 heading anchors across 10 Markdown files resolve; whitespace review passes.
+  Documentation consistency/content and explicit Git scope review are included.
+  No managed suite, Windows ETW, native engine, WGC/DXGI, GPU or latency test is
+  run for this task. Exact publication identity is recorded below.
+- Next action: review this documentation branch; assign an integration owner and
+  separate authorized task for the recommended Phase 2 -> age -> reconciled
+  low-latency/Phase 3 sequence. Assign a Windows operator for pending runbooks.
+  No additional agent has an implementation assignment or editing lock inferred
+  from this document. Feature branches remain unchanged and unmerged.
+
+### Publication verification
+
+- Documentation content delivery:
+  [`b39db3d13c5c4daf69815e68abab0f0ed8690439`](https://github.com/lafiean/openls/commit/b39db3d13c5c4daf69815e68abab0f0ed8690439)
+  on `origin/docs/multi-agent-onboarding`; sole parent is the exact main base
+  `6d3b4f503b1e87b99c6efcfc11897893481b2a18`. Published tree:
+  `cff22c78d1874984d4815db539417b1f1f7d9aca`.
+- Published through the authenticated GitHub connector, fetched back and verified:
+  all eight Markdown paths and blob hashes match the reviewed staged content;
+  no production, project, manifest, license, ignore, binary or metadata changes.
+  The local documentation branch was advanced to that exact remote commit without
+  changing index/working files. Original three staged Finder metadata blobs match
+  their starting hashes and remain excluded. No feature ref was changed.
+- Re-fetch immediately before publication found all six audited origin and two
+  upstream heads unchanged. Relative links (162), pinned source/tree links (33),
+  anchors (18), whitespace and content/scope checks pass. Build/test/native
+  results remain the historical branch reports; no Windows gate was closed.
+- This publication-record follow-up is a documentation-only child of the content
+  delivery, preserving its exact identity. Use the branch's final tip for review;
+  the final delivery reply reports that tip SHA. Next task/Windows ownership
+  remains unassigned as described above; no implementation or merge is inferred.
+
+## Documentation merge handoff: 2026-12-02
+
+- Owner: current Codex merge agent, explicitly authorized by the user to merge
+  only `docs/multi-agent-onboarding` into `main` through the GitHub connector.
+- Exact starting main: `6d3b4f503b1e87b99c6efcfc11897893481b2a18`;
+  documentation tip: `efa47fb3d6f63cea2fed73e12a85341478d8b8d8`.
+  GitHub comparison confirms two commits ahead, zero behind, eight Markdown paths.
+- Scope: existing documentation delivery plus this progress handoff and a dated
+  [project-state](./PROJECT_STATE.md) integration note. Preserve prior audit
+  snapshots and feature-branch history. No production integration is authorized.
+- Checks: all origin/upstream refs fetched; heads match the prior audit.
+  Documentation-only scope and whitespace check pass. Relative-link review and
+  GitHub mergeability/head verification are required before merging.
+- Existing three staged Finder metadata additions remain local and excluded.
+  No application/native tests are required for this documentation-only merge.
+- Next action: merge the reviewed documentation PR, verify the published main
+  head and record exact delivery in the PR merge history. Implementation and
+  Windows validation owners remain unassigned; feature branches remain unmerged.
+
 ## Handoff format
 
 For each task, append or update a concise entry containing:
 
-- Task, owner/agent role, date, and starting commit.
-- Branch/PR and affected scope.
+- Task, owner/agent role, date, exact base/starting commit and declared affected files.
+- Branch/PR, delivery commit and next owner/action; distinguish local/remote IDs.
 - Completed behavior and supporting commit links.
 - Checks actually run and results; checks not run and why.
 - Decisions resolved, blockers, and unresolved assumptions.
