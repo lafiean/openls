@@ -425,7 +425,7 @@ public sealed class EtwFps : IDisposable
         {
             WnodeBufferSize = (uint)total, WnodeFlags = WNODE_FLAG_TRACED_GUID, WnodeClientContext = 1,
             BufferSize = 64, MinimumBuffers = 8, MaximumBuffers = 64,
-            LogFileMode = EVENT_TRACE_REAL_TIME_MODE, FlushTimer = 1, LoggerNameOffset = (uint)size
+            LogFileMode = EVENT_TRACE_REAL_TIME_MODE, FlushTimer = (uint)_frames.Options.EtwFlushSeconds, LoggerNameOffset = (uint)size
         };
         Marshal.StructureToPtr(p, buffer, false);
         Marshal.Copy(name, 0, buffer + size, name.Length);

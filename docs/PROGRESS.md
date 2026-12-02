@@ -13,7 +13,11 @@ remain pending. Phase 2 telemetry implementation, managed checks and performance
 characterization are on `development/phase2-fps-telemetry`, with Windows acceptance
 pending. Production telemetry integration now changes; native ABI, profile,
 STA owner, manifest and adaptive/fixed policy remain unchanged. The latency-aware
-adaptive controller remains unimplemented. Earlier handoffs below retain their
+adaptive controller remains unintegrated. A separate portable Phase 3 policy and
+deterministic delayed-delivery checks are implemented locally on
+`development/phase3-responsiveness-policy`, based on reviewed telemetry fix
+`789e254`; Windows timing acceptance and Phase 4 native application remain open.
+Earlier handoffs below retain their
 historical publication state; they do not describe today's merged baseline.
 
 The shared documents are intended for the local development agent and the
@@ -47,7 +51,7 @@ these documents. Each clone must configure its own origin/upstream appropriately
 |---|---|---|
 | 1. Native capabilities | In progress | Isolated probe and deterministic checks implemented; Windows runtime trials and capability evidence pending |
 | 2. Trustworthy telemetry | Managed implementation/checks implemented; Windows acceptance pending | Validate delivery age/drop response, raw QPC/event attribution, permissions/loss/process/session lifecycle and overhead on Windows |
-| 3. Pure responsiveness policy | Not started | Resolved policy semantics and deterministic tests |
+| 3. Pure responsiveness policy | Portable implementation/checks on local focused branch | Review policy and configure timing using Windows delivery/response evidence; native integration remains Phase 4 |
 | 4. Serialized native application | Not started | Session ownership, cancellation, verified live changes |
 | 5. Runtime configuration | Not started | Validated atomic settings and chosen runtime interface |
 | 6. Validation and release | Not started | Reproducible pacing, continuity, overhead, and latency evidence |
@@ -340,6 +344,55 @@ Do not bypass capability gates by labeling capture restarts seamless.
   and freshness defaults against measured response budgets, then select Phase 3
   windows and persistence semantics using event-time evidence. Review/integrate
   remote changes before any later publication of this local branch.
+
+## Phase 3 pure policy: 2026-12-02
+
+- Owner: local development agent. Starting commit: reviewed
+  `789e254c5a269d0f39e8819710f5b0765c3f5888` on
+  `fix/telemetry-measurement-age`; fetched origin and verified the reviewed remote
+  head matches. Focused branch: `development/phase3-responsiveness-policy`.
+  No PR, push or merge performed. The three pre-existing staged Finder metadata
+  additions are outside this task and preserved.
+- Scope: separate portable [policy](../policy/ResponsivenessPolicy.cs), executable
+  [checks](../tests/policy-checks/Program.cs), shared documentation, and a validated
+  integer ETW flush option at the existing adapter configuration boundary.
+  Its one-second default and the reviewed read-time freshness validation are
+  preserved. Native ABI/profile/STA owner, manifest and existing selector remain
+  unchanged; no policy/native integration is introduced.
+- Implemented: independent required maximum controller measurement age; validity
+  versus decision suitability; conservative desired bypass; cap/target/floor;
+  separate recovery bands, event-time persistence, native-activity evidence,
+  maximum evidence gap and dwell; immediate protection; stop/pause precedence;
+  identity/settings epoch resets; window selection and evidence-age diagnostics.
+  Timing settings are configurable experiment inputs, not production defaults.
+  D-026..D-028 record pure-policy choices; native actuation remains gated.
+- Simulations: real aggregation plus simulated delayed/burst ETW callbacks,
+  publication and repeated reads; sustained drop/recovery, old measurements,
+  stalled publication, clock faults, quiet activity and late-event failure.
+  A 1.25s delivery case remains unsuitable under a 500ms controller budget even
+  when the collector accepts it. See [contract and results](./PHASE3_TESTING.md).
+- Validation: .NET 10.0.404/runtime 10.0.15 on macOS ARM64, Release; portable
+  policy/checks and telemetry/checks builds pass with zero warnings/errors.
+  All 4449 deterministic policy assertions and 153 telemetry assertions (150
+  existing, three flush-option validation cases) pass. The Windows application
+  also builds with zero warnings/errors.
+  All 132 relative links across root/shared docs resolve; whitespace and scoped
+  source/hygiene review pass. Only policy, timing configuration, their checks and
+  documentation belong to the local task commit; original staged Finder metadata
+  is excluded.
+- Environment: the system SDK is now .NET 11; reused the cached .NET 10 toolchain
+  and empty package feeds without changing project targets/dependencies or
+  installing an SDK. Sandboxed compilation stalled; an approved compiler run
+  outside the sandbox succeeded. Stalled task-owned builds were terminated.
+- Not run: Windows ETW/provider/QPC/process/lifecycle validation, native engine,
+  WGC/DXGI capture, native value acceptance or capture-preserving bypass,
+  end-to-end pacing/overhead/input latency. Simulated decision timings establish
+  no production response budget. Phase 1/2 Windows acceptance remains pending.
+- Next action: review this pure policy, then follow the Windows delivery-age/drop
+  investigation to accept/reject allowance, window, freshness and controller
+  timing. Do not wire desired requests to native calls until Phase 4 owns
+  serialization, manual-stop invalidation and verified operation mapping. Fetch
+  and inspect remote changes before publication; push only to origin.
 
 ## Handoff format
 

@@ -104,13 +104,26 @@ frame counting and correct failure-state propagation.
 
 ## Phase 3: Build a pure responsiveness policy
 
-Status: not started. Depends on a defined measurement contract, not on live native
-actuation.
+Status: portable policy and deterministic checks implemented on
+`development/phase3-responsiveness-policy`, based on reviewed
+`fix/telemetry-measurement-age` (`789e254`). Application integration and Windows
+timing validation remain pending. See [contract and checks](./PHASE3_TESTING.md).
+This phase depends on the defined measurement contract, not live native actuation.
 
 Extract decisions from [AutoFrameGen.cs](../openls/AutoFrameGen.cs) into logic that
 can run without Windows or the DLL. Inputs should be validated settings, a
 measurement snapshot, monotonic time, user intent, and current policy state.
 Outputs should be desired settings, state, and reason.
+
+Implemented independently in [ResponsivenessPolicy.cs](../policy/ResponsivenessPolicy.cs);
+the existing application selector remains unchanged until Phase 4. The policy
+retains read-time validity checks and requires a separate configurable maximum
+decision age. Valid but unsuitable measurements request conservative desired
+bypass. Recovery needs advancing endpoints and native activity, with configurable
+persistence/gap/dwell. Protective bypass overrides dwell. Window/cadence/delivery
+and validity timing remain configurable experiment inputs, not production defaults.
+The adapter's ETW flush request is now configurable as a validated integer option,
+with its existing one-second default preserved; no policy/native integration is added.
 
 Use measurement endpoint age at evaluation time, not snapshot arrival as evidence
 of current performance. Include the selected window's lookback in the response
@@ -123,10 +136,10 @@ Define settings for target FPS, maximum effective multiplier, minimum native FPS
 averaging, bypass/recovery hysteresis, persistence, dwell, and missing telemetry.
 Keep units explicit and do not reuse one band for unrelated target overshoot.
 
-Candidate behavior, subject to decisions and native validation:
+Implemented pure desired behavior, subject to native validation before actuation:
 
 ```text
-invalid telemetry -> explicit conservative policy; never assume zero FPS
+invalid or unsuitable telemetry -> desired bypass; never assume zero FPS
 native FPS below eligibility floor -> bypass FG
 native FPS sufficient for requested target -> bypass unnecessary interpolation
 otherwise -> request min(target, averaged native FPS * maximum multiplier)
@@ -136,10 +149,10 @@ The formula limits a request based on an estimate. An instantaneous hard cap nee
 native enforcement. Restrict requests to verified native values. Reevaluate the
 desired settings even when the nominal mode has not changed.
 
-Use separate recovery boundaries/persistence to prevent flapping. Decide whether
-responsiveness-protecting bypass overrides ordinary dwell; recovery should not
-oscillate after a transient drop. A shorter detection window alongside rolling
-averaging is an option to evaluate, not an accepted implementation.
+Use separate recovery boundaries/persistence to prevent flapping. The pure policy
+lets responsiveness-protecting bypass override ordinary dwell; native application
+is still gated. A shorter detection window alongside a separate rolling average
+remains an option to evaluate; this policy selects one configured window.
 
 Acceptance: tests for threshold boundaries, hysteresis, dwell, persistence,
 sustained/transient drops, target saturation, cap one, fractional/unsupported

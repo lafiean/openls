@@ -36,6 +36,27 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | D-024 | Own uniquely named ETW sessions and never reclaim by shared name. | Stop only the successful instance's session handle; join consumer before releasing callback state. Crashed-process cleanup is an operator task. Windows lifecycle/permission/loss validation remains required. |
 | D-025 | Enforce measurement freshness at consumption using monotonic event time. | The existing rate facade rejects an endpoint older than the configured freshness limit (currently 2s), including delivery allowance plus publication age. Last-event age also advances at read. Unknown/stale rates hold the current mode. The limit is experimental, not a response budget; a new publication cannot renew an old interval. Phase 3 must account for window length as well as endpoint age. |
 
+Phase 3 directions (2026-12-02; pure policy only):
+
+- D-026: Measurement validity and suitability for protective decisions are
+  independent. Preserve D-025's read guard, then enforce an explicitly configured
+  controller endpoint/last-event age budget. Report lookback plus endpoint age;
+  none of these values proves end-to-end response. The 1.25s allowance and all
+  measurement/policy timing remain experimental pending Windows validation.
+  The collector flush request is configurable as integer seconds, preserving its
+  one-second default; it does not promise callback delivery time.
+- D-027: Invalid, missing or unsuitable inputs request conservative desired FG
+  bypass. Protective low-FPS bypass overrides ordinary dwell. Recovery uses
+  separate low/saturation bands, event-time persistence, newly observed native
+  activity and a bounded gap; repeated observations cannot complete it. This
+  resolves Q-014/Q-015 for the pure policy, not for native application.
+- D-028: The pure request is `min(target, measured native FPS * cap)`; cap one
+  requests bypass. Fractional caps are abstract managed inputs, not accepted native
+  values. Stop/pause, target replacement and settings changes clear recovery.
+  Phase 4 must map only verified operations and serialize lifecycle/settings.
+  See [Phase 3 contract](./PHASE3_TESTING.md); Q-012's instantaneous enforcement,
+  Q-013's production defaults and Q-024's response feasibility remain open.
+
 ## Open native questions
 
 | ID | Question | Evidence needed / consequence |
@@ -58,8 +79,8 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 |---|---|---|
 | Q-012 | Is the cap a requested, rolling-measured, or instantaneous maximum? | State the guarantee explicitly. An averaged target formula cannot enforce an instantaneous cap. |
 | Q-013 | What are the initial minimum FPS, maximum multiplier, and recovery defaults? | Choose from responsiveness tests; current 60-FPS mode threshold is not automatically the eligibility floor. |
-| Q-014 | How should FG behave during startup, missing telemetry, or trace failure? | Prefer conservative explicit behavior. Actual bypass still depends on native capability. |
-| Q-015 | Should protective bypass override ordinary dwell? | Prioritize responsiveness while avoiding oscillation; separate recovery persistence. |
+| Q-014 | How should FG behave during startup, missing telemetry, or trace failure? | Pure-policy choice resolved by D-027: desired bypass. Actual application still depends on native capability. |
+| Q-015 | Should protective bypass override ordinary dwell? | Pure-policy choice resolved by D-027: yes, with separate recovery persistence. Native application remains gated. |
 | Q-016 | Is a shorter drop-detection window needed alongside rolling averaging? | Measure detection delay and transient sensitivity before choosing. |
 | Q-017 | When is native FPS sufficient to bypass near the output target? | Separate enter/exit boundaries and target/refresh policy. |
 | Q-018 | How should display moves or refresh changes update the target? | Current DWM refresh is only logged; monitor selection and VRR behavior need validation. |

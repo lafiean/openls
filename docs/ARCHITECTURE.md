@@ -180,6 +180,12 @@ endpoint invalidate the epoch; out-of-order/future timestamps or clock reversal
 also invalidate it. The allowance is a hypothesis for testing buffered ETW
 delivery, not a verified bound or a latency budget. It adds to detection delay.
 
+Phase 3 also makes the ETW flush request configurable through
+`TelemetryOptions.EtwFlushSeconds` (integer 1..60s, an application bound). The
+one-second default remains unchanged; a flush request does not bound callback
+delivery. Windows experiments must vary flush/allowance/window/cadence and
+controller-age settings separately before selecting production timing.
+
 Native and output are **process present-start estimates**, aggregating all swap
 chains. The effective ratio exists only for two valid windows from the same
 target epoch with a positive native denominator. It does not prove settings
@@ -277,6 +283,27 @@ automation is disabled. This is an identified source defect, not a completed fix
 `--no-auto-fg` disables automatic selection; it does not disable frame generation.
 
 ## 5. Switching, threading, and synchronization
+
+Phase 3 adds a separate [portable policy](../policy/ResponsivenessPolicy.cs),
+based on reviewed telemetry fix `789e254`. It does not replace the selector
+described above. The pure evaluator takes immutable validated settings/state,
+measurement, monotonic read time, explicit user intent and expected target
+identity. It preserves read-time validity, then independently assesses a required
+controller maximum measurement age. Valid but unsuitable data requests desired
+bypass; measurement validity stays separate. Assessment exposes endpoint age,
+last-event age and oldest-window evidence age.
+
+Desired generation requests use `min(target, native FPS * cap)`. Low FPS, native
+saturation, cap one and unavailable/unsuitable telemetry request bypass. Protective
+bypass overrides dwell. Recovery requires separate threshold bands, advancing
+endpoints and native activity, event-time persistence and a bounded evidence gap.
+Settings/target changes and stop/pause invalidate recovery. The evaluator has no
+native calls, timers or profile mutations; its requests are not application
+acknowledgments or native range guarantees. No timing default is endorsed for
+production, particularly the 1.25s delivery allowance. The
+[contract and simulated checks](./PHASE3_TESTING.md) explain these semantics and
+remaining Windows gates. Phase 4 serialization and native integration remain
+unimplemented; current production behavior follows.
 
 Current switching is a capture restart spread over three one-second ticks:
 
@@ -380,7 +407,9 @@ not supply FPS telemetry, adaptive policy, or switching functionality. Physical
 pixel/DPI correctness should be preserved.
 
 [justfile](../justfile) provides build, publish, probe, diagnostic, FPS dump, and
-synthetic-hotkey recipes. There is no automated policy test suite. The separate
+synthetic-hotkey recipes. The portable [policy checks](../tests/policy-checks/Program.cs)
+now verify desired decisions with simulated time/delivery; they do not exercise
+the current Windows selector or native actuation. The separate
 Win32 probe is not an FG or telemetry validation harness.
 
 The synthetic-hotkey path is a smoke test without policy or continuity assertions.
@@ -397,9 +426,10 @@ Separate three responsibilities in future implementation:
 | Policy | Validated settings plus measurement/state produce a desired FG state and reason |
 | Native application | Serialize verified operations, preserve manual intent, track pending/applied state and failure |
 
-Keep FG bypass separate from capture being off. Proposed states include awaiting
-telemetry, bypassed below minimum, bypassed because native FPS is sufficient,
-generating, paused, and faulted. These are design proposals, not existing types.
+Keep FG bypass separate from capture being off. The independent Phase 3 policy
+now represents stopped, paused, bypassed and generating states with explicit
+reasons, including unavailable/unsuitable telemetry. These are desired states;
+the production controller still uses the historical adaptive/fixed sequence.
 
 The managed policy can support configurable cap, minimum FPS, bypass rules,
 hysteresis, and averaging. Actual native enforcement and capture-preserving

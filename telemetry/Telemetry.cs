@@ -29,7 +29,7 @@ public enum MeasurementValidity
 public sealed record TelemetryOptions(
     double ShortSeconds = .25, double MediumSeconds = 1, double LongSeconds = 5,
     double SnapshotSeconds = .1, double StaleSeconds = 2, int HistoryCapacity = 32768,
-    int QueueCapacity = 8192, double MeasurementDelaySeconds = 0)
+    int QueueCapacity = 8192, double MeasurementDelaySeconds = 0, int EtwFlushSeconds = 1)
 {
     public void Validate()
     {
@@ -38,6 +38,7 @@ public sealed record TelemetryOptions(
             !Range(LongSeconds, MediumSeconds, 30) || !Range(SnapshotSeconds, .01, 1) ||
             SnapshotSeconds > ShortSeconds || !Range(StaleSeconds, ShortSeconds, 60) ||
             !Range(MeasurementDelaySeconds, 0, 5) ||
+            EtwFlushSeconds is < 1 or > 60 ||
             HistoryCapacity is < 16 or > 131072 || QueueCapacity is < 16 or > 131072)
             throw new ArgumentOutOfRangeException(nameof(TelemetryOptions), "Invalid telemetry windows, cadence, freshness, or resource bounds.");
     }

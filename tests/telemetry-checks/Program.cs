@@ -42,6 +42,9 @@ Throws(() => new TelemetryOptions(StaleSeconds: .1).Validate(), "invalid stalene
 Throws(() => new TelemetryOptions(HistoryCapacity: 1).Validate(), "unbounded history config");
 Throws(() => new TelemetryOptions(QueueCapacity: int.MaxValue).Validate(), "unbounded queue config");
 Throws(() => new TelemetryOptions(MeasurementDelaySeconds: double.NaN).Validate(), "invalid delay");
+Throws(() => new TelemetryOptions(EtwFlushSeconds: 0).Validate(), "zero ETW flush request");
+Throws(() => new TelemetryOptions(EtwFlushSeconds: -1).Validate(), "negative ETW flush request");
+Throws(() => new TelemetryOptions(EtwFlushSeconds: 61).Validate(), "unbounded ETW flush request");
 Throws(() => new FrameAggregator(new FakeClock { FrequencyValue = 0 }), "invalid frequency");
 Check(PresentFilter.Matches(PresentFilter.DxgiProvider, 42), "present start rejected");
 Check(!PresentFilter.Matches(Guid.Empty, 42), "wrong provider accepted");
