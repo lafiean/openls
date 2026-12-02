@@ -191,6 +191,12 @@ mid-scale is deliberately avoided.
 
 ## Troubleshooting
 
+For isolated experiments with active native settings, see the
+[Phase 1 diagnostic utility and Windows runbook](experiments/native-fg-probe/README.md).
+It is separate from the frontend and automatic controller. Native live-update,
+FG bypass and capture continuity capabilities remain unverified; a successful
+settings call or active callback is not confirmation that a change was adopted.
+
 * **`CORE UNAVAILABLE`**: run `--diagnose`. It prints who owns the core
   (process list and the `LosslessScaling` single-instance mutex), elevation,
   OS build, monitors and adapters, a class-registration probe, and finally an

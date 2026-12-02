@@ -1,0 +1,3 @@
+# Raw local measurements may contain native error text and machine details.
+results/
+__pycache__/

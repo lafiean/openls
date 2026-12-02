@@ -27,7 +27,14 @@ minimum-FPS eligibility threshold.
 
 ## Phase 1: Establish native capabilities
 
-Status: not started. Prerequisite for claiming seamless operation or strict caps.
+Status: in progress. Unmodified-source build/rebuild checks passed; the isolated
+[native FG probe](../experiments/native-fg-probe/README.md) is implemented with
+serialized STA calls, paired independent trials, a process watchdog, JSONL
+instrumentation, and external presentation-trace analysis. Deterministic
+configuration/scenario and gap-analysis checks passed. Native Windows/GPU trials
+remain pending. See [PHASE1.md](./PHASE1.md) for the build evidence, capability
+matrix, and limitations. Production sources and behavior remain unchanged. This
+phase remains a prerequisite for claiming seamless operation or strict caps.
 
 On Windows with a legitimately installed engine:
 

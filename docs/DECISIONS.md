@@ -24,6 +24,10 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | D-012 | Publish only project code, documentation, and sanitized evidence. | No credentials, proprietary DLLs/decompiled proprietary source, local secrets, raw private diagnostics, or machine-specific paths. |
 | D-013 | Use lafiean/openls as the development destination and preserve the original project as upstream. | `origin` is the development remote; `upstream` is Jossec101/openls. Upstream is for comparison/integration, not a push destination for this work. |
 | D-014 | Keep this initial delivery documentation-only. | Production code changes begin as separately scoped implementation work after the plan and capability constraints are reviewed. |
+| D-015 | Phase 1 preserves production sources and uses a separate native-settings probe. | The [probe](../experiments/native-fg-probe/README.md) links the wrappers, profile mapping, STA owner, hotkey compile dependency, and manifest unchanged; no adaptation or production refactoring. Implemented; native trials pending. |
+| D-016 | Separate compile/packaging evidence from native runtime validation. | Repeatable .NET 10.0.404 builds and Windows x64 publishing on macOS do not validate native loading, GPU compatibility, or capture continuity. |
+| D-017 | Use external per-present observation for the isolated probe, without changing production ETW telemetry. | The declared native ABI has no per-frame/settings readback. Analyze independently attributed PID/swap-chain records on a verified raw-QPC clock. Callback activity and void ApplySettings returns are not adoption acknowledgments. |
+| D-018 | Bound diagnostic native calls with a parent watchdog and retain failure evidence. | The unchanged STA dispatcher can wait indefinitely. A shared cancellation event prevents later submissions after Ctrl+C; forced termination applies only to the owned worker tree and is a failed trial, never automatic capture recovery. |
 
 ## Open native questions
 
@@ -56,6 +60,16 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | Q-020 | What runtime configuration mechanism is appropriate? | Small local interface, atomic validated snapshots, no unsolicited network service. |
 | Q-021 | How are renderer subprocesses, multiple swap chains, and non-DXGI APIs supported? | Start with trustworthy supported attribution; do not silently infer native FPS. |
 | Q-022 | What numeric release budgets define acceptable response time, pacing, overhead, and latency? | Establish measured baselines and dedicated latency tests before claims. |
+| Q-023 | Does nonidentity scaling persist while FG is initially off and across live FG changes? | Separate scaling/FG inputs exist, but Windows content, dimension, output, and lifecycle evidence are still required. |
+
+## Phase 1 evidence update: 2026-12-01
+
+[PHASE1.md](./PHASE1.md) records successful unmodified-source builds, repeat DLL/PDB
+hashes, Windows x64 packaging, missing runtime requirements, and an experiment
+matrix. No native question Q-001 through Q-011 or Q-023 is resolved by compilation.
+The baseline build needs no application packages; cross-publishing on this host
+downloads the implicit Windows apphost pack. The exact native dependency graph
+remains unknown without the installed engine binary.
 
 ## Candidate policy, not a native guarantee
 
