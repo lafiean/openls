@@ -1,17 +1,20 @@
 # Development progress
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-02.
 
 Repository: [lafiean/openls](https://github.com/lafiean/openls).
 Analyzed application baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
 ## Current status
 
-Architecture and implementation planning are complete. Phase 1 investigation is
-in progress: unmodified-source builds and Windows x64 packaging passed; the
-Windows/GPU capability tests remain pending. The isolated diagnostic probe is now
-implemented; latency-aware adaptive frame generation remains unimplemented.
-Production application sources, project definitions, and the manifest remain unchanged.
+Phase 1's isolated diagnostic utility is implemented and merged into main via
+`6d3b4f503b1e87b99c6efcfc11897893481b2a18`; native Windows/GPU capability trials
+remain pending. Phase 2 telemetry implementation, managed checks and performance
+characterization are on `development/phase2-fps-telemetry`, with Windows acceptance
+pending. Production telemetry integration now changes; native ABI, profile,
+STA owner, manifest and adaptive/fixed policy remain unchanged. The latency-aware
+adaptive controller remains unimplemented. Earlier handoffs below retain their
+historical publication state; they do not describe today's merged baseline.
 
 The shared documents are intended for the local development agent and the
 separate GitHub-connected agent. A plan item is not completed merely because it
@@ -43,7 +46,7 @@ these documents. Each clone must configure its own origin/upstream appropriately
 | Phase | Status | Next evidence or deliverable |
 |---|---|---|
 | 1. Native capabilities | In progress | Isolated probe and deterministic checks implemented; Windows runtime trials and capability evidence pending |
-| 2. Trustworthy telemetry | Not started | Measurement contract, health model, deterministic and Windows validation |
+| 2. Trustworthy telemetry | Managed implementation/checks implemented; Windows acceptance pending | Validate raw QPC/event attribution, permissions/loss/process/session lifecycle and overhead on Windows |
 | 3. Pure responsiveness policy | Not started | Resolved policy semantics and deterministic tests |
 | 4. Serialized native application | Not started | Session ownership, cancellation, verified live changes |
 | 5. Runtime configuration | Not started | Validated atomic settings and chosen runtime interface |
@@ -55,7 +58,8 @@ these documents. Each clone must configure its own origin/upstream appropriately
 - Low FPS selects fixed x2/x3 rather than bypassing FG.
 - A multiplier parameter is not verified as an adaptive-mode cap.
 - Initial target propagation is defective; no fix has been applied.
-- ETW process rates are estimates with attribution/health gaps.
+- ETW process rates remain aggregate estimates; Phase 2 supplies explicit health
+  and validity, while Windows attribution/lifecycle acceptance remains pending.
 - Native-call serialization does not serialize all controller state.
 - Increased output FPS is not a demonstrated input-latency improvement.
 
@@ -225,6 +229,70 @@ Do not bypass capability gates by labeling capture restarts seamless.
   latency remain open. Next action: execute baseline and controls on Windows,
   then each independent trial under both capture APIs and review sanitized data.
   Phase 1 remains in progress; branch work is not a merged shared baseline.
+
+## Phase 2 implementation handoff: 2026-12-02
+
+- Owner: local development agent. Exact starting commit:
+  `6d3b4f503b1e87b99c6efcfc11897893481b2a18` on inspected `origin/main`.
+  Dedicated delivery branch: `development/phase2-fps-telemetry`, no main merge.
+  Origin remains lafiean/openls; upstream remains Jossec101/openls.
+- Branch dependency: main merged the completed diagnostic utility from
+  `e9d0ebd8699fe93c118cf28bb16f15ad3e8ba40c` on
+  `investigation/phase1-native-capabilities`. Fetched all origin branches before
+  implementation and again before publication review; both heads were unchanged
+  on the final refresh. No remote changes required integration. Phase 1 Windows
+  capability trials remain independent pending work, not a completed native gate.
+- Implemented: portable monotonic aggregation, immutable snapshots with three
+  windows/counts/coverage/identity/age/health/validity/ratio, optional trusted-chain
+  frame-time statistics, bounded SPSC collection handoff, full-window eligibility,
+  process/session generations and handles, unique trace ownership, loss/exit
+  propagation, serialized sampling and orderly teardown. Native callback status
+  only updates an immutable telemetry target request; no new engine calls occur.
+- Behavior correction: existing automatic selection receives null during warmup,
+  stale/unsupported/failure states and target changes. With experimental Windows
+  defaults the full long window takes about 6.25s after binding. The policy,
+  profile and settings application are unchanged. There is no new adaptive
+  controller, bypass implementation or native capability assumption.
+- Checks on macOS 27.2.1 ARM64, SDK 10.0.404/runtime 10.0.15: all 126 deterministic
+  telemetry assertions passed, including concurrent queue/read tests and zero
+  per-event allocation. All 54 unchanged Phase 1 configuration/scenario assertions
+  passed. Release builds of application, telemetry library/checks/benchmark,
+  native diagnostic/checks and Win32 probe passed. Only the original Win32 probe
+  reports its pre-existing CS8632 warning; other builds report zero warnings/errors.
+- Framework-dependent Windows x64 publishes of the application and native
+  diagnostic passed using the cached 10.0.15 apphost pack and empty package feeds.
+  Both apphosts and the application assembly were inspected as PE32+ x86-64.
+  The portable library is AnyCPU IL; it executes in the x64 frontend on Windows
+  and in ARM64 managed checks on macOS. Packages were not run on Windows.
+- Managed benchmark: fixed work, full warmup and five repetitions. Normal
+  process-aggregate snapshots measured median 1778.13ns and 800 bytes/publication;
+  filter/queue and aggregation loops measured zero allocated bytes. This excludes
+  real timer scheduling, cross-thread callback cost, ETW/process APIs and native/GPU
+  work. Results and reproduction commands are in [PHASE2_TESTING.md](./PHASE2_TESTING.md).
+- Review: focused performance-pattern review found no critical/moderate issue;
+  synchronous disposal wait is intentional and needs Windows validation. All 118
+  relative Markdown file links resolve. Whitespace and scoped source/hygiene
+  review pass. The diagnostic directories, native ABI/profile/STA/hotkey/controller,
+  startup, manifest, original probe and license match the starting commit. Existing
+  Finder metadata remains untracked; SDK migration caches and binaries stay ignored.
+  The unchanged Phase 1 Python analyzer was not rerun in this telemetry task.
+- Not run: Windows collection/provider/QPC/permissions, actual process/PID reuse,
+  event loss, session isolation, callback teardown, WGC/DXGI workloads, native
+  continuity, Windows CPU/GPU overhead, or input latency. macOS managed evidence
+  does not validate these. Header-only Windows collection supplies process
+  aggregates, not per-chain frame-time statistics. Phase 2 acceptance remains open.
+- Next action: execute the [Windows runbook](./PHASE2_TESTING.md#windows-acceptance-runbook-not-executed-here),
+  validate or reject the experimental 250ms/1s/5s windows, 100ms cadence, 1.25s
+  delivery allowance and 2s freshness limit, then establish measured budgets.
+  Keep Phase 3 policy and Phase 4 native capability gates separate. The reviewed
+  implementation and this handoff are committed together on the dedicated branch.
+- Publication provenance: reviewed local implementation commit
+  `b925bb18310bf9514d77653774327512ab0ffd99`. HTTPS push could not obtain a Git
+  username. Use the authenticated GitHub connector to publish the reviewed tree
+  with the inspected main commit as parent; verify identical tree hashes after
+  fetch. Preserve the local commits on a backup branch before aligning the local
+  development branch. This changes commit identity, not source content or shared
+  history; no force push or main merge is authorized by this handoff.
 
 ## Handoff format
 

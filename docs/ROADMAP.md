@@ -63,10 +63,22 @@ backend or native support would be a separate scope decision.
 
 ## Phase 2: Make telemetry trustworthy
 
-Status: not started. Can proceed independently of the native capability experiments.
+Status: managed implementation and deterministic/performance characterization
+implemented on `development/phase2-fps-telemetry`; Windows acceptance pending.
+Based on merged main `6d3b4f503b1e87b99c6efcfc11897893481b2a18`, including the
+Phase 1 diagnostic. No native capability dependency was waived. See
+[testing evidence and Windows runbook](./PHASE2_TESTING.md).
 
 Expected area: [EtwFps.cs](../openls/EtwFps.cs) and FPS integration in
 [Program.cs](../openls/Program.cs).
+
+Implemented: portable aggregation and immutable snapshots, raw-QPC collection,
+bounded queue/history, single sampler ownership, explicit validity/health,
+process/session generations, owned trace shutdown, deterministic simulated
+streams, and reproducible managed microbenchmarks. The 250ms/1s/5s windows and
+100ms cadence are experimental, with a separate experimental 1.25s delivery
+allowance. Header-only DXGI attribution cannot supply trustworthy per-chain
+frame times; those remain unavailable in the Windows adapter.
 
 - Use monotonic time for durations and define how ETW timestamps/delivery affect
   measurements.

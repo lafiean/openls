@@ -2,6 +2,12 @@
 
 Analysis date: 2026-12-01. Source baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
+Phase 2 update: 2026-12-02, based on merged main
+`6d3b4f503b1e87b99c6efcfc11897893481b2a18`. Section 3 describes the implemented
+telemetry replacement on `development/phase2-fps-telemetry`. Other baseline
+findings remain historical unless explicitly updated. Managed verification and
+remaining Windows gates are in [PHASE2_TESTING.md](./PHASE2_TESTING.md).
+
 Development repository: [lafiean/openls](https://github.com/lafiean/openls).
 Original project: [Jossec101/openls](https://github.com/Jossec101/openls).
 
@@ -66,7 +72,9 @@ automatic policy and optional console FPS output.
 | [Profile.cs](../openls/Profile.cs) | `Default`, `Apply`, `ParseCaptureApi`: profile values and native argument mapping |
 | [CoreThread.cs](../openls/CoreThread.cs) | `Start`, `ThreadMain`, `RunPump`, `DrainQueue`, `Invoke`, `Post`, `Dispose`: native thread ownership |
 | [AutoFrameGen.cs](../openls/AutoFrameGen.cs) | `Options`, `Evaluate`, `BeginSwitch`, `AdvanceSwitch`, `CurrentMode`: automatic mode selection and restart sequence |
-| [EtwFps.cs](../openls/EtwFps.cs) | `Start`, `OnEvent`, `Sample`, `Ring.Rate`, `Rate`, `StopByName`, `Dispose`: ETW and rolling process rates |
+| [EtwFps.cs](../openls/EtwFps.cs) | `Start`, `OnEvent`, `SampleLoop`, `SetTarget`, `Rate`, `Dispose`: Windows collection, process/session ownership, legacy rate facade |
+| [Telemetry.cs](../telemetry/Telemetry.cs) | `FrameAggregator`, immutable contracts, injectable monotonic clock, rolling windows and validity |
+| [PresentEventQueue.cs](../telemetry/PresentEventQueue.cs) | Bounded single-producer/single-consumer event handoff |
 | [Hotkey.cs](../openls/Hotkey.cs) | `RegisterHotkeyEngine`, `PollHotkeyEngine`: registered hotkey and polling fallback |
 | [Startup.cs](../openls/Startup.cs) | `Install`, `Uninstall`: per-user startup command registration |
 | [app.manifest](../openls/app.manifest) | `asInvoker`, PerMonitorV2, Windows compatibility declarations |
@@ -140,58 +148,81 @@ That is not evidence that active live updates preserve capture resources.
 
 ## 3. FPS monitoring and telemetry
 
-[EtwFps.cs](../openls/EtwFps.cs) enables Microsoft-Windows-DXGI, keyword `0x2`, level
-5, and counts event ID 42. Provider/event selections are repository-reported as
-having been observed with the existing `--fps-dump` diagnostic. They were not
-revalidated in this analysis.
+Implemented boundary: [OpenLs.Telemetry](../telemetry/OpenLs.Telemetry.csproj) is
+a dependency-free `net10.0` library, runnable on macOS. The Windows adapter in
+[EtwFps.cs](../openls/EtwFps.cs) enables Microsoft-Windows-DXGI, keyword `0x2`,
+level 5, and accepts only that provider's event 42. This selection is still
+repository-reported, not newly Windows-verified. PresentStop is excluded.
 
-A dedicated thread consumes events. Counts are accumulated per PID, and a timer
-samples cumulative counts every 250 ms into locked rings. `Ring.Rate` computes
-the count difference divided by elapsed sample time.
+The single `ProcessTrace` consumer reads header PID/provider/ID/raw QPC only.
+Matching target/output records enter a fixed SPSC queue; no normal-path dictionary,
+logging, payload parsing, process lookup, or lock is used there. One asynchronous
+`PeriodicTimer` loop owns aggregation, process handles, loss queries and publication.
+There are no overlapping sampler callbacks. `--fps-dump` alone maintains capped
+diagnostic dictionaries (256 PIDs and 256 event keys); its whole-collection rates
+are unqualified diagnostics and are not controller inputs.
 
-The default five-second configuration allocates 20 slots, spanning approximately
-4.75 seconds once full at the nominal sampling interval. A rate becomes available
-after only two samples; a full averaging window is not required before control.
+The immutable object graph contains publication timestamp, measurement endpoint,
+clock frequency, target HWND/generation, both PID/creation-time identities,
+collection health, three windows, counts, coverage seconds/fraction, last-event
+age, attribution, validity, ratio, and resource/loss counters. Publication is an
+atomic reference write; readers retain snapshots without locks or mutable arrays.
+All durations use an injectable monotonic clock. UTC process creation time is
+only an identity token. Windows requests raw QPC records, sharing Stopwatch's
+clock domain; that integration still needs Windows verification.
 
-| Console metric | Actual measurement |
-|---|---|
-| Real/native FPS | Present submissions by the target window's owning PID |
-| Generated/output FPS | Present submissions by the frontend PID |
-| Effective multiplier | Output-process rate divided by target-process rate |
+Windows experimental defaults are 250ms/1s/5s windows, 100ms publication, a 2s
+last-event freshness limit, and a 1.25s event-delivery allowance. A rate counts
+events in `(measurementEnd - window, measurementEnd]` divided by the full window.
+The endpoint is publication time minus the allowance, clamped to target start.
+Only full windows are eligible. Late records crossing an already published
+endpoint invalidate the epoch; out-of-order/future timestamps or clock reversal
+also invalidate it. The allowance is a hypothesis for testing buffered ETW
+delivery, not a verified bound or a latency budget. It adds to detection delay.
 
-Output FPS includes native-derived and interpolated output presentations. It is
-not a count of synthetic frames alone. Present-start activity does not prove
-successful display, distinct rendered content, or capture consumption.
+Native and output are **process present-start estimates**, aggregating all swap
+chains. The effective ratio exists only for two valid windows from the same
+target epoch with a positive native denominator. It does not prove settings
+adoption, synthetic-frame identity, displayed cadence, input latency, or a strict
+FG cap. Child renderers, multi-chain isolation, Vulkan/OpenGL and displayed-frame
+attribution remain unsupported. The library computes interval count, mean,
+minimum, maximum and population standard deviation only when a caller provides
+reliably isolated single-swap-chain events. The current header-only Windows
+adapter never claims that attribution; its frame-time statistics remain null.
 
-Attribution and quality limitations:
+Per-window validity distinguishes warmup, valid activity, valid zero, stale,
+unsupported attribution, stopped, trace/permission failure, event loss, clock
+error and exited/replaced target. A stream with no observed DXGI activity stays
+unsupported after warmup; it is not assumed idle. A previously attributed stream
+can report zero within the freshness limit, then becomes stale. Health failures
+never provide a numeric rate. Stopped telemetry clears identities and history.
 
-- All swap chains in a PID are aggregated.
-- Window ownership can differ from rendering-process ownership, including browser
-  and Electron GPU subprocesses.
-- Only DXGI is enabled. A DxgKrnl identifier exists but is unused; broader
-  Vulkan/OpenGL coverage is not implemented.
-- Normal counting filters event ID without provider identity. Additional providers
-  would require a provider-aware filter to avoid false counts.
-- Although QPC timestamps are requested for ETW, averaging uses `DateTime.UtcNow`
-  at sampling time. Clock changes, event delivery, and timer scheduling affect it.
-- There is no last-event age, confidence, full-window readiness, frame-time
-  distribution, displayed-frame tracking, or reported event-loss health.
-- PID histories are not removed or reset for termination/reuse.
-- Rates can reflect different warmup histories and mix activity across mode
-  transitions, weakening the effective-multiplier estimate.
+Only the two bound processes retain history (32768 timestamps each by default).
+Time retention is long-window plus delivery allowance, with fixed capacity as a
+second bound. Queue capacity is 8192 records. Overflow invalidates the epoch
+instead of silently biasing rates. New target/session generations reset both
+streams. Process handles and creation-time tokens protect identity; the owner
+checks handle exit and HWND ownership each tick. It refuses to reattach a reused
+PID under the old request; a new off/on or target request is required. Buffered
+events predating binding and old-generation queue records cannot enter the new
+epoch. Status observations invalidate readers immediately, before next-tick lookup.
 
-If `ProcessTrace` exits, `Running` is not cleared. The sampling timer can continue
-sampling unchanged counts, making trace failure resemble a game falling to zero
-FPS. Runtime health must be separate from a numeric zero rate.
+Each instance creates a unique session name and stops only a successfully owned
+session handle. It never reclaims another instance's session by name. Abnormal
+process death may leave a session requiring operator cleanup. Session loss counters
+are queried once per second; consumer exit is observed immediately. Read-time
+health and snapshot-age guards suppress failed or stalled publication. Shutdown
+cancels and awaits the sampler, stops the owned session, closes the consumer and
+joins its thread. If the three-second join expires, callback state stays rooted.
 
-The fixed ETW session name is `openlsFps`. Startup and shutdown stop that name,
-which can interfere with another frontend instance. The current single-instance
-check only warns and releases its mutex handle; it does not prevent this case.
-
-The manifest requests `asInvoker`; it does not automatically obtain ETW privileges.
-On session startup failure, FPS features and automatic FG are disabled while the
-normal hotkey path remains available. Startup registration does not guarantee
-that ETW access will be available at sign-in.
+The `asInvoker` manifest and normal hotkey behavior are unchanged. Startup ETW
+failure disables FPS features/automation while scaling remains available. The
+existing controller now receives null until a complete, fresh long window exists,
+and during failures or target changes; its policy/settings logic is unchanged.
+The former wall-clock rings, indefinite PID maps and shared fixed session name
+are historical baseline defects replaced by this implementation. Windows
+acceptance, process API behavior and shutdown guarantees remain pending runtime
+evidence; managed checks do not establish them.
 
 ## 4. Existing automatic and adaptive logic
 
