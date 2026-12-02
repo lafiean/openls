@@ -12,7 +12,7 @@ limitations, and next action. Do not delete history.
 
 | ID | Task / owner | Branch / base | Scope | Depends / blockers | Next action |
 |---|---|---|---|---|---|
-| INT-002 | Policy contract reconciliation — unassigned | based on INT-001 | R-1, R-3..R-7 fixes; fresh-provisional protective precedence; combined tests | INT-001 (`integration/telemetry-controller`); D-036; separate authorization | Implement corrected precedence/tests; resolve Phase 3 `EtwFlushSeconds` vs explicit flush; Windows budgets later |
+| INT-002 | Policy contract reconciliation — **claimed 2026-12-02 by Copilot SDK agent (INT-002)** | `integration/telemetry-controller` @ `dfd912d`; merge Phase 3 `728bd8b` | R-1, R-3..R-7 fixes; fresh-provisional protective precedence; combined telemetry/policy tests; committed timing simulation | INT-001 (`integration/telemetry-controller`); D-036; this task authorizes managed telemetry + policy integration only | Implementation in progress: merge Phase 3, reconcile contracts, run telemetry/delivery/policy/combined suites, publish branch (no main merge) |
 | WIN-001 | Windows capability/delivery acceptance — unassigned | feature commits | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, cost | Suitable Windows host/operator | Execute runbooks; publish sanitized engine-scoped evidence |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002, WIN-001, native capability evidence | Design under a new authorized task |
 
