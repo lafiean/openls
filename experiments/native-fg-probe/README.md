@@ -3,7 +3,7 @@
 Experimental Windows x64 executable. No production automation is linked or
 changed. Native capabilities remain **undetermined until Windows evidence is
 reviewed**. A completed run means calls and observation finished, not that the
-engine adopted settings. See [Phase 1](../../docs/PHASE1.md) for the historical
+engine adopted settings. See [Phase 1](../../docs/reference/PHASE1.md) for the historical
 build baseline and experiment protocol.
 
 The project links the existing [ABI](../../openls/Native.cs),

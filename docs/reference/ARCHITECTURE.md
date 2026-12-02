@@ -1,12 +1,15 @@
 # Architecture analysis
 
+**Metadata** — Scope: full architecture analysis of the main baseline, plus a dated cross-branch overlay. Status: current reference (main analysis at `a382695`/`6d3b4f5`, overlay 2026-12-02). Load: design/native/controller deep dives. Related: [PROJECT_STATE](../PROJECT_STATE.md), [BRANCH_AUDIT](./BRANCH_AUDIT.md), [DECISIONS](./DECISIONS.md).
+
 Analysis date: 2026-12-01. Source baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
 
 Cross-branch audit update: **2026-12-02**. Sections 1–9 retain the original
-application/main analysis, not the union of feature branches. Main at
+application/main analysis, not the union of feature branches. The code baseline
 `6d3b4f503b1e87b99c6efcfc11897893481b2a18` includes the isolated Phase 1 probe;
-its production frontend still matches that analyzed baseline. Later telemetry
-and pure-policy implementations remain unmerged. Use [PROJECT_STATE.md](./PROJECT_STATE.md)
+main later advanced to `e964920` through a documentation-only merge, and its
+production frontend still matches that analyzed baseline. Later telemetry
+and pure-policy implementations remain unmerged. Use [PROJECT_STATE.md](../PROJECT_STATE.md)
 for exact branch heads and [the reconciliation section below](#cross-branch-architecture-and-reconciliation)
 before applying any baseline defect or “proposed” statement to a feature branch.
 
@@ -17,7 +20,7 @@ This document describes the existing implementation and the constraints on the
 first feature: latency-aware adaptive frame generation. Input responsiveness takes
 priority over increasing the displayed FPS counter. Proposed work is tracked in
 [ROADMAP.md](./ROADMAP.md); decisions and unknowns are in
-[DECISIONS.md](./DECISIONS.md); current status is in [PROGRESS.md](./PROGRESS.md).
+[DECISIONS.md](./DECISIONS.md); current state is in [PROJECT_STATE](../PROJECT_STATE.md); history is in [the archive](../history/PROGRESS_ARCHIVE.md).
 
 ## Evidence and scope
 
@@ -35,7 +38,7 @@ Evidence is classified as follows:
 - **Unverified:** native behavior or proposed behavior requiring further evidence.
 
 The native binary and decompiled original application are absent from this
-checkout. The [README](../README.md) reports that the native contract was recovered
+checkout. The [README](../../README.md) reports that the native contract was recovered
 from the original managed application and an export table. That report does not
 verify every installed engine version. No undocumented native capability is
 assumed in the implementation plan.
@@ -69,16 +72,16 @@ automatic policy and optional console FPS output.
 
 | Source | Relevant functions and responsibilities |
 |---|---|
-| [Program.cs](../openls/Program.cs) | `Main`, `InitCore`, `ReportCapabilities`, `StartFpsFeatures`, `FpsLine`, `ToggleOnCoreThread`, `OnStatus`, `CleanExit`: CLI and lifecycle coordination |
-| [Native.cs](../openls/Native.cs) | `LoadCore`, `VerifyExports`, `StatusListener`, `ApplySettings`, `Activate`, `LastNativeError`: native ABI and platform helpers |
-| [Profile.cs](../openls/Profile.cs) | `Default`, `Apply`, `ParseCaptureApi`: profile values and native argument mapping |
-| [CoreThread.cs](../openls/CoreThread.cs) | `Start`, `ThreadMain`, `RunPump`, `DrainQueue`, `Invoke`, `Post`, `Dispose`: native thread ownership |
-| [AutoFrameGen.cs](../openls/AutoFrameGen.cs) | `Options`, `Evaluate`, `BeginSwitch`, `AdvanceSwitch`, `CurrentMode`: automatic mode selection and restart sequence |
-| [EtwFps.cs](../openls/EtwFps.cs) | `Start`, `OnEvent`, `Sample`, `Ring.Rate`, `Rate`, `StopByName`, `Dispose`: ETW and rolling process rates |
-| [Hotkey.cs](../openls/Hotkey.cs) | `RegisterHotkeyEngine`, `PollHotkeyEngine`: registered hotkey and polling fallback |
-| [Startup.cs](../openls/Startup.cs) | `Install`, `Uninstall`: per-user startup command registration |
-| [app.manifest](../openls/app.manifest) | `asInvoker`, PerMonitorV2, Windows compatibility declarations |
-| [probe/Program.cs](../probe/Program.cs) | Standalone Win32 window-class layout probe; not an FG test |
+| [Program.cs](../../openls/Program.cs) | `Main`, `InitCore`, `ReportCapabilities`, `StartFpsFeatures`, `FpsLine`, `ToggleOnCoreThread`, `OnStatus`, `CleanExit`: CLI and lifecycle coordination |
+| [Native.cs](../../openls/Native.cs) | `LoadCore`, `VerifyExports`, `StatusListener`, `ApplySettings`, `Activate`, `LastNativeError`: native ABI and platform helpers |
+| [Profile.cs](../../openls/Profile.cs) | `Default`, `Apply`, `ParseCaptureApi`: profile values and native argument mapping |
+| [CoreThread.cs](../../openls/CoreThread.cs) | `Start`, `ThreadMain`, `RunPump`, `DrainQueue`, `Invoke`, `Post`, `Dispose`: native thread ownership |
+| [AutoFrameGen.cs](../../openls/AutoFrameGen.cs) | `Options`, `Evaluate`, `BeginSwitch`, `AdvanceSwitch`, `CurrentMode`: automatic mode selection and restart sequence |
+| [EtwFps.cs](../../openls/EtwFps.cs) | `Start`, `OnEvent`, `Sample`, `Ring.Rate`, `Rate`, `StopByName`, `Dispose`: ETW and rolling process rates |
+| [Hotkey.cs](../../openls/Hotkey.cs) | `RegisterHotkeyEngine`, `PollHotkeyEngine`: registered hotkey and polling fallback |
+| [Startup.cs](../../openls/Startup.cs) | `Install`, `Uninstall`: per-user startup command registration |
+| [app.manifest](../../openls/app.manifest) | `asInvoker`, PerMonitorV2, Windows compatibility declarations |
+| [probe/Program.cs](../../probe/Program.cs) | Standalone Win32 window-class layout probe; not an FG test |
 
 Normal startup parses arguments, finds and loads the native engine, checks expected
 exports, starts the core STA, initializes the engine, starts FPS features, and
@@ -92,7 +95,7 @@ inputs; their exact native meaning and latency effect are not established here.
 
 ## 2. Native integration and capability boundary
 
-[Native.cs](../openls/Native.cs) declares eleven engine exports, all using Cdecl.
+[Native.cs](../../openls/Native.cs) declares eleven engine exports, all using Cdecl.
 Native boolean values use one-byte marshaling where declared. The settings argument
 order is part of the ABI and must remain unchanged without verified contract data.
 
@@ -148,7 +151,7 @@ That is not evidence that active live updates preserve capture resources.
 
 ## 3. FPS monitoring and telemetry
 
-[EtwFps.cs](../openls/EtwFps.cs) enables Microsoft-Windows-DXGI, keyword `0x2`, level
+[EtwFps.cs](../../openls/EtwFps.cs) enables Microsoft-Windows-DXGI, keyword `0x2`, level
 5, and counts event ID 42. Provider/event selections are repository-reported as
 having been observed with the existing `--fps-dump` diagnostic. They were not
 revalidated in this analysis.
@@ -260,7 +263,7 @@ asynchronous capture teardown, leaving scaling off until a later foreground
 event. This historical observation was not reproduced here. The current sequence
 does not meet seamless switching.
 
-[CoreThread.cs](../openls/CoreThread.cs) starts one STA thread, initializes OLE,
+[CoreThread.cs](../../openls/CoreThread.cs) starts one STA thread, initializes OLE,
 creates a Win32 message queue, and dispatches native work through a concurrent
 queue. Preserve this ownership model. Existing comments attribute a prior native
 exception to violating apartment/thread ownership.
@@ -336,17 +339,17 @@ Strict enforcement requires verified native support or per-frame control.
 
 ## 8. Dependencies and validation coverage
 
-[openls.csproj](../openls/openls.csproj) targets .NET 10 for Windows, x64, with
+[openls.csproj](../../openls/openls.csproj) targets .NET 10 for Windows, x64, with
 nullable reference types, implicit usings, unsafe code, and no package references.
 Runtime dependencies include a separately installed native engine and its
 uninspected dependencies, Windows graphics support, and Win32/COM/ETW APIs.
 The README lists Windows 10 build 19041 or newer as the runtime requirement.
 
-[app.manifest](../openls/app.manifest) sets `asInvoker` and PerMonitorV2. It does
+[app.manifest](../../openls/app.manifest) sets `asInvoker` and PerMonitorV2. It does
 not supply FPS telemetry, adaptive policy, or switching functionality. Physical
 pixel/DPI correctness should be preserved.
 
-[justfile](../justfile) provides build, publish, probe, diagnostic, FPS dump, and
+[justfile](../../justfile) provides build, publish, probe, diagnostic, FPS dump, and
 synthetic-hotkey recipes. There is no automated policy test suite. The separate
 Win32 probe is not an FG or telemetry validation harness.
 
@@ -385,29 +388,29 @@ The original static-analysis scope above remains the historical baseline.
 
 ### Isolated diagnostic implementation
 
-The [native FG probe](../experiments/native-fg-probe/README.md) now implements the
+The [native FG probe](../../experiments/native-fg-probe/README.md) now implements the
 proposal independently of the production executable. Its
-[project](../experiments/native-fg-probe/native-fg-probe.csproj) links Native,
+[project](../../experiments/native-fg-probe/native-fg-probe.csproj) links Native,
 Profile, CoreThread, Hotkey, and the manifest unchanged. No production controller,
 ETW reader, or hotkey engine is started. All native lifecycle/settings calls use
 the existing STA/OLE/message-pump owner. The explicitly loaded and hashed module
 is bound through a diagnostic-only DllImport resolver.
 
-[Trial.cs](../experiments/native-fg-probe/Trial.cs) validates complete experiment
+[Trial.cs](../../experiments/native-fg-probe/Trial.cs) validates complete experiment
 inputs and constructs fresh settings for each submission. Target, fixed
 multiplier, mode, FG type, and multiplier-one trials each alter exactly one
 native argument and record both directions. Baseline, identical-profile, and
 explicit-restart controls are separate. Probe bounds are experimental guardrails,
 not verified engine ranges. FG off/on trials keep both mode fields fixed at zero.
 
-[Program.cs](../experiments/native-fg-probe/Program.cs) serializes calls and checks
+[Program.cs](../../experiments/native-fg-probe/Program.cs) serializes calls and checks
 target identity, foreground state, cancellation, and observed active status
 before live changes. It does not automatically recover/restart capture. A parent
 watchdog bounds hung calls and teardown; a shared Windows event propagates stop
 even if the child misses the console signal. A return to the initial request is
 another unacknowledged submission, not a confirmed rollback.
 
-[Journal.cs](../experiments/native-fg-probe/Journal.cs) queues callback records
+[Journal.cs](../../experiments/native-fg-probe/Journal.cs) queues callback records
 without disk I/O or serialization on the callback thread. A bounded queue reports
 dropped records; an independent writer flushes JSONL. Request/start/return QPC,
 UTC anchors, dispatch/operation durations, return kind/value, complete arguments,
@@ -415,7 +418,7 @@ thread IDs, dimensions, callbacks, and errors are retained. Thread-local native
 error information is read immediately on the caller STA. The delegate remains
 rooted until process exit; post-UnInit callback guarantees remain unverified.
 
-[analyze.py](../experiments/native-fg-probe/analyze.py) consumes an external
+[analyze.py](../../experiments/native-fg-probe/analyze.py) consumes an external
 per-present trace with explicit QPC/PID/swap-chain attribution. It reports phase
 rate estimates, gap distributions, boundary-crossing gaps, censoring, trace
 health, and partial journals. Internal capture lifecycle, displayed-frame
@@ -478,4 +481,4 @@ Native settings adoption, adaptive cap semantics, accepted ranges and internal
 capture continuity remain unknown across all branches. Manual stop/session
 replacement precedence is a requirement, not a completed legacy-controller
 guarantee. Native calls stay on the existing owner, and no automatic restart may
-be substituted for seamless bypass. See [environment/checks and Windows gates](./PROJECT_STATE.md#environment-commands-and-windows-handoff).
+be substituted for seamless bypass. See [environment/checks and Windows gates](../PROJECT_STATE.md#environment-commands-and-windows-handoff).

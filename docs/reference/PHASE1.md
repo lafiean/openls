@@ -1,5 +1,7 @@
 # Phase 1: build baseline and native capability investigation
 
+**Metadata** — Scope: Phase 1 build baseline, capability investigation, isolated probe evidence. Status: historical evidence plus open Windows gates. Load: native capability or Phase 1 reproduction. Related: [probe runbook](../../experiments/native-fg-probe/README.md), [NATIVE_ENGINE](../subsystems/NATIVE_ENGINE.md).
+
 Date: 2026-12-01. Starting commit:
 `887597cffef0b1257968cec24549781cc6907f0a`.
 Branch: `investigation/phase1-native-capabilities`.
@@ -8,11 +10,11 @@ capability analysis, and an isolated proof-of-concept proposal. No production
 source, project definition, manifest, or existing probe source was modified.
 
 Related: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
-[decisions](./DECISIONS.md), [progress](./PROGRESS.md).
+[decisions](./DECISIONS.md), [progress](../history/PROGRESS_ARCHIVE.md).
 
 Implementation update, 2026-12-01: the separately authorized follow-up starts at
 `bab7983bdefdef6eb968233e3e2d66baee4b4a60` on the same dedicated branch. The
-[isolated probe and Windows runbook](../experiments/native-fg-probe/README.md) are
+[isolated probe and Windows runbook](../../experiments/native-fg-probe/README.md) are
 now implemented. Sections 1-7 below preserve the earlier investigation/proposal;
 section 8 records the implementation. No native capability is runtime-verified.
 Section 9 records the subsequent delivery review and repeated local checks.
@@ -98,8 +100,8 @@ assemblies and the host-platform apphost were already supplied by the SDK.
 | Forced application rebuild without restore | Exit 0; DLL/PDB unchanged |
 | Forced probe rebuild without restore | Exit 0; DLL/PDB unchanged |
 
-The existing warning is at [probe/Program.cs](../probe/Program.cs): `string?` is used
-while nullable annotations are disabled in [probe.csproj](../probe/probe.csproj).
+The existing warning is at [probe/Program.cs](../../probe/Program.cs): `string?` is used
+while nullable annotations are disabled in [probe.csproj](../../probe/probe.csproj).
 It was not fixed in this phase.
 
 | Same-location output | SHA-256, identical before/after rebuild |
@@ -172,14 +174,14 @@ compatibility layer requires separate graphics/ABI validation.
 
 | Interface | Existing behavior and limitation |
 |---|---|
-| CLI in [Program.Main](../openls/Program.cs) | Startup-only capture API, target, automatic-mode thresholds, band, dwell, fixed fallback, averaging, hotkey, diagnostics |
-| Hotkey in [Hotkey.cs](../openls/Hotkey.cs) | Toggles the entire scaling/capture session; no separate FG toggle |
-| [AutoFrameGen](../openls/AutoFrameGen.cs) | Internal once-per-second adaptive/fixed selector; applies settings through capture restart |
-| Mutable [Profile](../openls/Profile.cs) | Exposes FG type/mode/target and separate scaling fields; not a live user control surface |
-| [Native.ApplySettings](../openls/Native.cs) | Full-profile, 33-argument, void-returning native submission; no acknowledgment/readback |
-| [Native.Activate](../openls/Native.cs) | Session toggle, not an FG enable/disable operation |
+| CLI in [Program.Main](../../openls/Program.cs) | Startup-only capture API, target, automatic-mode thresholds, band, dwell, fixed fallback, averaging, hotkey, diagnostics |
+| Hotkey in [Hotkey.cs](../../openls/Hotkey.cs) | Toggles the entire scaling/capture session; no separate FG toggle |
+| [AutoFrameGen](../../openls/AutoFrameGen.cs) | Internal once-per-second adaptive/fixed selector; applies settings through capture restart |
+| Mutable [Profile](../../openls/Profile.cs) | Exposes FG type/mode/target and separate scaling fields; not a live user control surface |
+| [Native.ApplySettings](../../openls/Native.cs) | Full-profile, 33-argument, void-returning native submission; no acknowledgment/readback |
+| [Native.Activate](../../openls/Native.cs) | Session toggle, not an FG enable/disable operation |
 | `LS_INSTALL` / `--dll` | Select engine location at startup; not runtime reload |
-| [Startup](../openls/Startup.cs) | Saves launch arguments, not live settings |
+| [Startup](../../openls/Startup.cs) | Saves launch arguments, not live settings |
 
 There is no stdin command loop, IPC endpoint, configuration watcher, profile
 reload, or existing runtime API dedicated to FG. `--no-auto-fg` leaves the profile's
@@ -201,7 +203,7 @@ rate stable during each trial. Change one native argument at a time where possib
 | Control: unchanged profile reapply | Identical profile, no activation calls | Reveals whether any ApplySettings call itself disrupts output |
 | Control: explicit restart | Existing off/apply/on pattern in a separate trial | Reference interruption cost; never counted as a live-update success |
 
-Start FG off/on trials in fixed mode: [Profile.Apply](../openls/Profile.cs) chooses
+Start FG off/on trials in fixed mode: [Profile.Apply](../../openls/Profile.cs) chooses
 the mode argument from LSFG3 mode only when type is LSFG3, otherwise from LSFG2
 mode. Keeping both mode values zero avoids unintentionally changing mode as well
 as FG type. Test adaptive target updates in a separate session.
@@ -272,9 +274,9 @@ a subsequent scoped task. Do not add policy, averaging changes, a new backend,
 production CLI flags, or refactoring to conduct this test.
 
 The proposed project should target `net10.0-windows`, x64, use the existing
-[manifest](../openls/app.manifest), and link these existing sources unchanged:
-[Native.cs](../openls/Native.cs), [Profile.cs](../openls/Profile.cs),
-[CoreThread.cs](../openls/CoreThread.cs), and [Hotkey.cs](../openls/Hotkey.cs).
+[manifest](../../openls/app.manifest), and link these existing sources unchanged:
+[Native.cs](../../openls/Native.cs), [Profile.cs](../../openls/Profile.cs),
+[CoreThread.cs](../../openls/CoreThread.cs), and [Hotkey.cs](../../openls/Hotkey.cs).
 The fourth file is a compile dependency of CoreThread's HotkeyWindow field; the
 probe does not need to register a hotkey. Exclude the production entry point,
 automatic controller, and rolling ETW reader. Use external observation instead.
@@ -333,12 +335,12 @@ Branch: `investigation/phase1-native-capabilities`. This handoff accompanies the
 implementation commit; no PR or remote publication is included. Production sources, projects, ABI, manifest,
 existing probe, and automation remain unchanged; the engine remains external.
 
-The separate [project](../experiments/native-fg-probe/native-fg-probe.csproj)
+The separate [project](../../experiments/native-fg-probe/native-fg-probe.csproj)
 implements fresh-session paired trials for adaptive target, fixed multiplier,
 fixed/adaptive mode, FG disable/re-enable, and fixed multiplier one. Baseline,
 unchanged-profile reapply, and explicit-restart controls are separate. All live
 trials avoid Activate between measurements. The restart control is explicitly
-disruptive. The [runbook](../experiments/native-fg-probe/README.md) covers exact
+disruptive. The [runbook](../../experiments/native-fg-probe/README.md) covers exact
 commands, prerequisites, source/observer attribution, raw-QPC trace input,
 content/continuity review, repeat trials, failure classification, and private-data
 handling. A process watchdog bounds native/dispatcher hangs and logs forced
@@ -460,7 +462,7 @@ with `bab7983` as parent and an expected-head check on the existing branch.
 The original local commits are retained on `backup/phase1-native-probe-local`.
 Align the local investigation branch only after fetching the delivery commit and
 verifying its tree is identical. No shared history is rewritten or force-pushed.
-Follow the [Windows runbook](../experiments/native-fg-probe/README.md) next.
+Follow the [Windows runbook](../../experiments/native-fg-probe/README.md) next.
 Native loading, ABI compatibility, callback and watchdog behavior, settings
 adoption, WGC/DXGI continuity, GPU cost, and input latency remain untested here.
 Phase 1 remains in progress.

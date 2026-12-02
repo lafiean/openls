@@ -2,8 +2,9 @@
 
 Development repository: [lafiean/openls](https://github.com/lafiean/openls),
 derived from [Jossec101/openls](https://github.com/Jossec101/openls).
-New contributors and agents should start with [project state](docs/PROJECT_STATE.md),
-[branch audit](docs/BRANCH_AUDIT.md) and [agent workflow](AGENTS.md).
+New contributors and agents should start with the [documentation index](docs/INDEX.md),
+[project state](docs/PROJECT_STATE.md), [active tasks](docs/ACTIVE_TASKS.md), and
+[agent workflow](AGENTS.md). Load subsystem/reference docs only as routed.
 Telemetry and portable responsiveness-policy implementations exist on separate,
 unmerged branches; this checkout does not contain their combined implementation.
 The README below describes the main-branch frontend. Windows validation of the

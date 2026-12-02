@@ -1,12 +1,14 @@
 # Architectural decisions and open questions
 
+**Metadata** — Scope: accepted decisions D-001..D-035 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
+
 Initial record: 2026-12-01. These are project directions and constraints; they do
 not assert that the feature is implemented or that native experiments passed.
 
 Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
-[progress](./PROGRESS.md), and [agent instructions](../AGENTS.md).
+[progress](../history/PROGRESS_ARCHIVE.md), and [agent instructions](../../AGENTS.md).
 
-Cross-branch reconciliation: 2026-12-02. [PROJECT_STATE.md](./PROJECT_STATE.md)
+Cross-branch reconciliation: 2026-12-02. [PROJECT_STATE.md](../PROJECT_STATE.md)
 locates exact implementation heads; [BRANCH_AUDIT.md](./BRANCH_AUDIT.md) records
 their differences. Decisions describing unmerged code do not change main's
 behavior or establish native capabilities. Original branch records remain linked
@@ -30,7 +32,7 @@ below; this summary preserves their IDs and evidence scope.
 | D-012 | Publish only project code, documentation, and sanitized evidence. | No credentials, proprietary DLLs/decompiled proprietary source, local secrets, raw private diagnostics, or machine-specific paths. |
 | D-013 | Use lafiean/openls as the development destination and preserve the original project as upstream. | `origin` is the development remote; `upstream` is Jossec101/openls. Upstream is for comparison/integration, not a push destination for this work. |
 | D-014 | Keep this initial delivery documentation-only. | Production code changes begin as separately scoped implementation work after the plan and capability constraints are reviewed. |
-| D-015 | Phase 1 preserves production sources and uses a separate native-settings probe. | The [probe](../experiments/native-fg-probe/README.md) links the wrappers, profile mapping, STA owner, hotkey compile dependency, and manifest unchanged; no adaptation or production refactoring. Implemented; native trials pending. |
+| D-015 | Phase 1 preserves production sources and uses a separate native-settings probe. | The [probe](../../experiments/native-fg-probe/README.md) links the wrappers, profile mapping, STA owner, hotkey compile dependency, and manifest unchanged; no adaptation or production refactoring. Implemented; native trials pending. |
 | D-016 | Separate compile/packaging evidence from native runtime validation. | Repeatable .NET 10.0.404 builds and Windows x64 publishing on macOS do not validate native loading, GPU compatibility, or capture continuity. |
 | D-017 | Use external per-present observation for the isolated probe, without changing production ETW telemetry. | The declared native ABI has no per-frame/settings readback. Analyze independently attributed PID/swap-chain records on a verified raw-QPC clock. Callback activity and void ApplySettings returns are not adoption acknowledgments. |
 | D-018 | Bound diagnostic native calls with a parent watchdog and retain failure evidence. | The unchanged STA dispatcher can wait indefinitely. A shared cancellation event prevents later submissions after Ctrl+C; forced termination applies only to the owned worker tree and is a failed trial, never automatic capture recovery. |
@@ -130,7 +132,7 @@ under the Phase 6 protocol.
 | Q-021 | How are renderer subprocesses, multiple swap chains, and non-DXGI APIs supported? | Start with trustworthy supported attribution; do not silently infer native FPS. |
 | Q-022 | What numeric release budgets define acceptable response time, pacing, overhead, and latency? | Establish measured baselines and dedicated latency tests before claims. |
 | Q-023 | Does nonidentity scaling persist while FG is initially off and across live FG changes? | Separate scaling/FG inputs exist, but Windows content, dimension, output, and lifecycle evidence are still required. |
-| Q-024 | Can ETW delivery and averaging support the required protective response? | Measure event/callback/queue/publication/read/window/decision delays and tails under Windows load. Reject unsuitable defaults; nominal flush/publication cadence and macOS simulations do not prove response. See [Windows runbooks](./PROJECT_STATE.md#environment-commands-and-windows-handoff). |
+| Q-024 | Can ETW delivery and averaging support the required protective response? | Measure event/callback/queue/publication/read/window/decision delays and tails under Windows load. Reject unsuitable defaults; nominal flush/publication cadence and macOS simulations do not prove response. See [Windows runbooks](../PROJECT_STATE.md#environment-commands-and-windows-handoff). |
 
 ## Phase 1 evidence update: 2026-12-01
 

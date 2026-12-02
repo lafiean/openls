@@ -1,0 +1,86 @@
+# Documentation index and routing
+
+**Metadata** — Scope: navigation. Status: current. Load: always (Tier 0, after
+AGENTS.md). Related: [AGENTS](../AGENTS.md), [state](./PROJECT_STATE.md),
+[active tasks](./ACTIVE_TASKS.md).
+
+Mandatory onboarding: AGENTS.md, this page, [PROJECT_STATE](./PROJECT_STATE.md),
+and [ACTIVE_TASKS](./ACTIVE_TASKS.md). Load one task row below, then only the
+cross-subsystem rows it triggers.
+
+## Tiers
+
+- **Tier 0:** coordination rules, current state, active ownership.
+- **Tier 1:** subsystem summaries — telemetry, policy/controller, native engine,
+  integration, configuration, validation, future UI.
+- **Tier 2:** authoritative references — architecture, decisions, roadmap, branch
+  audit, investigations, reconciliation, context budget.
+- **Tier 3:** history — completed handoffs and superseded delivery notes. Evidence,
+  not current instruction.
+
+If a Tier 1 summary and Tier 2 reference disagree, the reference at its stated
+commit wins. Branch-only runbooks stay with their unmerged branch and are cited by
+commit-pinned URL.
+
+## Routing matrix
+
+| Task | Tier 1 | Load next |
+|---|---|---|
+| Onboarding / task start | — | PROJECT_STATE, ACTIVE_TASKS |
+| Telemetry, ETW, FPS | TELEMETRY, VALIDATION | ARCHITECTURE §3; BRANCH_AUDIT; reconciliation review; pinned Phase 2/low-latency runbooks |
+| Policy, controller, bypass | POLICY, INTEGRATION | ARCHITECTURE §4, §9; DECISIONS; ROADMAP 3–4; pinned Phase 3 runbook |
+| Native ABI, STA/OLE, capabilities | NATIVE_ENGINE, VALIDATION | ARCHITECTURE §2, §5; PHASE1; probe runbook; README ABI |
+| Branch merge / reconciliation | INTEGRATION, TELEMETRY, POLICY | BRANCH_AUDIT; reconciliation review; DECISIONS |
+| CLI, profile, settings | CONFIGURATION | ARCHITECTURE §6; README options; ROADMAP 5 |
+| Tests / Windows acceptance | VALIDATION | PHASE1; reconciliation review; pinned runbooks |
+| User-facing behavior | CONFIGURATION | README |
+| Future UI / tray / profiles | UI | ROADMAP; DECISIONS |
+| Provenance / prior handoff | — | PROGRESS_ARCHIVE; PHASE1; pinned branch docs |
+| Docs maintenance | this index, CONTEXT_BUDGET | history README |
+
+In the matrix, Tier 1 names mean `docs/subsystems/<NAME>.md`; Tier 2/3 names
+mean `docs/reference/<NAME>.md` or `docs/history/<NAME>.md` as appropriate.
+
+**Cross-subsystem triggers:** telemetry contract/timing → POLICY + INTEGRATION;
+policy I/O → TELEMETRY + NATIVE_ENGINE; applying native settings → NATIVE_ENGINE +
+POLICY + CONFIGURATION + VALIDATION; release → VALIDATION; shared-doc edit →
+ACTIVE_TASKS and owner confirmation.
+
+## Authoritative locations
+
+| Category | Sole authority |
+|---|---|
+| Current status | [PROJECT_STATE](./PROJECT_STATE.md) |
+| Active ownership | [ACTIVE_TASKS](./ACTIVE_TASKS.md) |
+| Architecture contracts | [reference/ARCHITECTURE](./reference/ARCHITECTURE.md) + subsystem contracts |
+| Decisions / open questions | [reference/DECISIONS](./reference/DECISIONS.md) |
+| Testing procedures | [subsystems/VALIDATION](./subsystems/VALIDATION.md) + runbooks |
+| Historical evidence | [history/PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md), [pre-refactor state snapshot](./history/PROJECT_STATE_2026-12-02.md), [reference/PHASE1](./reference/PHASE1.md), pinned branch docs |
+| Phases / acceptance | [reference/ROADMAP](./reference/ROADMAP.md) |
+| Branch ancestry / overlaps | [reference/BRANCH_AUDIT](./reference/BRANCH_AUDIT.md) |
+| Reconciliation plan | [reference/TELEMETRY_RECONCILIATION_REVIEW](./reference/TELEMETRY_RECONCILIATION_REVIEW.md) |
+| Context budget | [reference/CONTEXT_BUDGET](./reference/CONTEXT_BUDGET.md) |
+
+Do not restate an owned fact; link to it. Do not create a second progress log or
+decision list.
+
+## Metadata convention
+
+Tier 1–3 pages may begin with:
+`**Metadata** — Scope: … Status: current | historical | proposed. Load: … Related: … Verified: <commit/date>.`
+Keep it routing-only; evidence stays in the body.
+
+## Migration map
+
+| Old | New |
+|---|---|
+| `docs/PROGRESS.md` | `docs/history/PROGRESS_ARCHIVE.md` |
+| `docs/ARCHITECTURE.md` | `docs/reference/ARCHITECTURE.md` |
+| `docs/BRANCH_AUDIT.md` | `docs/reference/BRANCH_AUDIT.md` |
+| `docs/DECISIONS.md` | `docs/reference/DECISIONS.md` |
+| `docs/PHASE1.md` | `docs/reference/PHASE1.md` |
+| `docs/ROADMAP.md` | `docs/reference/ROADMAP.md` |
+| `docs/TELEMETRY_RECONCILIATION_REVIEW.md` | `docs/reference/TELEMETRY_RECONCILIATION_REVIEW.md` |
+
+`PROJECT_STATE.md` stays Tier 0. Unmerged branches citing old paths are
+authoritative at their commits; rebase links when merging.

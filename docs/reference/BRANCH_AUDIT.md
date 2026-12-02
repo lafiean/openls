@@ -1,8 +1,10 @@
 # Remote branch audit and integration boundaries
 
+**Metadata** — Scope: ancestry, branch deltas, path overlaps, reconciliation boundaries. Status: current audit, 2026-12-02. Load: integration/reconciliation or branch review. Related: [PROJECT_STATE](../PROJECT_STATE.md), [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md).
+
 Verified 2026-12-02 by `git fetch --all --no-prune`, local commit/source inspection,
 and authenticated GitHub branch/PR reads. No branch merge, production edit or
-runtime test was performed. [PROJECT_STATE.md](./PROJECT_STATE.md) is the concise
+runtime test was performed. [PROJECT_STATE.md](../PROJECT_STATE.md) is the concise
 onboarding index; this document retains the detailed audit evidence.
 
 ## Ref identity and common ancestors
@@ -63,7 +65,7 @@ No audited origin branch contains those two commits.
 
 | Delta | Source changes, excluding shared Markdown |
 |---|---|
-| M -> T | Replaces [EtwFps.cs](../openls/EtwFps.cs); integrates target/snapshot health in [Program.cs](../openls/Program.cs); adds telemetry project reference in [openls.csproj](../openls/openls.csproj). Adds portable Telemetry/PresentFilter/PresentEventQueue, telemetry assertion runner and managed benchmark. [Exact diff](https://github.com/lafiean/openls/compare/6d3b4f503b1e87b99c6efcfc11897893481b2a18...2e2ef974ffb8637a1f9315efc1df4e94e1259e67) |
+| M -> T | Replaces [EtwFps.cs](../../openls/EtwFps.cs); integrates target/snapshot health in [Program.cs](../../openls/Program.cs); adds telemetry project reference in [openls.csproj](../../openls/openls.csproj). Adds portable Telemetry/PresentFilter/PresentEventQueue, telemetry assertion runner and managed benchmark. [Exact diff](https://github.com/lafiean/openls/compare/6d3b4f503b1e87b99c6efcfc11897893481b2a18...2e2ef974ffb8637a1f9315efc1df4e94e1259e67) |
 | T -> A | Adds portable TelemetryFreshness; changes adapter Snapshot/Rate read guards; adds 24 read-age assertions. [Exact diff](https://github.com/lafiean/openls/compare/2e2ef974ffb8637a1f9315efc1df4e94e1259e67...789e254c5a269d0f39e8819710f5b0765c3f5888) |
 | A -> P | `0db4a4729b37035f1abccd5b093e5f5e7b8af982` implements policy library/checks, adds TelemetryOptions.EtwFlushSeconds, adapter use and 3 validation assertions. P adds documentation clarifying response-time limits/publication. [Exact diff](https://github.com/lafiean/openls/compare/789e254c5a269d0f39e8819710f5b0765c3f5888...728bd8b46fc64731edaefda5919a28149e975831) |
 | A -> L | Adds DeliveryOptions/DeliveryMeasurements/PipelineDiagnostics/ResponseTrial, callback QPC records, aggregator fixed-endpoint support, provisional read guards, dedicated adapter workers, latency utility, delivery checks and benchmark extensions. [Exact diff](https://github.com/lafiean/openls/compare/789e254c5a269d0f39e8819710f5b0765c3f5888...bd7c4f4cbb207cae02f8d623f85776f5740c2ee9) |
@@ -96,9 +98,9 @@ The shared summary supplements these; it does not replace or silently rewrite th
 
 P and L each change these eight paths relative to A:
 
-- [README.md](../README.md), [ARCHITECTURE.md](./ARCHITECTURE.md),
-  [DECISIONS.md](./DECISIONS.md), [PROGRESS.md](./PROGRESS.md), [ROADMAP.md](./ROADMAP.md).
-- [EtwFps.cs](../openls/EtwFps.cs),
+- [README.md](../../README.md), [ARCHITECTURE.md](./ARCHITECTURE.md),
+  [DECISIONS.md](./DECISIONS.md), [PROGRESS.md](../history/PROGRESS_ARCHIVE.md), [ROADMAP.md](./ROADMAP.md).
+- [EtwFps.cs](../../openls/EtwFps.cs),
   [Telemetry.cs at P](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/telemetry/Telemetry.cs),
   [telemetry checks at P](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/tests/telemetry-checks/Program.cs).
 
@@ -141,5 +143,5 @@ git show origin/development/low-latency-telemetry:docs/TELEMETRY_LATENCY.md
 Remote URLs must be credential-free before displaying/saving logs. Inspect
 unrelated work before switching branches. Prefer exact remote commits as bases;
 record new heads and re-review scope if remote state changes. Follow the
-[recommended sequence and ownership](./PROJECT_STATE.md#integration-priorities-and-ownership).
+[recommended sequence and ownership](../PROJECT_STATE.md#integration-priorities-and-ownership).
 This audit recommends integration; it authorizes no feature merge or code change.

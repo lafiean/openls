@@ -1,5 +1,7 @@
 # Telemetry/controller reconciliation review
 
+**Metadata** — Scope: independent Phase 3/low-latency reconciliation review, defects R-1..R-7, trial merge, measured latency. Status: current analysis, 2026-12-02. Load: integration/policy/telemetry reconciliation. Related: [BRANCH_AUDIT](./BRANCH_AUDIT.md), [INTEGRATION](../subsystems/INTEGRATION.md).
+
 Review date: **2026-12-02**. Base: `origin/main` at
 `e964920` (PR #2 merged `docs/multi-agent-onboarding`). Reviewer role: local
 implementation agent performing the initial familiarization pass.
@@ -7,7 +9,7 @@ implementation agent performing the initial familiarization pass.
 This review changes no production source and merges no feature branch. It
 records what was independently re-executed, what a trial merge produced, and
 which defects block a combined telemetry + responsiveness controller. It
-supplements [PROJECT_STATE.md](./PROJECT_STATE.md) and
+supplements [PROJECT_STATE.md](../PROJECT_STATE.md) and
 [BRANCH_AUDIT.md](./BRANCH_AUDIT.md); it does not replace their evidence.
 
 ## Evidence labels used here
@@ -305,4 +307,4 @@ Windows operator path remains blocked on suitable hardware and on the timing
 questions above.
 
 Reviewer handoff, affected files and check results are recorded in
-[PROGRESS.md](./PROGRESS.md#telemetrycontroller-reconciliation-review-2026-12-02).
+[the reconciliation handoff](../history/PROGRESS_ARCHIVE.md#telemetrycontroller-reconciliation-review-2026-12-02).
