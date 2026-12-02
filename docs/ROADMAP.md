@@ -27,7 +27,12 @@ minimum-FPS eligibility threshold.
 
 ## Phase 1: Establish native capabilities
 
-Status: not started. Prerequisite for claiming seamless operation or strict caps.
+Status: in progress. Unmodified-source build/rebuild and Windows x64 packaging
+checks passed; native Windows/GPU trials remain pending. See
+[PHASE1.md](./PHASE1.md) for dependency findings, the capability matrix, transition
+measurement protocol, and the proposed isolated probe. No production source or
+proof-of-concept implementation has changed. This phase remains a prerequisite
+for claiming seamless operation or strict caps.
 
 On Windows with a legitimately installed engine:
 

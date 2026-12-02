@@ -364,3 +364,13 @@ The managed policy can support configurable cap, minimum FPS, bypass rules,
 hysteresis, and averaging. Actual native enforcement and capture-preserving
 application remain capability gates. A capture restart must never be labeled
 seamless. Follow the phased plan before modifying production code.
+
+## Phase 1 follow-up
+
+[PHASE1.md](./PHASE1.md) records the subsequent unmodified-source build experiment
+and isolated native-probe proposal. SDK 10.0.404 builds both managed projects;
+same-location rebuild DLL/PDB hashes match, and Windows x64 framework-dependent
+publishing succeeds. These are compilation/packaging results from macOS ARM64,
+not Windows runtime evidence. Live FG enable/disable, adaptive target updates,
+and scaling independence still require the documented Windows/GPU experiments.
+The original static-analysis scope above remains the historical baseline.
