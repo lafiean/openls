@@ -180,6 +180,15 @@ warmup therefore takes about 6.25s after target binding, plus scheduling delay.
 A 100ms snapshot cadence does not imply 100ms event delivery or drop detection.
 `--fps-window` below one second also shortens the other windows to fit.
 
+At each read, the console and automatic selector enforce the experimental 2s
+freshness limit against the **measurement endpoint**, including the delivery
+allowance and elapsed time since publication. Last-event age also advances until
+the read. Expired measurements yield `n/a`; automation holds its current mode.
+Publishing another snapshot cannot make an old measurement current. This guard
+does not remove the 1.25s baseline lag or five-second averaging: a default long
+window spans events roughly 1.25s to 6.25s old at publication. Windows drop/recovery
+tests must establish whether that delay is acceptable for responsive control.
+
 Rates stay `n/a` during warmup, stale/unsupported attribution, permission or trace
 failure, event loss, process exit and stopped telemetry. Fresh, supported quiet
 windows can report zero; unknown telemetry is never treated as zero. Target

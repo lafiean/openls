@@ -132,7 +132,9 @@ public sealed class EtwFps : IDisposable
     {
         get
         {
-            var s = _frames.Latest;
+            // A new publication can describe an old event-time interval. Include delivery
+            // allowance and time since publication in the freshness budget used by Rate().
+            var s = TelemetryFreshness.AtRead(_frames.Latest, _clock, _frames.Options.StaleSeconds);
             var request = Volatile.Read(ref _request);
             var health = (TelemetryHealth)Volatile.Read(ref _traceHealth);
             MeasurementValidity? invalid = null;
@@ -147,8 +149,6 @@ public sealed class EtwFps : IDisposable
             else if (Volatile.Read(ref _sampledGeneration) != request.Generation || request.Window == 0 ||
                 (s.Target != null && s.Target.Generation != request.Generation))
                 invalid = request.Window == 0 ? MeasurementValidity.Stopped : MeasurementValidity.Warmup;
-            else if ((_clock.Timestamp - s.Timestamp) / (double)_clock.Frequency > _frames.Options.StaleSeconds)
-                invalid = MeasurementValidity.Stale;
             if (invalid is not MeasurementValidity validity) return s;
             static WindowMeasurement Invalidate(WindowMeasurement w, MeasurementValidity v) => w with
             {
@@ -392,14 +392,14 @@ public sealed class EtwFps : IDisposable
         finally { Marshal.FreeHGlobal(props); }
     }
 
-    // Legacy controller facade. Only the current target and a fully valid long window are eligible.
+    // Legacy controller facade. Snapshot checks event-time age at read, not just publication age.
+    // Only the current target and a fully valid long window are eligible.
     // No adaptive policy or native setting behavior is introduced here.
     public double? Rate(int pid)
     {
         var s = Snapshot;
         var request = Volatile.Read(ref _request);
-        if (!Running || s.Target?.Generation != request.Generation || request.Window == 0 ||
-            (_clock.Timestamp - s.Timestamp) / (double)_clock.Frequency > _frames.Options.StaleSeconds) return null;
+        if (!Running || s.Target?.Generation != request.Generation || request.Window == 0) return null;
         return pid == s.Target.Native.Pid ? s.Long.Native.PresentsPerSecond
             : pid == s.Target.Output.Pid ? s.Long.Output.PresentsPerSecond : null;
     }

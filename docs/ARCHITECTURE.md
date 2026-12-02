@@ -211,7 +211,17 @@ Each instance creates a unique session name and stops only a successfully owned
 session handle. It never reclaims another instance's session by name. Abnormal
 process death may leave a session requiring operator cleanup. Session loss counters
 are queried once per second; consumer exit is observed immediately. Read-time
-health and snapshot-age guards suppress failed or stalled publication. Shutdown
+health and event-time freshness guards suppress failed or expired measurements.
+[TelemetryFreshness.cs](../telemetry/TelemetryFreshness.cs) checks monotonic
+`readTime - MeasurementTimestamp` against the configured freshness limit, so
+delivery allowance and publication age share the same budget. It also adds time
+since publication to each stream's last-event age. Expiry clears affected rates,
+frame times and ratios without changing the stored snapshot; inconsistent clock
+domains or future endpoints are clock errors. The existing `Rate` facade uses
+this guard, so automation holds its mode when measurements expire. This does not
+make a delayed long window current: at default publication time it covers events
+roughly 1.25s to 6.25s old. The 2s endpoint freshness limit remains experimental
+and is not a drop-response budget. Shutdown
 cancels and awaits the sampler, stops the owned session, closes the consumer and
 joins its thread. If the three-second join expires, callback state stays rooted.
 

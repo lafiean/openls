@@ -79,6 +79,10 @@ streams, and reproducible managed microbenchmarks. The 250ms/1s/5s windows and
 100ms cadence are experimental, with a separate experimental 1.25s delivery
 allowance. Header-only DXGI attribution cannot supply trustworthy per-chain
 frame times; those remain unavailable in the Windows adapter.
+Read-time freshness now includes endpoint age (delivery allowance plus publication
+age) and advancing last-event age. This guard does not establish timely drop
+detection; the dedicated [Windows investigation](./PHASE2_TESTING.md#delivery-age-and-drop-response-investigation)
+must validate or reject those defaults and measure the full response delay.
 
 - Use monotonic time for durations and define how ETW timestamps/delivery affect
   measurements.
@@ -107,6 +111,13 @@ Extract decisions from [AutoFrameGen.cs](../openls/AutoFrameGen.cs) into logic t
 can run without Windows or the DLL. Inputs should be validated settings, a
 measurement snapshot, monotonic time, user intent, and current policy state.
 Outputs should be desired settings, state, and reason.
+
+Use measurement endpoint age at evaluation time, not snapshot arrival as evidence
+of current performance. Include the selected window's lookback in the response
+analysis; the current 2s endpoint freshness limit does not bound the age of every
+event in a five-second average. Test fresh publications of old intervals, delivery
+bursts/stalls, delayed drops and delayed recovery. Do not let repeated publication
+of the same evidence satisfy a recovery-persistence condition.
 
 Define settings for target FPS, maximum effective multiplier, minimum native FPS,
 averaging, bypass/recovery hysteresis, persistence, dwell, and missing telemetry.

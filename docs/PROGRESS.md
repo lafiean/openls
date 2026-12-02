@@ -46,7 +46,7 @@ these documents. Each clone must configure its own origin/upstream appropriately
 | Phase | Status | Next evidence or deliverable |
 |---|---|---|
 | 1. Native capabilities | In progress | Isolated probe and deterministic checks implemented; Windows runtime trials and capability evidence pending |
-| 2. Trustworthy telemetry | Managed implementation/checks implemented; Windows acceptance pending | Validate raw QPC/event attribution, permissions/loss/process/session lifecycle and overhead on Windows |
+| 2. Trustworthy telemetry | Managed implementation/checks implemented; Windows acceptance pending | Validate delivery age/drop response, raw QPC/event attribution, permissions/loss/process/session lifecycle and overhead on Windows |
 | 3. Pure responsiveness policy | Not started | Resolved policy semantics and deterministic tests |
 | 4. Serialized native application | Not started | Session ownership, cancellation, verified live changes |
 | 5. Runtime configuration | Not started | Validated atomic settings and chosen runtime interface |
@@ -293,6 +293,53 @@ Do not bypass capability gates by labeling capture restarts seamless.
   fetch. Preserve the local commits on a backup branch before aligning the local
   development branch. This changes commit identity, not source content or shared
   history; no force push or main merge is authorized by this handoff.
+
+## Measurement-age follow-up: 2026-12-02
+
+- Owner: local development agent; starting commit
+  `2e2ef974ffb8637a1f9315efc1df4e94e1259e67` on
+  `development/phase2-fps-telemetry`. Focused working branch:
+  `fix/telemetry-measurement-age`. Delivery target:
+  `origin/fix/telemetry-measurement-age`, as requested in the push follow-up;
+  no PR or main merge is included. Origin/upstream still point to lafiean/openls and
+  Jossec101/openls respectively. Three pre-existing staged Finder metadata
+  additions were preserved; no other agent source edits were present at start.
+- Scope: respond to the monitor's ETW delivery-age finding. The snapshot/legacy
+  rate facade now applies the portable [read guard](../telemetry/TelemetryFreshness.cs)
+  against measurement endpoint age and advancing last-event age. The existing 2s
+  freshness limit includes the experimental 1.25s delivery allowance plus time
+  since publication. Expired inputs yield null; the selector holds its mode.
+  Clock inconsistencies yield invalid measurements. Stored snapshots stay
+  immutable; affected rates, statistics and ratios are cleared in the read view.
+- Decision D-025 and open question Q-024 distinguish freshness from response
+  time. The current long window still spans events roughly 1.25s..6.25s old at
+  publication; this fix does not establish fast drop detection. Phase 3 policy
+  and Phase 4 native actuation remain unimplemented. Native ABI/settings,
+  capture lifecycle, controller thresholds/dwell and ETW defaults are unchanged.
+- Validation on macOS ARM64, SDK 10.0.404/runtime 10.0.15: Release builds of the
+  telemetry/check project and application passed with zero warnings/errors,
+  using existing restore assets (`--no-restore`). All 150 deterministic telemetry
+  assertions passed, including 24 new read-age checks. These exercise the helper
+  used by the Windows rate facade; they do not execute Windows ETW or native
+  controller switching. No package or SDK installation was required.
+- Publication review: fetched origin; main remains at `6d3b4f5` and the Phase 2
+  branch at the starting commit, with no changes requiring integration. The new
+  fix branch did not yet exist remotely. All nine changed text files and 87
+  relative file links passed content/whitespace checks. Only these scoped text
+  paths belong in the follow-up commit; existing staged Finder metadata remains
+  excluded. Use the public GitHub noreply author identity because no local author
+  name/email is configured.
+- Pending Windows evidence: delivery distributions/tails under CPU/GPU pressure,
+  endpoint/read age, burst/stall handling, sustained/transient drop and recovery
+  response, per-window threshold delay and eventual policy decision delay.
+  The dedicated [test protocol](./PHASE2_TESTING.md#delivery-age-and-drop-response-investigation)
+  records the required timing components and rejection criteria. WGC and DXGI
+  require independent trials with engine version/hash and full conditions.
+  No native runtime, capture continuity, latency or improved-response claim is made.
+- Next action: complete that Windows investigation, accept or reject the allowance
+  and freshness defaults against measured response budgets, then select Phase 3
+  windows and persistence semantics using event-time evidence. Review/integrate
+  remote changes before any later publication of this local branch.
 
 ## Handoff format
 

@@ -34,6 +34,7 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | D-022 | Keep process aggregate attribution separate from reliable single-chain timing. | Header-only DXGI collection can estimate process activity after matching events. It cannot provide per-chain pacing or displayed/synthetic frame semantics. Frame-time statistics stay null in this backend; the portable contract supports isolated streams. |
 | D-023 | Bound queues/histories and fail closed on loss, process ambiguity and timestamp faults. | Two process histories, fixed SPSC queue, generation invalidation, retained process handles, and no automatic reused-PID adoption. Explicit off/on or a new target request establishes a new epoch. |
 | D-024 | Own uniquely named ETW sessions and never reclaim by shared name. | Stop only the successful instance's session handle; join consumer before releasing callback state. Crashed-process cleanup is an operator task. Windows lifecycle/permission/loss validation remains required. |
+| D-025 | Enforce measurement freshness at consumption using monotonic event time. | The existing rate facade rejects an endpoint older than the configured freshness limit (currently 2s), including delivery allowance plus publication age. Last-event age also advances at read. Unknown/stale rates hold the current mode. The limit is experimental, not a response budget; a new publication cannot renew an old interval. Phase 3 must account for window length as well as endpoint age. |
 
 ## Open native questions
 
@@ -67,6 +68,7 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | Q-021 | How are renderer subprocesses, multiple swap chains, and non-DXGI APIs supported? | Start with trustworthy supported attribution; do not silently infer native FPS. |
 | Q-022 | What numeric release budgets define acceptable response time, pacing, overhead, and latency? | Establish measured baselines and dedicated latency tests before claims. |
 | Q-023 | Does nonidentity scaling persist while FG is initially off and across live FG changes? | Separate scaling/FG inputs exist, but Windows content, dimension, output, and lifecycle evidence are still required. |
+| Q-024 | Can ETW delivery plus window averaging support the required drop response? | Measure event-to-callback, endpoint-to-read, filter/threshold and decision delays under Windows CPU/GPU load. Validate or reject the 1.25s allowance and 2s freshness limit; 100ms publication is not evidence of current performance. See the dedicated [delivery-age investigation](./PHASE2_TESTING.md#delivery-age-and-drop-response-investigation). |
 
 ## Phase 1 evidence update: 2026-12-01
 

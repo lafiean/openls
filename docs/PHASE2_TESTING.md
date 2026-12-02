@@ -49,7 +49,7 @@ the other two durations. This task adds no runtime settings interface.
 | Warmup | null | Full requested event-time window not yet covered |
 | Valid | present count / window seconds | Complete fresh observation, supported process attribution |
 | ZeroActivity | 0 | Complete quiet window with supported attribution and no freshness expiry |
-| Stale | null | Last event older than the freshness bound, or publication itself stalled |
+| Stale | null | Measurement endpoint or last event older than the freshness bound at consumption |
 | UnsupportedAttribution | null | No observed matching process DXGI activity; renderer/API support cannot be inferred |
 | TraceFailure | null | Session/query/consumer/sampler failed; zero native FPS is not inferred |
 | PermissionFailure | null | ETW start/provider/open or process-identity access denied |
@@ -103,6 +103,26 @@ The pure aggregator defaults to zero allowance for synchronous simulated streams
 Windows defaults need approximately 1.5s/2.25s/6.25s for first full short/medium/long
 coverage after binding, plus scheduler delay. Last-event age is measured at
 publication, not at the delayed endpoint.
+
+The read guard in [TelemetryFreshness.cs](../telemetry/TelemetryFreshness.cs) is
+shared by snapshot consumers and the legacy controller's `Rate` facade. At read
+time `R`, publication `P`, measurement endpoint `E`, frequency `F`:
+
+- Endpoint age is `(R - E) / F`, including delivery allowance plus publication age.
+- Last-event age is its recorded age at `P` plus `(R - P) / F`, independently per stream.
+- An age **greater than** the configured freshness limit invalidates the affected
+  numeric rates, frame-time statistics and ratio. The exact boundary remains eligible.
+- Clock reversal, mismatched frequency or an endpoint later than publication
+  yields a clock error. Existing collection failures retain their failure state.
+
+With the default 1.25s allowance and 2s freshness limit, a retained snapshot has
+only about 750ms left before its endpoint expires, even if events newer than that
+endpoint were accepted. A new publication cannot renew an unchanged endpoint.
+The interval's oldest events are another window length behind that endpoint:
+at publication, default short/medium/long windows span ages 1.25..1.5s,
+1.25..2.25s and 1.25..6.25s respectively. The guard bounds endpoint age, not the
+age of every event in an average. It suppresses expired control inputs; it does
+not make the existing long-window selector responsive to short FPS drops.
 
 The allowance is not a verified ETW upper bound. Any arrival at/before an already
 published endpoint invalidates measurement; the implementation does not silently
@@ -160,6 +180,14 @@ generations, immutable concurrent reads, concurrent queue wraparound/overflow,
 history/time bounds, full configuration validation, provider filtering and zero
 event-loop allocation. Process creation/exit and ETW failure inputs are simulated;
 tests do not invoke Windows process or trace APIs.
+
+Measurement-age follow-up: all **150** deterministic assertions pass with SDK
+10.0.404/runtime 10.0.15 on macOS ARM64. New cases exercise the same read guard
+used by `Rate`: delayed endpoint versus recent publication, exact age boundaries,
+delivery allowance plus read delay, republished old intervals, advancing
+per-stream last-event age, expired valid zero, ratio invalidation, retained
+snapshot immutability, clock faults and invalid freshness budgets. These are
+portable read-guard checks, not Windows adapter or controller actuation tests.
 
 ## Managed performance characterization
 
@@ -261,6 +289,8 @@ validated by this task. Keep other applications/private titles out of reports.
    callback delay, publication delay/jitter and time to full windows. Validate or
    reject the 1.25s allowance and 2s freshness bound under CPU/GPU load. Do not
    accept the 100ms cadence as an event-delivery guarantee.
+   Complete the dedicated delivery-age investigation below before accepting
+   these defaults for a responsiveness policy.
 4. Test unknown/child renderers, multiple chains and non-DXGI workloads; verify
    unsupported attribution stays null. Verify initial warmup, fresh valid zero,
    stale data, trace termination, access denied, process-identity access denied,
@@ -284,6 +314,45 @@ validated by this task. Keep other applications/private titles out of reports.
    overhead and pacing budgets from those measurements before marking acceptance.
    The current benchmark excludes timers, process checks, native trace queries,
    buffer delivery, callback cost and GPU/native work.
+
+### Delivery-age and drop-response investigation
+
+This is an explicit pending Windows gate (Q-024), independent of the rate-count
+accuracy check. Run with automatic native switching disabled. Use externally
+timestamped sustained FPS drops/recovery (for example 120 to 20 and back), short
+100ms/250ms/1s dips, sparse frames and complete pauses. Repeat under idle,
+CPU pressure, GPU saturation and competing ETW traffic; test WGC and DXGI
+independently. Retain raw observations privately and publish sanitized summaries.
+
+1. In a diagnostic caller/debugger, record event QPC, callback arrival QPC,
+   publication QPC, measurement endpoint and consumer-read/evaluation QPC. Record
+   target generation, selected window, counts/coverage, last-event age, validity,
+   trace loss and known workload-step QPC. Keep this instrumentation out of the
+   normal ETW callback hot path. Verify the shared QPC clock domain first.
+2. Report event-to-callback delay, allowance (`P - E`), publication-to-read delay,
+   endpoint-to-read age and oldest interval age (endpoint age plus window length).
+   Include p50/p95/p99/max, outliers, scheduling stalls, bursts and arrivals behind
+   published endpoints. Do not treat 1.25s as a measured bound or freshness as a
+   guarantee that the selected average reflects current performance.
+3. From the known drop/recovery instant, measure time until each window first
+   changes, crosses the intended policy threshold and fully replaces the old
+   interval. Record endpoint age at each decision in a dry-run evaluator with no
+   native calls. Report delivery, averaging, publication/evaluation scheduling,
+   persistence and remaining dwell separately; native actuation delay is a later
+   capability-dependent measurement. Repeated publications of old evidence must
+   not be counted as independent recovery observations.
+4. Retain a snapshot for more than 750ms beyond publication at the default delay;
+   reads past the 2s endpoint bound must be stale even when last-event age at
+   publication was low. Also exercise fresh publications of old endpoints and
+   per-stream last-event expiry with a still-young endpoint. Verify null rates,
+   cleared ratios, unchanged retained snapshots and no new mode decision from
+   expired data. Separately measure trace failures/loss; never interpret them as
+   zero native FPS.
+5. Establish measured response budgets before accepting any defaults. If delivery
+   or filtering hides consequential drops, reject the settings/backend for that
+   policy and investigate a validated lower-delay collection/watermark approach.
+   Changing the 100ms publication interval alone cannot solve delayed ETW data.
+   Keep Phase 3 policy and Phase 4 capture-preserving actuation gates open.
 
 No controlled Windows workload, ETW permission/loss/lifecycle test, raw-QPC runtime
 verification, native frame-generation/capture continuity, GPU overhead or input

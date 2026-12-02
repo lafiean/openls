@@ -181,6 +181,27 @@ Feed(a, 0, 6250);
 var delayed = a.Publish();
 Near(delayed.Long.Native.PresentsPerSecond, 100, "delayed event-time rate");
 Check(delayed.MeasurementTimestamp == 5_000_000 && delayed.Long.Native.Samples == 500, "measurement endpoint");
+// The controller's rate facade uses this same read guard. Publication is not event time.
+Check(ReferenceEquals(TelemetryFreshness.AtRead(delayed, clock, 2), delayed), "fresh delayed snapshot changed");
+clock.Now = 7_000_000;
+Near(TelemetryFreshness.AtRead(delayed, clock, 2).Long.Native.PresentsPerSecond, 100,
+    "delivery allowance plus publication age at exact freshness boundary");
+clock.Now++;
+var aged = TelemetryFreshness.AtRead(delayed, clock, 2);
+Check(aged.Long.Native.Validity == MeasurementValidity.Stale && aged.Long.Native.PresentsPerSecond == null,
+    "young publication hid stale measurement endpoint");
+Check(aged.Short.Native.PresentsPerSecond == null && aged.Medium.Output.PresentsPerSecond == null &&
+    aged.Long.EffectiveRatio == null, "stale endpoint retained rates or ratio");
+Check(aged.Timestamp == delayed.Timestamp && aged.MeasurementTimestamp == delayed.MeasurementTimestamp &&
+    aged.Target == delayed.Target, "read guard rewrote measurement provenance");
+Near(delayed.Long.Native.PresentsPerSecond, 100, "read guard mutated retained snapshot");
+// Republishing old measurements cannot renew their freshness, even with newer accepted events.
+var republished = delayed with { Timestamp = clock.Now };
+Check(TelemetryFreshness.AtRead(republished, clock, 2).Long.Native.PresentsPerSecond == null,
+    "new publication renewed old measurements");
+clock.Now = 6_250_000;
+Check(TelemetryFreshness.AtRead(delayed, clock, 1).Short.Native.PresentsPerSecond == null,
+    "delivery allowance exceeding freshness budget accepted");
 a.Add(1, PresentStream.Native, 6_250_000); // duplicate timestamp still before the next publication, accepted
 clock.Now = 6_500_000; a.Publish();
 a.Add(1, PresentStream.Output, 5_000_000); // late/out-of-order is invalid, never silently zero
@@ -189,6 +210,49 @@ a = Make(new(MeasurementDelaySeconds: 1.25));
 clock.Now = 6_250_000; a.Publish();
 a.Add(1, PresentStream.Native, 4_000_000);
 Check(a.Latest.Health == TelemetryHealth.EventLoss, "late first event accepted");
+
+// Time between publication and consumption also ages each stream's last event.
+a = Make();
+Feed(a, 0, 3100);
+Feed(a, 3100, 5000, 0, 5);
+var quietNative = a.Publish();
+clock.Now = 5_100_000;
+Check(TelemetryFreshness.AtRead(quietNative, clock, 2).Long.Native.PresentsPerSecond != null,
+    "last-event freshness boundary excluded");
+clock.Now++;
+var quietRead = TelemetryFreshness.AtRead(quietNative, clock, 2);
+Check(quietRead.Long.Native.Validity == MeasurementValidity.Stale && quietRead.Long.Native.PresentsPerSecond == null,
+    "last-event age frozen at publication");
+Near(quietRead.Long.Output.PresentsPerSecond, 200, "fresh output invalidated with stale native");
+Check(quietRead.Long.EffectiveRatio == null && quietNative.Long.EffectiveRatio != null,
+    "stale stream retained ratio or mutated original");
+a = Make(); Feed(a, 0, 5000);
+var noDelay = a.Publish();
+clock.Now = 7_000_000;
+Near(TelemetryFreshness.AtRead(noDelay, clock, 2).Long.Native.PresentsPerSecond, 100,
+    "zero-allowance exact read boundary");
+clock.Now++;
+Check(TelemetryFreshness.AtRead(noDelay, clock, 2).Long.Native.PresentsPerSecond == null,
+    "stalled zero-allowance publication accepted");
+clock.Now = 5_250_000;
+var quietWindow = a.Publish();
+clock.Now = 7_000_001;
+Check(TelemetryFreshness.AtRead(quietWindow, clock, 2).Short.Native.Validity == MeasurementValidity.Stale,
+    "expired quiet stream remained valid zero");
+clock.Now = 4_999_999;
+var clockError = TelemetryFreshness.AtRead(noDelay, clock, 2);
+Check(clockError.Health == TelemetryHealth.ClockError && clockError.Long.Native.PresentsPerSecond == null,
+    "read clock reversal accepted");
+clock.Now = 5_000_000;
+Check(TelemetryFreshness.AtRead(noDelay with { MeasurementTimestamp = 5_000_001 }, clock, 2).Health == TelemetryHealth.ClockError,
+    "future measurement endpoint accepted");
+Check(TelemetryFreshness.AtRead(noDelay, new FakeClock { Now = clock.Now, FrequencyValue = 1000 }, 2).Health == TelemetryHealth.ClockError,
+    "read clock domain mismatch accepted");
+foreach (double invalidAge in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0, -1 })
+    Throws(() => TelemetryFreshness.AtRead(noDelay, clock, invalidAge), "invalid read freshness budget");
+var failedSnapshot = noDelay with { Health = TelemetryHealth.TraceFailure };
+Check(ReferenceEquals(TelemetryFreshness.AtRead(failedSnapshot, clock, 2), failedSnapshot),
+    "read freshness hid collection failure");
 
 // Histories never grow, including overload and no snapshot calls for a long interval.
 a = Make(new(HistoryCapacity: 16));
