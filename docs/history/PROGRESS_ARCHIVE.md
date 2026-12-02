@@ -382,3 +382,34 @@ Coordinate ownership when two agents touch the same files. Fetch and inspect
 remote changes before integrating; preserve others' work and never force-push
 shared history to resolve divergence. Commit related documentation updates with
 the behavior they describe.
+
+
+## Context-efficient documentation refactor: 2026-12-02
+
+- Owner: documentation agent. Task: modularize documentation for progressive
+  loading; documentation only, with no production source, feature merge, or native
+  call.
+- Starting base: `e5f5a0c` (`origin/docs/telemetry-reconciliation-review`, which is
+  main `e964920` plus four documentation paths). Branch:
+  `docs/context-efficient-docs`.
+- Content delivery:
+  `98a4d0d63c070286857195c2a1dc1a4c18016ae9` on `origin/docs/context-efficient-docs`.
+  This handoff-record commit is a documentation-only child of that delivery.
+- Scope: `AGENTS.md`, README start links, `docs/INDEX.md`, `docs/ACTIVE_TASKS.md`,
+  Tier 1 subsystem summaries, Tier 2 reference moves, Tier 3 history archive and
+  pre-refactor project-state snapshot, and `docs/reference/CONTEXT_BUDGET.md`.
+  No source/project/manifest/license or feature behavior change.
+- Checks run: 337 relative/anchor links across 23 Markdown files, whitespace
+  (`git diff --check`), credential/private-path scan, line-count preservation for
+  moved documents, and full staged-scope review. No application build, native,
+  ETW, or Windows test was run; this was documentation-only.
+- Measurement: baseline mandatory reading estimated at 36,019 tokens (UTF-8
+  bytes ÷ 4); Tier 0 after refactor is 4,201 including AGENTS.md (2,765 excluding
+  the instruction layer). Routed task loads fall by roughly 54–89%.
+- Limitations: total documentation bytes grew because routing, ownership, and
+  summaries were added; the 1–2k mandatory target was not met while retaining all
+  safety, ABI, coordination, and evidence text. Branch-only runbooks remain
+  commit-pinned on their unmerged branches. No PR or merge is included.
+- Next action: independent review of the documentation branch; implementation and
+  Windows owners remain as listed in [ACTIVE_TASKS](../ACTIVE_TASKS.md). Main
+  remains `e964920`; no feature branch is merged.

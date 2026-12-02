@@ -17,7 +17,9 @@ published docs branch `origin/docs/telemetry-reconciliation-review` = `e5f5a0c`
 `e9d0ebd` is an ancestor of main. Unmerged: Phase 2 `2e2ef97`, age fix `789e254`,
 Phase 3 `728bd8b`, low-latency `bd7c4f4`. Phase 3 and low-latency share only the
 age-fix ancestry; neither is merged. Upstream: `main` `a382695`, `openls-hdr`
-`ecb34f5` (not integrated). Local backup refs are provenance, not deliveries.
+`ecb34f5` (not integrated). The context-efficient docs refactor is published on
+`docs/context-efficient-docs` at `98a4d0d`; local backup refs are provenance, not
+deliveries.
 
 ## Objective and boundaries
 
