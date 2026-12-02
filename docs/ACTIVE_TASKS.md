@@ -12,7 +12,7 @@ limitations, and next action. Do not delete history.
 
 | ID | Task / owner | Branch / base | Scope | Depends / blockers | Next action |
 |---|---|---|---|---|---|
-| INT-001 | Collector integration — unassigned | target `integration/telemetry-controller` / `789e254` | Phase 2 → age fix → low-latency collector; behavior-preserving | Separate authorization; **no remote integration branch or PR observed 2026-12-02** | Claim before edits; expect telemetry `150` then `153` + delivery `1358` |
+| INT-001 | Collector integration — **Copilot coding agent, 2026-12-02** (in progress) | `integration/telemetry-controller` / base `be23501` (main); merges `789e254`, then `bd7c4f4` | Phase 2 → age fix → low-latency collector; behavior-preserving; docs structure preserved | Authorized 2026-12-02; no controller/native behavior | Merge collectors, resolve docs/config conflicts, run telemetry + delivery checks and Windows x64 publish; hand off to INT-002 |
 | INT-002 | Policy contract reconciliation — unassigned | based on INT-001 | R-1, R-3..R-7 fixes; fresh-provisional protective precedence; combined tests | INT-001; D-036; separate authorization | Implement corrected precedence/tests; Windows budgets later |
 | WIN-001 | Windows capability/delivery acceptance — unassigned | feature commits | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, cost | Suitable Windows host/operator | Execute runbooks; publish sanitized engine-scoped evidence |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002, WIN-001, native capability evidence | Design under a new authorized task |
