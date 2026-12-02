@@ -1,6 +1,6 @@
 # Architectural decisions and open questions
 
-**Metadata** — Scope: accepted decisions D-001..D-035 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
+**Metadata** — Scope: accepted decisions D-001..D-036 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
 
 Initial record: 2026-12-01. These are project directions and constraints; they do
 not assert that the feature is implemented or that native experiments passed.
@@ -99,6 +99,23 @@ feasibility). A candidate parameterization,
 not adopted; it remains an abstract managed calculation with no native conversion
 or instantaneous guarantee. Acceptance still requires measured input latency
 under the Phase 6 protocol.
+
+## Reconciliation corrections: 2026-12-02
+
+**D-036 (reconciliation direction; implementation not included):** provisional
+delivery tolerance and confirmed holdback are independent contracts. A
+`MaximumDeliverySeconds` provisional allowance (for example 100 ms) does not need
+to cover a `MeasurementDelaySeconds` confirmed holdback (for example 1.25 s); do
+not widen the provisional tolerance to match the holdback. Protective precedence
+is by freshness and purpose, not merely by the confirmed/provisional label: a
+fresh provisional observation indicating a protective condition may request
+bypass and must take precedence over older confirmed observations even when those
+confirmed observations remain valid. Recovery must require sufficiently new
+confirmed evidence following the protective event. Provisional observations never
+independently authorize recovery, generation, or increased output targets. This
+supersedes the R-2 interpretation in the 2026-12-02 reconciliation review, which
+is retained as historical evidence. Native actuation and Windows budgets remain
+open.
 
 ## Open native questions
 

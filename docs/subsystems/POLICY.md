@@ -86,16 +86,33 @@ operating region.
 
 - Phase 3 currently reads confirmed Short/Medium/Long only. Low-latency provisional
   data has no policy input. A future protective-only input must be separately
-  designed and reconciled; it may request bypass, never generation/recovery.
-- The age-fix/holdback relationship (R-2..R-5) must be validated with the policy so
-  a legal configuration cannot be permanently bypassed or silently adopt a
-  provisional-age default.
+  designed and reconciled. It may request bypass, never generation or recovery.
+- The provisional delivery tolerance and confirmed holdback are independent
+  (R-2 corrected): a 100 ms provisional tolerance can coexist with a 1.25 s
+  confirmed holdback. Do not widen the provisional tolerance to match the
+  holdback. The remaining age/holdback relationships (R-3..R-5) must be validated
+  with the policy so a legal configuration cannot be permanently bypassed or
+  silently adopt a provisional-age default.
 - Add the direct telemetry project reference for `tests/policy-checks` (R-1) when
   integrating.
 - Preserve confirmed-only recovery evidence, independent age/health/generation
   precedence, and both branches' tests/settings.
 - Native actuation, strict cap enforcement, capture-preserving bypass, and Windows
   response budgets remain Phase 4/6 gates; policy output is not native evidence.
+
+## Protective precedence (corrected contract, not implemented)
+
+This is a proposed contract for INT-002, not current behavior. Precedence is by
+freshness and purpose, not merely by the confirmed/provisional label:
+
+1. A fresh provisional observation indicating a protective condition may request
+   bypass even while an older confirmed observation remains valid.
+2. Provisional evidence never authorizes recovery, generation, or an increased
+   output target.
+3. Recovery requires sufficiently new confirmed evidence following the protective
+   event. Pre-event confirmed evidence cannot complete recovery.
+4. Freshness, event ordering, epochs, and reset behavior must be defined and
+   covered by deterministic tests before native wiring.
 
 ## Verification
 
@@ -110,7 +127,9 @@ are managed results, not Windows behavior. Commands and acceptance gates:
 
 1. Keep policy pure and deterministic; no Windows/native dependencies or calls.
 2. Keep measurement validity separate from decision-age suitability.
-3. Never derive recovery from provisional, repeated, or non-advancing evidence.
+3. Never derive recovery, generation, or increased targets from provisional,
+   repeated, or non-advancing evidence; fresh provisional evidence may only
+   protect.
 4. Never equate a desired bypass with capture-off or a proven native action.
 5. Validate settings atomically and define epoch/reset behavior for every input.
 6. Establish measured Windows response budgets before tuning or claiming

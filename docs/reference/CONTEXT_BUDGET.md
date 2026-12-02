@@ -20,15 +20,15 @@ Baseline is the pre-refactor documentation at
 
 | Set | Baseline bytes | Baseline est. tokens | After bytes | After est. tokens |
 |---|---|---|---|---|
-| AGENTS + index/state/ownership | 144,075 | 36,019 | 17,217 | 4,304 |
-| Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 11,471 | 2,868 |
+| AGENTS + index/state/ownership | 144,075 | 36,019 | 18,177 | 4,544 |
+| Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 12,431 | 3,108 |
 
 Baseline mandatory set: AGENTS, PROJECT_STATE, BRANCH_AUDIT, ARCHITECTURE,
 ROADMAP, DECISIONS, PROGRESS, README. After set: AGENTS, INDEX, PROJECT_STATE,
 ACTIVE_TASKS.
 
-The ~4.3k total includes AGENTS.md, which is the instruction layer. The additional
-reading load is ~2.9k. The 1–2k target was not reachable while retaining every
+The ~4.5k total includes AGENTS.md, which is the instruction layer. The additional
+reading load is ~3.1k. The 1–2k target was not reachable while retaining every
 safety constraint, ABI rule, coordination rule, exact audit head, and evidence
 standard; those were treated as the practical floor. The reduction is ~88%.
 
@@ -44,7 +44,7 @@ runbooks are not copied into main; their sizes are from their verified commits.
 | Policy / controller | 38.2k (36.0k + Phase 3 runbook 2.2k) | 5.7k core; 13.1k with decisions + roadmap | 66–85% |
 | Native engine / probe | 47.0k (36.0k + Phase 1 7.5k + probe 3.5k) | 5.4k core; 16.4k with Phase 1 + probe | 65–89% |
 | Branch integration | 40.2k (36.0k + reconciliation review 4.1k) | 7.0k core; 18.3k with review, audit, decisions | 54–83% |
-| Docs maintenance | 36.0k | 4.2k (Tier 0 reading + this page) | 88% |
+| Docs maintenance | 36.0k | 4.4k (Tier 0 reading + this page) | 88% |
 
 ## What changed
 

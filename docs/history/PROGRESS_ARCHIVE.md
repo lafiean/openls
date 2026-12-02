@@ -359,6 +359,13 @@ bypass versus actual capture state; never label capture restarts seamless.
   the confirmed endpoint is a fixed 1.25 s holdback that flushing cannot shorten;
   the policy age budget is not cross-validated; provisional telemetry has no
   policy input. The review quantifies the resulting ~1.5 s protective latency.
+- *Dated correction, 2026-12-02 (post-merge):* the R-2 blocker above is superseded
+  by [D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02).
+  Provisional tolerance and confirmed holdback are independent; do not widen the
+  provisional tolerance. Fresh provisional protection may override older valid
+  confirmed evidence for bypass only; recovery requires sufficiently new confirmed
+  evidence after the protective event. The other recorded blockers/evidence remain
+  as stated for that review.
 - Checks not run: any Windows execution, native engine loading, ETW attribution or
   delivery measurement, WGC/DXGI continuity, dedicated input-latency measurement,
   and SDK 10.0.404 reproduction. No native probe or telemetry acceptance runbook

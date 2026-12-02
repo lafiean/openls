@@ -76,10 +76,18 @@ attribution, and QPC domain; validate WGC and DXGI independently.
 
 ## Reconciliation review: 2026-12-02
 
-The review found seven blocking defects (R-1..R-7) plus measured policy latency;
-see [TELEMETRY_RECONCILIATION_REVIEW](./reference/TELEMETRY_RECONCILIATION_REVIEW.md).
-It authorizes no merge, production edit, or native call. Owner-reported operating
-region: [D-035](./reference/DECISIONS.md#product-operating-region-direction-2026-12-02).
+The review recorded R-1..R-7 plus measured policy latency. A **2026-12-02
+correction** supersedes R-2: the provisional delivery tolerance and the confirmed
+holdback are independent, so a 100 ms provisional tolerance can coexist with a
+1.25 s confirmed holdback; do not widen the provisional tolerance. Six blocking
+items remain (R-1, R-3..R-7). The correction also defines protective precedence:
+fresh provisional data may override older confirmed evidence for bypass only;
+recovery requires sufficiently new confirmed evidence after the protective event;
+provisional data never authorizes recovery, generation, or increased targets.
+See the [historical review](./reference/TELEMETRY_RECONCILIATION_REVIEW.md) and
+[D-036](./reference/DECISIONS.md#reconciliation-corrections-2026-12-02). No merge,
+production edit, or native call is authorized by the review. Owner-reported
+operating region: [D-035](./reference/DECISIONS.md#product-operating-region-direction-2026-12-02).
 
 ## Evidence vocabulary
 

@@ -64,16 +64,27 @@ Canonical branch runbooks (commit-pinned):
 They remain authoritative at those commits; do not copy them into main before the
 branch is merged.
 
-## Known reconciliation defects
+## Reconciliation items
 
-From the [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md):
-R-2 delivery allowance and 1.25 s confirmation holdback are mutually inconsistent;
-R-3 the confirmed endpoint is a fixed holdback that flushing cannot shorten; R-5
-`AtRead` gained a silent provisional-age default; R-6 automatic and explicit flush
-controls overlap; R-7 health/loss reports advance the confirmed endpoint as a side
-effect. Provisional telemetry may support protective bypass only, never recovery
-or increased generation. A controller must not consume provisional data until the
-contract is reconciled.
+From the [historical reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
+with the 2026-12-02 correction:
+
+- **R-2 corrected:** `MaximumDeliverySeconds` (provisional delivery tolerance) and
+  `MeasurementDelaySeconds` (confirmed holdback) are independent contracts. A
+  100 ms provisional tolerance can coexist with a 1.25 s confirmed holdback; do
+  not widen the provisional tolerance to match the holdback.
+- R-3: the confirmed endpoint is a fixed holdback that flushing cannot shorten;
+  treat it as a confirmed-latency budget, not a delivery measurement.
+- R-5: `AtRead` has a silent provisional-age default.
+- R-6: automatic and explicit flush controls overlap.
+- R-7: health/loss reports advance the confirmed endpoint as a side effect.
+
+Fresh provisional observations may protectively request bypass ahead of older
+confirmed observations even when those confirmed observations remain valid. They
+never authorize recovery, generation, or increased output targets. Recovery
+requires sufficiently new confirmed evidence following the protective event. A
+controller must not consume provisional data until this precedence is implemented
+and tested. See [D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02).
 
 ## Verification
 

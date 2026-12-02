@@ -58,7 +58,7 @@ ACTIVE_TASKS and owner confirmation.
 | Historical evidence | [history/PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md), [pre-refactor state snapshot](./history/PROJECT_STATE_2026-12-02.md), [reference/PHASE1](./reference/PHASE1.md), pinned branch docs |
 | Phases / acceptance | [reference/ROADMAP](./reference/ROADMAP.md) |
 | Branch ancestry / overlaps | [reference/BRANCH_AUDIT](./reference/BRANCH_AUDIT.md) |
-| Reconciliation plan | [reference/TELEMETRY_RECONCILIATION_REVIEW](./reference/TELEMETRY_RECONCILIATION_REVIEW.md) |
+| Reconciliation review (historical; corrected by D-036) | [reference/TELEMETRY_RECONCILIATION_REVIEW](./reference/TELEMETRY_RECONCILIATION_REVIEW.md) |
 | Context budget | [reference/CONTEXT_BUDGET](./reference/CONTEXT_BUDGET.md) |
 
 Do not restate an owned fact; link to it. Do not create a second progress log or

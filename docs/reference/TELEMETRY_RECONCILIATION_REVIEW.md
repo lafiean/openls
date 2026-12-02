@@ -1,6 +1,21 @@
 # Telemetry/controller reconciliation review
 
-**Metadata** — Scope: independent Phase 3/low-latency reconciliation review, defects R-1..R-7, trial merge, measured latency. Status: current analysis, 2026-12-02. Load: integration/policy/telemetry reconciliation. Related: [BRANCH_AUDIT](./BRANCH_AUDIT.md), [INTEGRATION](../subsystems/INTEGRATION.md).
+> **Dated correction, 2026-12-02.** This review is preserved as historical
+> evidence; its conclusions are not silently rewritten. R-2 is superseded:
+> `MaximumDeliverySeconds` (provisional tolerance) and
+> `MeasurementDelaySeconds` (confirmed holdback) serve independent purposes, so a
+> 100 ms provisional tolerance can coexist with a 1.25 s confirmed holdback. Do
+> not widen the provisional tolerance to match the holdback. The review's
+> implication that provisional data cannot affect policy before confirmed data
+> is also superseded: fresh provisional observations may protectively request
+> bypass over older valid confirmed evidence. Recovery requires sufficiently new
+> confirmed evidence following the protective event; provisional data never
+> authorizes recovery, generation, or increased targets. See
+> [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02) and
+> [INTEGRATION](../subsystems/INTEGRATION.md#reconciliation-items-r-1r-7-r-2-corrected).
+
+
+**Metadata** — Scope: independent Phase 3/low-latency reconciliation review, defects R-1..R-7, trial merge, measured latency. Status: historical review (2026-12-02), preserved as evidence; corrected by D-036. Load: provenance/integration context. Related: [BRANCH_AUDIT](./BRANCH_AUDIT.md), [INTEGRATION](../subsystems/INTEGRATION.md), [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02).
 
 Review date: **2026-12-02**. Base: `origin/main` at
 `e964920` (PR #2 merged `docs/multi-agent-onboarding`). Reviewer role: local
@@ -132,6 +147,11 @@ attempt stalled, so it never observed a pass.
 
 ### R-2 — Delivery allowance and confirmation holdback are mutually inconsistent
 
+**Superseded 2026-12-02.** This section preserves the original review finding. R-2
+is not a defect under [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02):
+the provisional tolerance and confirmed holdback are independent contracts. Do not
+widen the provisional tolerance to match the confirmed holdback.
+
 - `DeliveryOptions.MaximumDeliverySeconds` is validated to `.025 .. 1`
   (`telemetry/TelemetryOptions` equivalents allow `MeasurementDelaySeconds`
   `0 .. 5`).
@@ -201,9 +221,10 @@ harness (not committed; parameters below) that mirrors the real sample loop:
 delivered with a fixed delay, 144 target, 60 → 30 native-FPS step at 3000 ms and
 recovery at 5000 ms, short window, cap 2.
 
-`MaximumDeliverySeconds` had to be clamped to `1.0` for the 1250 ms cases because
-of [R-2](#blocking-defects); the allowance itself does not affect confirmed
-results.
+`MaximumDeliverySeconds` was clamped to `1.0` for the 1250 ms cases as a
+harness limitation, not because the provisional tolerance must cover the confirmed
+holdback ([R-2 superseded](#r-2--delivery-allowance-and-confirmation-holdback-are-mutually-inconsistent)).
+The allowance does not affect confirmed results.
 
 | Confirmed delay | Policy age budget | First generation | Protective bypass after drop | Recovery after step |
 |---|---|---|---|---|
@@ -223,6 +244,13 @@ Reading of this table:
   faster than the confirmed holdback.
 
 ## Integration plan
+
+> **Dated correction, 2026-12-02.** The plan below is retained as the original
+> review record. Its R-2 clause is superseded by
+> [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02): do not widen the
+> provisional tolerance to cover the confirmed holdback. The current corrected
+> sequence and protective precedence are in
+> [INTEGRATION](../subsystems/INTEGRATION.md#recommended-integration-order).
 
 Ordered, each step independently reviewable. Steps 1–2 are behavior-preserving;
 step 3 changes policy contracts and needs its own review.

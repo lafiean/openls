@@ -89,10 +89,13 @@ Required gates:
    permission failure, event loss, clock faults, target exit/PID reuse, rapid
    replacement, session ownership, and teardown. Trace failure must never become
    zero game FPS.
-4. **Delivery/drop response (Q-024).** Measure event→callback, allowance,
-   publication→read, endpoint age, window replacement, and decision delay under
-   idle/CPU/GPU/competing-ETW load. Include p50/p95/p99/max. Validate or reject the
-   1.25 s holdback, 2 s freshness, 25/100 ms publication, and policy age budget.
+4. **Delivery/drop response (Q-024).** Measure event→callback, provisional
+   allowance, publication→read, confirmed endpoint age, window replacement, and
+   decision delay under idle/CPU/GPU/competing-ETW load. Include p50/p95/p99/max.
+   Treat the 100 ms provisional tolerance and 1.25 s confirmed holdback as
+   independent contracts; validate each separately and do not widen the
+   provisional tolerance to match the holdback. Validate or reject the 2 s
+   freshness, 25/100 ms publication, and policy age budget.
 5. **Continuity and cost.** Test transitions, focus changes, target closure,
    permissions, shutdown, memory/CPU/GPU cost, and long runs. Preserve failed and
    unavailable trials.
