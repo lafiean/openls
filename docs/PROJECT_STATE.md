@@ -20,6 +20,21 @@ recommended sequence is complete once that PR is merged. Phase 2, age fix,
 low-latency telemetry and Phase 3 remain unmerged and require separate tasks.
 See the [merge handoff](./PROGRESS.md#documentation-merge-handoff-2026-12-02).
 
+## Reconciliation review: 2026-12-02
+
+A later same-day review re-fetched every origin head and re-executed the managed
+suites. Current verified main is `e964920`; Phase 2 (`2e2ef97`), the age fix
+(`789e254`), Phase 3 (`728bd8b`) and low-latency telemetry (`bd7c4f4`) remain
+unmerged, with Phase 3 and low-latency sharing only `789e254`. The
+[reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md) records reproducible
+managed counts, a trial-merge result, seven blocking defects, a measured
+policy-over-collector latency table and the proposed integration order. It also
+records the owner-reported operating region as
+[decision D-035](./DECISIONS.md#product-operating-region-direction-2026-12-02).
+No feature merge, production edit or native call is included. Steps 1–2
+(collector) and step 3 (policy contract) of the sequence below still require
+separate authorization.
+
 ## Read first and establish ownership
 
 Read [AGENTS.md](../AGENTS.md), this document, [architecture](./ARCHITECTURE.md),

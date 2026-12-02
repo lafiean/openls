@@ -77,6 +77,27 @@ and ownership in progress. General documents must not silently replace another
 branch's historical evidence. No feature merge or production work is authorized
 by this documentation delivery.
 
+## Product operating region direction: 2026-12-02
+
+**D-035 (user-reported field observation, not a measurement):** the project owner
+reports that with Lossless Scaling frame generation in *Star Citizen*, generating
+on the order of 10–15 additional frames feels smooth and responsive, while
+approaching a doubling of the native rate makes input latency extremely
+noticeable. Treat that small-ratio region as the intended operating range for
+defaults: keep the effective cap close to `1 + a few additional frames per native
+frame`, and let the output target act as a ceiling rather than a goal to chase.
+
+Provenance and limits: reported from ordinary gameplay. Engine version/hash, GPU,
+driver, display mode, VRR state, native rate and 1% low behaviour are unrecorded,
+so this is a product-direction input, not a measured result. It refines Q-013
+(initial defaults) and Q-017 (saturation bypass); it resolves neither Q-012
+(instantaneous enforcement), Q-022 (release budgets) nor Q-024 (delivery
+feasibility). A candidate parameterization,
+`cap = 1 + maxAdditionalFramesPerNativeFrame`, is recorded for evaluation and is
+not adopted; it remains an abstract managed calculation with no native conversion
+or instantaneous guarantee. Acceptance still requires measured input latency
+under the Phase 6 protocol.
+
 ## Open native questions
 
 | ID | Question | Evidence needed / consequence |

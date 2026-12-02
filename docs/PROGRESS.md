@@ -16,6 +16,13 @@ branches. The new policy is not wired into the frontend. Phase 3 and low-latency
 telemetry require reconciliation before a controller consumes provisional input.
 Windows native capabilities, telemetry acceptance and release budgets remain open.
 
+*Dated correction, 2026-12-02 (later same day):* PR #2 merged
+`docs/multi-agent-onboarding`, so current verified main is `e964920`, not
+`6d3b4f5`. The
+[reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md#verified-remote-state)
+re-records every origin head and re-executes the managed suites; the phase and
+branch statements in this document remain accurate.
+
 This main-based documentation delivery contains no feature merge or production
 edit. Historical entries below retain their original branch/publication/test
 scope; “not run” and “local-only” statements there describe those dated tasks.
@@ -319,6 +326,44 @@ bypass versus actual capture state; never label capture restarts seamless.
 - Next action: merge the reviewed documentation PR, verify the published main
   head and record exact delivery in the PR merge history. Implementation and
   Windows validation owners remain unassigned; feature branches remain unmerged.
+
+## Telemetry/controller reconciliation review: 2026-12-02
+
+- Task: independent reconciliation review of
+  `development/low-latency-telemetry` (L) and
+  `development/phase3-responsiveness-policy` (P), per the initial familiarization
+  assignment. Owner role: local implementation agent. Scope: review only — no
+  production edit, no feature merge, no native call.
+- Exact starting commit: `origin/main` at
+  `e964920`; branch `docs/telemetry-reconciliation-review`.
+- Affected files: this handoff, the new
+  [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md), a dated
+  [project-state](./PROJECT_STATE.md#reconciliation-review-2026-12-02) note and
+  [decision D-035](./DECISIONS.md#product-operating-region-direction-2026-12-02).
+  A pre-existing unstaged `.gitignore` macOS-metadata addition was preserved and
+  excluded.
+- Verified heads at review: main `e964920`, Phase 2 `2e2ef97`, age fix `789e254`,
+  Phase 3 `728bd8b`, low-latency `bd7c4f4`, Phase 1 `e9d0ebd`. Only Phase 1 is an
+  ancestor of main. P and L share only the age-fix commit `789e254`.
+- Checks actually run (macOS ARM64, SDK 11.0.100, runtime roll-forward to 11.0.0,
+  cached net10.0 reference pack; not the recorded SDK 10.0.404 host):
+  `PASS: 150` telemetry at `789e254`; `PASS: 153` telemetry and `PASS: 4449`
+  policy at `728bd8b` (policy only after adding the missing project reference);
+  `PASS: 150` telemetry + `PASS: 1358` delivery at `bd7c4f4`; a trial merge of P
+  into L compiled the Windows frontend with `EnableWindowsTargeting=true` and
+  passed `153 + 1358 + 4449`.
+- Blockers recorded: the Phase 3 policy-check project does not build as committed;
+  delivery-allowance and confirmation-holdback bounds are mutually inconsistent;
+  the confirmed endpoint is a fixed 1.25 s holdback that flushing cannot shorten;
+  the policy age budget is not cross-validated; provisional telemetry has no
+  policy input. The review quantifies the resulting ~1.5 s protective latency.
+- Checks not run: any Windows execution, native engine loading, ETW attribution or
+  delivery measurement, WGC/DXGI continuity, dedicated input-latency measurement,
+  and SDK 10.0.404 reproduction. No native probe or telemetry acceptance runbook
+  was executed.
+- Next action: authorize the behavior-preserving collector integration (Phase 2 →
+  age fix → L) as a separate task, then separately authorize the policy contract
+  reconciliation. Windows validation ownership remains unassigned.
 
 ## Handoff format
 
