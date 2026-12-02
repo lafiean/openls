@@ -95,6 +95,12 @@ public static class Program
             return 0;
         }
 
+        if (!double.IsFinite(fpsWindow) || fpsWindow is < .1 or > 30)
+        {
+            Console.Error.WriteLine("--fps-window must be finite and between 0.1 and 30 seconds.");
+            return 2;
+        }
+
         if (uninstallStartup)
             return Startup.Uninstall(Log);
         if (installStartup)
@@ -318,7 +324,8 @@ public static class Program
                 Log("auto-fg: disabled — it needs the source framerate, which is what the ETW session measures.");
             return;
         }
-        Log($"FPS: ETW session live (window {window:0.#}s). real = the captured game's process, generated = this process.");
+        _fps.SetTarget(_lastStatus != 0 ? _targetHwnd : IntPtr.Zero);
+        Log($"FPS: ETW collection started (window {window:0.#}s; 100ms snapshots, experimental 1.25s delivery allowance). native/output = process present-start estimates.");
 
         if (fpsLineMs > 0)
             _fpsLineTimer = new Timer(_ => FpsLine(), null, fpsLineMs, fpsLineMs);
@@ -337,13 +344,16 @@ public static class Program
         try
         {
             int pid = Native.WindowPid(_targetHwnd);
-            double? real = pid != 0 ? _fps.Rate(pid) : null;
-            double? gen = _fps.Rate(Environment.ProcessId);
+            var snapshot = _fps.Snapshot;
+            var measurement = snapshot.Long;
+            bool matches = snapshot.Target?.Native.Pid == pid;
+            double? real = matches ? measurement.Native.PresentsPerSecond : null;
+            double? gen = matches ? measurement.Output.PresentsPerSecond : null;
             string mode = _autoFg?.CurrentMode() ?? (_profile.Lsfg3Mode == 1
                 ? $"LSFG3 adaptive->{_profile.Lsfg3Target:0.#}"
                 : $"LSFG3 fixed x{_profile.Lsfg3Multiplier:0.#}");
-            string eff = real is > 0 && gen != null ? $"x{gen.Value / real.Value:0.00}" : "n/a";
-            Log($"real {Fmt(real)} fps ({Native.ProcessName(pid)} {pid}) | generated {Fmt(gen)} fps | {mode} | eff {eff}");
+            string eff = matches && measurement.EffectiveRatio is double ratio ? $"x{ratio:0.00}" : "n/a";
+            Log($"native {Fmt(real)} fps ({Native.ProcessName(pid)} {pid}) | output {Fmt(gen)} fps | {mode} | eff {eff} | telemetry {snapshot.Health}/{measurement.Native.Validity}/{measurement.Output.Validity}");
         }
         catch { }
     }
@@ -366,7 +376,7 @@ public static class Program
         Log("--fps-dump: provider / event id / count");
         foreach (var (key, count) in fps.DumpCounts().Take(40))
             Log($"   {key.Provider} id={key.EventId,-6} {count}");
-        Log("--fps-dump: presents per process (this is what 'real'/'generated' read)");
+        Log("--fps-dump: diagnostic process aggregates across collection duration (unqualified attribution; max 256 PIDs/event keys)");
         foreach (var (pid, rate, presents) in fps.PerProcess().Take(20))
             Log($"   {Native.ProcessName(pid),-24} pid {pid,-8} {Fmt(rate),6} fps  ({presents} presents)");
         return 0;
@@ -642,6 +652,7 @@ public static class Program
 
     private static void OnStatus(int status, IntPtr hwnd, int iw, int ih, int ow, int oh, bool resized, float scale, int err)
     {
+        if (!_exited) _fps?.SetTarget(err == 0 && status != 0 ? hwnd : IntPtr.Zero);
         try
         {
             Log($"[cb] status={status} hwnd={hwnd:X} {iw}x{ih}->{ow}x{oh} resized={resized} scale={scale:0.000} err={err}");
@@ -828,10 +839,10 @@ public static class Program
             "\n" +
             "FPS readout (real = the captured game's process, generated = this process).\n" +
             "The core exposes no framerate, so these come from a real-time ETW session:\n" +
-            "  --fps-line [ms]    log real/generated FPS every ms (default 1000) while scaling\n" +
+            "  --fps-line [ms]    log native/output present rates and health every ms (default 1000)\n" +
             "  --fps-dump [s]     collect present events for s seconds (default 10), print the\n" +
             "                     providers/event ids seen and the per-process present rates\n" +
-            "  --fps-window <s>   averaging window for the rates (default 5)\n" +
+            "  --fps-window <s>   long present-rate window, 0.1..30 seconds (default 5)\n" +
             "\n" +
             "Automatic LSFG3 adaptive/fixed selection, driven by the source framerate (ON by default):\n" +
             "  --auto-fg              enable it (the default)\n" +

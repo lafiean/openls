@@ -14,4 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../telemetry/OpenLs.Telemetry.csproj" />
+  </ItemGroup>
 </Project>

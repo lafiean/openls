@@ -1,19 +1,11 @@
-// Per-process present rate via a real-time ETW session (the PresentMon approach).
-//
-// Lossless.dll exports exactly 11 functions and none of them report a framerate;
-// the 9-argument status callback carries resolutions only, and the profile's
-// DrawFps flag just makes the core draw its own overlay onto the scaled output.
-// So "real" and "generated" FPS have to be measured from outside the core:
-//
-//   real      = present rate of the captured game's process
-//   generated = present rate of THIS process, because the core presents the
-//               scaled/interpolated frames from inside openls
-//
-// Raw P/Invoke rather than the TraceEvent package, to keep the offline
-// zero-package build. Requires an elevated run: a real-time ETW session needs
-// admin or membership in Performance Log Users.
+// Windows-only collection adapter. DXGI present-start activity is a process aggregate,
+// not displayed-frame timing, synthetic-frame count, or native settings readback.
+// No payload/swap-chain schema is assumed. The portable measurement library owns
+// all window/rate/validity logic. See docs/PHASE2_TESTING.md for the runtime gates.
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using OpenLs.Telemetry;
 
 namespace OpenLs;
 
@@ -24,15 +16,7 @@ public sealed class EtwFps : IDisposable
     public static readonly Guid DxgiProvider = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9");   // Microsoft-Windows-DXGI
     public static readonly Guid DxgKrnlProvider = new("802EC45A-1E99-4B83-9920-87C98277BA9D"); // Microsoft-Windows-DxgKrnl
 
-    /// <summary>DXGI Present events. Confirmed on this machine with --fps-dump.</summary>
-    private static readonly (Guid Provider, ulong Keyword, byte Level)[] Providers =
-    [
-        (DxgiProvider, 0x2UL, 5),   // keyword 0x2 = "Events" (0x1 is "Objects" and carries no Present)
-    ];
-
-    // Present start/stop for IDXGISwapChain::Present. Only the start is counted,
-    // so a frame is counted once. Populated from the --fps-dump findings.
-    private static readonly HashSet<int> PresentEventIds = [42];
+    // DXGI keyword 0x2 / event 42 is repository-reported. Windows validation remains required.
 
     // --- ETW interop -----------------------------------------------------
 
@@ -110,7 +94,7 @@ public sealed class EtwFps : IDisposable
     private static extern int EnableTraceEx2(ulong sessionHandle, in Guid providerId, uint controlCode,
         byte level, ulong matchAnyKeyword, ulong matchAllKeyword, uint timeout, IntPtr enableParameters);
 
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern ulong OpenTraceW(ref EVENT_TRACE_LOGFILEW logfile);
 
     [DllImport("advapi32.dll")]
@@ -119,231 +103,374 @@ public sealed class EtwFps : IDisposable
     [DllImport("advapi32.dll")]
     private static extern int CloseTrace(ulong traceHandle);
 
-    // --- state -----------------------------------------------------------
-
-    private const string SessionName = "openlsFps";
-    private const int SampleMs = 250;
-
+    private readonly object _lifecycle = new(), _requests = new();
     private readonly bool _dump;
-    private readonly int _windowSamples;
-    private readonly ConcurrentDictionary<int, long> _counts = new();
-    private readonly ConcurrentDictionary<int, Ring> _rings = new();
+    private readonly IMonotonicClock _clock = new StopwatchClock();
+    private readonly FrameAggregator _frames;
+    private readonly PresentEventQueue _events;
+    private readonly string _sessionName = $"openlsFps-{Environment.ProcessId}-{Guid.NewGuid():N}";
     private readonly ConcurrentDictionary<(Guid, int), long> _dumpCounts = new();
-    private EventRecordCallback? _callback;   // held so the GC cannot collect it
-    private ulong _session;
-    private ulong _trace = InvalidHandle;
+    private readonly ConcurrentDictionary<int, long> _dumpPresents = new();
+    private readonly CancellationTokenSource _cancel = new();
+    private EventRecordCallback? _callback;
+    private ulong _session, _trace = InvalidHandle;
+    private IntPtr _loggerName;
     private Thread? _processThread;
-    private Timer? _sampler;
-    private bool _stopped;
-
-    public bool Running { get; private set; }
-    public string? StartError { get; private set; }
+    private Task? _sampler;
+    private bool _started, _stopped;
+    private int _traceHealth = (int)TelemetryHealth.Stopped;
+    private string? _error;
+    private Request _request = new(0, 0);
+    private Binding? _binding;
+    private long _dumpStart, _sampledGeneration = -1;
     public long RawEvents;
     public int ProcessTraceRc = -1;
-    public ulong TraceHandle;
+    public ulong TraceHandle => _trace;
+    public string? StartError => Volatile.Read(ref _error);
+    public bool Running => (TelemetryHealth)Volatile.Read(ref _traceHealth) == TelemetryHealth.Running;
+    public TelemetrySnapshot Snapshot
+    {
+        get
+        {
+            // A new publication can describe an old event-time interval. Include delivery
+            // allowance and time since publication in the freshness budget used by Rate().
+            var s = TelemetryFreshness.AtRead(_frames.Latest, _clock, _frames.Options.StaleSeconds);
+            var request = Volatile.Read(ref _request);
+            var health = (TelemetryHealth)Volatile.Read(ref _traceHealth);
+            MeasurementValidity? invalid = null;
+            if (health != TelemetryHealth.Running)
+                invalid = health switch
+                {
+                    TelemetryHealth.Stopped => MeasurementValidity.Stopped,
+                    TelemetryHealth.PermissionFailure => MeasurementValidity.PermissionFailure,
+                    TelemetryHealth.EventLoss => MeasurementValidity.EventLoss,
+                    _ => MeasurementValidity.TraceFailure
+                };
+            else if (Volatile.Read(ref _sampledGeneration) != request.Generation || request.Window == 0 ||
+                (s.Target != null && s.Target.Generation != request.Generation))
+                invalid = request.Window == 0 ? MeasurementValidity.Stopped : MeasurementValidity.Warmup;
+            if (invalid is not MeasurementValidity validity) return s;
+            static WindowMeasurement Invalidate(WindowMeasurement w, MeasurementValidity v) => w with
+            {
+                Native = w.Native with { PresentsPerSecond = null, Validity = v, FrameTimes = null },
+                Output = w.Output with { PresentsPerSecond = null, Validity = v, FrameTimes = null },
+                EffectiveRatio = null
+            };
+            return s with
+            {
+                Health = health, Target = s.Target?.Generation == request.Generation ? s.Target : null,
+                Short = Invalidate(s.Short, validity), Medium = Invalidate(s.Medium, validity), Long = Invalidate(s.Long, validity)
+            };
+        }
+    }
+    private sealed record Request(long Generation, long Window);
+    private sealed record Binding(long Generation, int NativePid, int OutputPid, long Start);
 
-    /// <param name="windowSeconds">averaging window for Rate()</param>
-    /// <param name="dump">tally provider/event ids instead of filtering to Present</param>
-    public EtwFps(double windowSeconds = 5.0, bool dump = false)
+    // Windows delivery allowance is experimental, independent of the 100ms publication cadence.
+    public EtwFps(double windowSeconds = 5, bool dump = false, TelemetryOptions? options = null)
     {
         _dump = dump;
-        _windowSamples = Math.Max(2, (int)Math.Round(windowSeconds * 1000 / SampleMs));
+        options ??= new(Math.Min(.25, windowSeconds), Math.Min(1, windowSeconds), windowSeconds,
+            Math.Min(.1, windowSeconds), MeasurementDelaySeconds: 1.25);
+        _frames = new(_clock, options);
+        _events = new(options.QueueCapacity);
     }
 
-    private sealed class Ring
+    // Called from status observations. No process lookup, native calls or aggregation here.
+    public void SetTarget(IntPtr window)
     {
-        private readonly (DateTime T, long C)[] _buf;
-        private int _n;
-        public Ring(int size) => _buf = new (DateTime, long)[size];
-
-        public void Add(DateTime t, long c)
+        lock (_requests)
         {
-            lock (_buf)
-            {
-                _buf[_n % _buf.Length] = (t, c);
-                _n++;
-            }
-        }
-
-        /// <summary>Events per second across the samples held, or null until there are two.</summary>
-        public double? Rate()
-        {
-            lock (_buf)
-            {
-                int have = Math.Min(_n, _buf.Length);
-                if (have < 2) return null;
-                int start = _n >= _buf.Length ? _n % _buf.Length : 0;
-                var oldest = _buf[start];
-                var newest = _buf[(_n - 1) % _buf.Length];
-                double secs = (newest.T - oldest.T).TotalSeconds;
-                if (secs <= 0) return null;
-                return (newest.C - oldest.C) / secs;
-            }
+            var old = _request;
+            if (old.Window != window.ToInt64())
+                Volatile.Write(ref _request, new(old.Generation + 1, window.ToInt64()));
         }
     }
 
-    /// <summary>Starts the session. Returns false and sets StartError when it cannot
-    /// (most often: not elevated). Scaling and hotkeys are unaffected either way.</summary>
     public bool Start()
     {
-        // A session outlives the process that made it, so clear a leaked one first.
-        StopByName();
-
-        int propsSize = Marshal.SizeOf<EVENT_TRACE_PROPERTIES>();
-        int nameBytes = (SessionName.Length + 1) * 2;
-        int total = propsSize + nameBytes + 2;
-        IntPtr props = Marshal.AllocHGlobal(total);
-        try
+        lock (_lifecycle)
         {
-            for (int i = 0; i < total; i++) Marshal.WriteByte(props, i, 0);
-            var p = new EVENT_TRACE_PROPERTIES
+            if (_started || _stopped) throw new InvalidOperationException("ETW instances are single-use.");
+            _started = true;
+            try
             {
-                WnodeBufferSize = (uint)total,
-                WnodeFlags = WNODE_FLAG_TRACED_GUID,
-                WnodeClientContext = 1,             // QPC timestamps
-                BufferSize = 64,                    // KB
-                MinimumBuffers = 8,
-                MaximumBuffers = 64,
-                LogFileMode = EVENT_TRACE_REAL_TIME_MODE,
-                FlushTimer = 1,
-                LoggerNameOffset = (uint)propsSize,
-            };
-            Marshal.StructureToPtr(p, props, false);
-            // StartTrace reads the session name from LoggerNameOffset.
-            var nameBytesArr = System.Text.Encoding.Unicode.GetBytes(SessionName + "\0");
-            Marshal.Copy(nameBytesArr, 0, props + propsSize, nameBytesArr.Length);
-
-            int rc = StartTraceW(out _session, SessionName, props);
-            if (rc != ERROR_SUCCESS)
-            {
-                StartError = rc switch
+                IntPtr props = Properties();
+                try
                 {
-                    ERROR_ACCESS_DENIED =>
-                        "FPS measurement needs an elevated run (a real-time ETW session requires admin or Performance Log Users). " +
-                        "Scaling and hotkeys work normally without it.",
-                    ERROR_ALREADY_EXISTS =>
-                        $"an ETW session named '{SessionName}' already exists and could not be reclaimed",
-                    _ => $"StartTrace failed: Win32 {rc}",
+                    int rc = StartTraceW(out ulong session, _sessionName, props);
+                    if (rc != ERROR_SUCCESS) return StartFailed("StartTrace", rc);
+                    _session = session; // Only a successfully created session is ours to stop.
+                    rc = EnableTraceEx2(_session, DxgiProvider, EVENT_CONTROL_CODE_ENABLE_PROVIDER, 5, 0x2, 0, 0, IntPtr.Zero);
+                    if (rc != ERROR_SUCCESS) return StartFailed("EnableTraceEx2", rc);
+                }
+                finally { Marshal.FreeHGlobal(props); }
+                _callback = OnEvent;
+                _loggerName = Marshal.StringToHGlobalUni(_sessionName);
+                var logfile = new EVENT_TRACE_LOGFILEW
+                {
+                    LoggerName = _loggerName,
+                    // RAW_TIMESTAMP preserves QPC units, matching Stopwatch on Windows.
+                    ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | 0x1000,
+                    EventRecordCallback = Marshal.GetFunctionPointerForDelegate(_callback)
                 };
+                _trace = OpenTraceW(ref logfile);
+                if (_trace == InvalidHandle) return StartFailed("OpenTrace", Marshal.GetLastWin32Error());
+                Volatile.Write(ref _traceHealth, (int)TelemetryHealth.Running);
+                _dumpStart = _clock.Timestamp;
+                _processThread = new Thread(Consume) { IsBackground = true, Name = "etw-fps" };
+                _processThread.Start();
+                _sampler = Task.Run(SampleLoop);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Volatile.Write(ref _error, "ETW startup: " + ex.GetType().Name);
+                Volatile.Write(ref _traceHealth, (int)TelemetryHealth.TraceFailure);
+                _frames.SetHealth(TelemetryHealth.TraceFailure);
+                StopOwnedSession();
                 return false;
             }
-
-            foreach (var (provider, keyword, level) in Providers)
-            {
-                int erc = EnableTraceEx2(_session, provider, EVENT_CONTROL_CODE_ENABLE_PROVIDER,
-                    level, keyword, 0, 0, IntPtr.Zero);
-                if (erc != ERROR_SUCCESS)
-                {
-                    StartError = $"EnableTraceEx2({provider}) failed: Win32 {erc}";
-                    StopByName();
-                    return false;
-                }
-            }
         }
-        finally
+    }
+
+    private bool StartFailed(string operation, int rc)
+    {
+        Volatile.Write(ref _error, rc == ERROR_ACCESS_DENIED
+            ? operation + ": permission denied; ETW needs administrator or Performance Log Users access. Scaling and hotkeys remain available."
+            : $"{operation}: Win32 {rc}");
+        var health = rc == ERROR_ACCESS_DENIED ? TelemetryHealth.PermissionFailure : TelemetryHealth.TraceFailure;
+        Volatile.Write(ref _traceHealth, (int)health);
+        _frames.SetHealth(health);
+        StopOwnedSession();
+        return false;
+    }
+
+    private void Consume()
+    {
+        try
         {
-            Marshal.FreeHGlobal(props);
+            ProcessTraceRc = ProcessTrace([_trace], 1, IntPtr.Zero, IntPtr.Zero);
+            if (!_cancel.IsCancellationRequested)
+                Fail($"ProcessTrace exited: Win32 {ProcessTraceRc}", ProcessTraceRc == ERROR_ACCESS_DENIED
+                    ? TelemetryHealth.PermissionFailure : TelemetryHealth.TraceFailure);
         }
+        catch (Exception ex) { if (!_cancel.IsCancellationRequested) Fail("ProcessTrace: " + ex.GetType().Name); }
+    }
 
-        _callback = OnEvent;
-        var logfile = new EVENT_TRACE_LOGFILEW
-        {
-            LoggerName = Marshal.StringToHGlobalUni(SessionName),
-            ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD,
-            EventRecordCallback = Marshal.GetFunctionPointerForDelegate(_callback),
-        };
-        _trace = OpenTraceW(ref logfile);
-        TraceHandle = _trace;
-        if (_trace == InvalidHandle)
-        {
-            StartError = $"OpenTrace failed: Win32 {Marshal.GetLastWin32Error()}";
-            StopByName();
-            return false;
-        }
-
-        _processThread = new Thread(() =>
-        {
-            // ProcessTrace blocks until the session is stopped.
-            try { ProcessTraceRc = ProcessTrace([_trace], 1, IntPtr.Zero, IntPtr.Zero); } catch (Exception ex) { StartError = "ProcessTrace threw: " + ex.Message; }
-        })
-        { IsBackground = true, Name = "etw-fps" };
-        _processThread.Start();
-
-        _sampler = new Timer(_ => Sample(), null, SampleMs, SampleMs);
-        Running = true;
-        return true;
+    private void Fail(string message, TelemetryHealth health = TelemetryHealth.TraceFailure)
+    {
+        Volatile.Write(ref _error, message);
+        Volatile.Write(ref _binding, null);
+        Volatile.Write(ref _traceHealth, (int)health);
     }
 
     private unsafe void OnEvent(IntPtr record)
     {
-        System.Threading.Interlocked.Increment(ref RawEvents);
         if (record == IntPtr.Zero) return;
+        Interlocked.Increment(ref RawEvents);
         byte* p = (byte*)record;
-        int pid = *(int*)(p + OffsetProcessId);
+        Guid provider = *(Guid*)(p + OffsetProviderId);
         int id = *(ushort*)(p + OffsetEventId);
-
-        if (_dump)
-        {
-            var provider = *(Guid*)(p + OffsetProviderId);
-            _dumpCounts.AddOrUpdate((provider, id), 1, (_, v) => v + 1);
-        }
-
-        if (!PresentEventIds.Contains(id)) return;
-        _counts.AddOrUpdate(pid, 1, (_, v) => v + 1);
+        if (_dump && (_dumpCounts.ContainsKey((provider, id)) || _dumpCounts.Count < 256))
+            _dumpCounts.AddOrUpdate((provider, id), 1, static (_, n) => n + 1);
+        if (!PresentFilter.Matches(provider, id)) return;
+        int pid = *(int*)(p + OffsetProcessId);
+        if (_dump && (_dumpPresents.ContainsKey(pid) || _dumpPresents.Count < 256))
+            _dumpPresents.AddOrUpdate(pid, 1, static (_, n) => n + 1);
+        var binding = Volatile.Read(ref _binding);
+        if (binding == null) return;
+        long timestamp = *(long*)(p + 16); // EVENT_HEADER.TimeStamp, raw QPC.
+        if (timestamp <= binding.Start) return; // buffered records from a previous process/session
+        if (pid == binding.NativePid)
+            _events.TryWrite(new(binding.Generation, PresentStream.Native, timestamp));
+        else if (pid == binding.OutputPid)
+            _events.TryWrite(new(binding.Generation, PresentStream.Output, timestamp));
     }
 
-    private void Sample()
+    private async Task SampleLoop()
     {
-        var now = DateTime.UtcNow;
-        foreach (var kv in _counts)
-            _rings.GetOrAdd(kv.Key, _ => new Ring(_windowSamples)).Add(now, kv.Value);
-    }
-
-    /// <summary>Presents per second for a process, or null while the window is still filling.</summary>
-    public double? Rate(int pid) =>
-        _rings.TryGetValue(pid, out var ring) ? ring.Rate() : null;
-
-    /// <summary>Every process seen presenting, with its current rate.</summary>
-    public IEnumerable<(int Pid, double? Rate, long Presents)> PerProcess() =>
-        _counts.Select(kv => (kv.Key, Rate(kv.Key), kv.Value)).OrderByDescending(x => x.Item3);
-
-    /// <summary>--fps-dump: what actually arrived, most frequent first.</summary>
-    public IEnumerable<((Guid Provider, int EventId) Key, long Count)> DumpCounts() =>
-        _dumpCounts.Select(kv => (kv.Key, kv.Value)).OrderByDescending(x => x.Value);
-
-    private void StopByName()
-    {
-        int propsSize = Marshal.SizeOf<EVENT_TRACE_PROPERTIES>();
-        int total = propsSize + (SessionName.Length + 1) * 2 + 2;
-        IntPtr props = Marshal.AllocHGlobal(total);
+        Request? active = null;
+        Process? native = null, output = null;
+        long seenLoss = 0, lastQuery = _clock.Timestamp;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(_frames.Options.SnapshotSeconds));
         try
         {
-            for (int i = 0; i < total; i++) Marshal.WriteByte(props, i, 0);
-            var p = new EVENT_TRACE_PROPERTIES
+            while (await timer.WaitForNextTickAsync(_cancel.Token).ConfigureAwait(false))
             {
-                WnodeBufferSize = (uint)total,
-                WnodeFlags = WNODE_FLAG_TRACED_GUID,
-                LoggerNameOffset = (uint)propsSize,
-            };
-            Marshal.StructureToPtr(p, props, false);
-            int rc = ControlTraceW(0, SessionName, props, EVENT_TRACE_CONTROL_STOP);
-            // "not found" is the normal case; anything else is worth knowing about.
-            if (rc != ERROR_SUCCESS && rc != ERROR_WMI_INSTANCE_NOT_FOUND && rc != ERROR_ACCESS_DENIED)
-                StartError ??= $"ControlTrace(STOP) returned Win32 {rc}";
+                var request = Volatile.Read(ref _request);
+                if (request != active)
+                {
+                    Volatile.Write(ref _binding, null);
+                    native?.Dispose(); output?.Dispose(); native = output = null;
+                    active = request;
+                    _frames.Stop();
+                    if (request.Window != 0 && Running)
+                    {
+                        try
+                        {
+                            int pid = Native.WindowPid(new IntPtr(request.Window));
+                            native = Process.GetProcessById(pid);
+                            output = Process.GetProcessById(Environment.ProcessId);
+                            // Force handles open now. Retained handles refer to this process instance,
+                            // even after termination/PID reuse; no per-event process enumeration.
+                            _ = native.SafeHandle; _ = output.SafeHandle;
+                            var target = new TargetIdentity(request.Generation, request.Window,
+                                new(pid, native.StartTime.ToUniversalTime().Ticks),
+                                new(Environment.ProcessId, output.StartTime.ToUniversalTime().Ticks));
+                            _frames.Begin(target);
+                            Volatile.Write(ref _binding, new(request.Generation, pid, Environment.ProcessId, _frames.Latest.Timestamp));
+                        }
+                        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 5)
+                        { _frames.SetHealth(TelemetryHealth.PermissionFailure); }
+                        catch (ArgumentException) { _frames.SetHealth(TelemetryHealth.TargetExited); }
+                        catch (InvalidOperationException) { _frames.SetHealth(TelemetryHealth.TargetExited); }
+                        if (_frames.Latest.Health != TelemetryHealth.Running)
+                        {
+                            native?.Dispose(); output?.Dispose(); native = output = null;
+                        }
+                    }
+                }
+                if (native != null && (native.HasExited || Native.WindowPid(new IntPtr(request.Window)) != native.Id))
+                {
+                    Volatile.Write(ref _binding, null);
+                    _frames.SetHealth(TelemetryHealth.TargetExited);
+                    native.Dispose(); native = null;
+                }
+                // Bound draining even under an ongoing producer; this owner never overlaps itself.
+                for (int i = 0; i < _frames.Options.QueueCapacity && _events.TryRead(out var e); i++)
+                    _frames.Add(e.Generation, e.Stream, e.Timestamp);
+                long loss = _events.Dropped;
+                if (loss != seenLoss) { _frames.ReportLoss(loss - seenLoss); seenLoss = loss; }
+                if (!Running) _frames.SetHealth((TelemetryHealth)Volatile.Read(ref _traceHealth));
+                long now = _clock.Timestamp;
+                if ((now - lastQuery) / (double)_clock.Frequency >= 1)
+                {
+                    QueryLoss(); lastQuery = now;
+                    if (!Running) _frames.SetHealth((TelemetryHealth)Volatile.Read(ref _traceHealth));
+                }
+                _frames.Publish();
+                if (_frames.Latest.Health != TelemetryHealth.Running) Volatile.Write(ref _binding, null);
+                Volatile.Write(ref _sampledGeneration, request.Generation);
+            }
+        }
+        catch (OperationCanceledException) when (_cancel.IsCancellationRequested) { }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == ERROR_ACCESS_DENIED)
+        { Fail("Telemetry sampler: process access denied", TelemetryHealth.PermissionFailure); _frames.SetHealth(TelemetryHealth.PermissionFailure); }
+        catch (Exception ex) { Fail("Telemetry sampler: " + ex.GetType().Name); _frames.SetHealth(TelemetryHealth.TraceFailure); }
+        finally
+        {
+            Volatile.Write(ref _binding, null);
+            native?.Dispose(); output?.Dispose();
+            if (_cancel.IsCancellationRequested) _frames.Stop();
+        }
+    }
+
+    private void QueryLoss()
+    {
+        if (_session == 0 || !Running) return;
+        IntPtr props = Properties();
+        try
+        {
+            int rc = ControlTraceW(_session, null, props, 0); // EVENT_TRACE_CONTROL_QUERY
+            if (rc != 0)
+            {
+                Fail($"ControlTrace(QUERY): Win32 {rc}", rc == ERROR_ACCESS_DENIED
+                    ? TelemetryHealth.PermissionFailure : TelemetryHealth.TraceFailure);
+                return;
+            }
+            var p = Marshal.PtrToStructure<EVENT_TRACE_PROPERTIES>(props);
+            long loss = (long)p.EventsLost + p.LogBuffersLost + p.RealTimeBuffersLost;
+            if (loss != 0)
+            {
+                Volatile.Write(ref _error, $"ETW lost events/buffers: {loss}");
+                Volatile.Write(ref _traceHealth, (int)TelemetryHealth.EventLoss);
+                _frames.ReportLoss(p.EventsLost, (long)p.LogBuffersLost + p.RealTimeBuffersLost);
+                Volatile.Write(ref _binding, null);
+            }
         }
         finally { Marshal.FreeHGlobal(props); }
     }
 
+    // Legacy controller facade. Snapshot checks event-time age at read, not just publication age.
+    // Only the current target and a fully valid long window are eligible.
+    // No adaptive policy or native setting behavior is introduced here.
+    public double? Rate(int pid)
+    {
+        var s = Snapshot;
+        var request = Volatile.Read(ref _request);
+        if (!Running || s.Target?.Generation != request.Generation || request.Window == 0) return null;
+        return pid == s.Target.Native.Pid ? s.Long.Native.PresentsPerSecond
+            : pid == s.Target.Output.Pid ? s.Long.Output.PresentsPerSecond : null;
+    }
+
+    // Diagnostic-only PID summaries are unqualified aggregates, not controller telemetry.
+    public IEnumerable<(int Pid, double? Rate, long Presents)> PerProcess()
+    {
+        double seconds = (_clock.Timestamp - _dumpStart) / (double)_clock.Frequency;
+        return _dumpPresents.Select(kv => (kv.Key, seconds > 0 ? (double?)(kv.Value / seconds) : null, kv.Value))
+            .OrderByDescending(x => x.Value).ToArray();
+    }
+    public IEnumerable<((Guid Provider, int EventId) Key, long Count)> DumpCounts() =>
+        _dumpCounts.Select(kv => (kv.Key, kv.Value)).OrderByDescending(x => x.Value).ToArray();
+
+    private IntPtr Properties()
+    {
+        int size = Marshal.SizeOf<EVENT_TRACE_PROPERTIES>();
+        byte[] name = System.Text.Encoding.Unicode.GetBytes(_sessionName + "\0");
+        int total = size + name.Length + 2;
+        IntPtr buffer = Marshal.AllocHGlobal(total);
+        for (int i = 0; i < total; i++) Marshal.WriteByte(buffer, i, 0);
+        var p = new EVENT_TRACE_PROPERTIES
+        {
+            WnodeBufferSize = (uint)total, WnodeFlags = WNODE_FLAG_TRACED_GUID, WnodeClientContext = 1,
+            BufferSize = 64, MinimumBuffers = 8, MaximumBuffers = 64,
+            LogFileMode = EVENT_TRACE_REAL_TIME_MODE, FlushTimer = 1, LoggerNameOffset = (uint)size
+        };
+        Marshal.StructureToPtr(p, buffer, false);
+        Marshal.Copy(name, 0, buffer + size, name.Length);
+        return buffer;
+    }
+
+    private void StopOwnedSession()
+    {
+        if (_session == 0) return;
+        IntPtr props = Properties();
+        try
+        {
+            int rc = ControlTraceW(_session, null, props, EVENT_TRACE_CONTROL_STOP);
+            if (rc != 0 && rc != ERROR_WMI_INSTANCE_NOT_FOUND)
+                Volatile.Write(ref _error, $"ControlTrace(STOP): Win32 {rc}; owned session {_sessionName} may need manual cleanup.");
+        }
+        finally { Marshal.FreeHGlobal(props); _session = 0; }
+    }
+
     public void Dispose()
     {
-        if (_stopped) return;
-        _stopped = true;
-        Running = false;
-        try { _sampler?.Dispose(); } catch { }
-        // Stopping the session makes ProcessTrace return so the thread can exit.
-        try { StopByName(); } catch { }
-        try { if (_trace != InvalidHandle) CloseTrace(_trace); } catch { }
-        try { _processThread?.Join(TimeSpan.FromSeconds(3)); } catch { }
-        _callback = null;
+        lock (_lifecycle)
+        {
+            if (_stopped) return;
+            _stopped = true;
+            _cancel.Cancel();
+            Volatile.Write(ref _binding, null);
+            // Wait for the single sampler before changing its native session handle.
+            _sampler?.GetAwaiter().GetResult();
+            StopOwnedSession();
+            if (_trace != InvalidHandle) CloseTrace(_trace);
+            if (_processThread != null && !_processThread.Join(TimeSpan.FromSeconds(3)))
+            {
+                // The thread roots this instance and its delegate; never free callback state early.
+                Volatile.Write(ref _error, "ETW consumer did not exit within 3 seconds; callback state retained.");
+            }
+            else
+            {
+                if (_loggerName != IntPtr.Zero) Marshal.FreeHGlobal(_loggerName);
+                _loggerName = IntPtr.Zero;
+                _callback = null;
+            }
+            _frames.Stop();
+            Volatile.Write(ref _traceHealth, (int)TelemetryHealth.Stopped);
+            _cancel.Dispose();
+        }
     }
 }

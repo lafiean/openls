@@ -15,17 +15,17 @@ It talks straight to the native engine (`Lossless.dll`) that ships with the
 app, so you get frame generation and scaling from a global hotkey without the
 WPF window, and a few things the app does not do:
 
-* **Automatic LSFG3 mode.** Measures the game's real framerate and switches
+* **Automatic LSFG3 mode.** Estimates the game's process present rate and switches
   between adaptive and fixed frame generation: below 60 fps the core runs
   fixed x2 (or x3 when x3 still fits under the target refresh), at or above it
   adaptive to your target. On by default, fully tunable.
-* **Live FPS readout.** Real (game) and generated (output) framerate and the
-  effective multiplier, measured from Windows' own DXGI present events.
+* **Live FPS readout.** Native/output process present-rate estimates, their
+  measured ratio, and explicit measurement health from Windows DXGI events.
 * **Capture API from the command line.** WGC by default, DXGI or GDI on request.
 * **Run at sign-in.** One flag registers it under the per-user Run key, another
   removes it.
 
-Everything reports on stdout. No GUI, no telemetry, no network, no NuGet
+Everything reports on stdout. No GUI, no data upload, no network, no NuGet
 packages, no configuration files.
 
 > **You need a legitimately purchased, installed copy of Lossless Scaling.**
@@ -54,7 +54,8 @@ openls\openls\bin\Release\net10.0-windows\openls.exe --dll "C:\Program Files (x8
 ```
 
 Press **Ctrl+Alt+S** (or your `--hotkey`) with a game focused to engage; press
-it again to stop; **Ctrl+C** exits. A typical session:
+it again to stop; **Ctrl+C** exits. Illustrative session output follows; Phase 2
+telemetry still requires controlled Windows runtime validation:
 
 ```
 Loaded ...\Lossless.dll - all 11 exports verified.
@@ -64,14 +65,14 @@ GPU adapters (gpuId):
   [0] NVIDIA GeForce RTX 3090
 Displays (displayId):
   [0] 3840x2160 (NVIDIA GeForce RTX 3090)
-FPS: ETW session live (window 5s). real = the captured game's process, generated = this process.
+FPS: ETW collection started (window 5s; 100ms snapshots, experimental 1.25s delivery allowance). native/output = process present-start estimates.
 auto-fg: LSFG3 adaptive@144 while source >= 60 fps, else fixed x2 (x3 when x3 fits under the target) | band +/-5 fps, dwell 20s
 hotkey engine: RegisterHotKey - active: Ctrl+Alt+S
 default profile: scale x1.5 | type off (raw scale) | LSFG3 adaptive (target 144, multiplier x2) | sync default | gsync true | capture WGC | fps counter true | gpu 0 display 0
 applying DEFAULT profile, activating on focused window (Game)
 [cb] status=2 hwnd=20492 3840x2076->3840x2076 resized=False scale=1.000 err=0
 SCALING "Game": 3840x2076 -> 3840x2076 x1.00
-real 48.2 fps (Game 1234) | generated 96.1 fps | LSFG3 fixed x2 | eff x1.99
+native 48.2 fps (Game 1234) | output 96.2 fps | LSFG3 fixed x2 | eff x2.00 | telemetry Running/Valid/Valid
 ```
 
 ### Run at sign-in
@@ -104,9 +105,9 @@ elevation), so it also appears under **Task Manager > Startup apps**.
 | `--toggle-once` | Init, fire one toggle, wait for a status event, exit |
 | `--self-test [ms]` | Normal run; after `ms` (default 2000) inject the hotkey via `SendInput`, then exit: an end-to-end test without a keyboard |
 | `--diagnose` | Full triage: who owns the core, elevation, OS build, monitors/adapters, class registration, then an Init probe that reports the core's own HRESULT |
-| `--fps-line [ms]` | Log real/generated FPS every `ms` (default 1000) while scaling |
+| `--fps-line [ms]` | Log native/output present-rate estimates and health every `ms` (default 1000) while scaling |
 | `--fps-dump [s]` | Collect ETW present events for `s` seconds (default 10) and print which providers/event ids arrived and the per-process present rates |
-| `--fps-window <s>` | Averaging window for the rates (default 5) |
+| `--fps-window <s>` | Full long measurement window, finite 0.1..30 seconds (default 5); unavailable until warmup completes |
 | `--auto-fg` / `--no-auto-fg` | Automatic LSFG3 adaptive/fixed selection (default on) |
 | `--fg-target <hz>` | Adaptive target, i.e. the profile's `Lsfg3Target` (default 144) |
 | `--fg-threshold <fps>` | Source FPS at or above which adaptive is used (default 60) |
@@ -158,10 +159,11 @@ framerate; the status callback carries resolutions and a scale factor only.
 So both numbers are measured from outside with a real-time ETW session on
 `Microsoft-Windows-DXGI` counting `PresentStart` events (`EtwFps.cs`):
 
-* **real**: presents by the captured game's process.
-* **generated**: presents by *this* process, since the core presents the
+* **native**: presents by the captured window's owning process.
+* **output**: presents by *this* process, since the core presents the
   scaled and interpolated frames from inside openls.
-* **eff**: `generated / real`, the multiplier actually being achieved.
+* **eff**: output/native ratio over matching valid windows. This is an aggregate
+  process estimate, not proof of the multiplier applied or synthetic-frame count.
 
 Notes:
 
@@ -172,11 +174,40 @@ Notes:
   Performance Log Users. Where it cannot start, openls logs one line and runs
   on with the FPS features (and therefore auto-fg) off; scaling and hotkeys
   are unaffected.
-* The session is stopped on exit and a leaked one is reclaimed at startup.
-* `real` reads the *window's* owning process. Apps that render in a child GPU
+* Each collector owns a unique session and stops only its own handle. Abrupt
+  termination may require operator cleanup of that specific orphan; startup
+  does not reclaim other sessions by name.
+* `native` reads the *window's* owning process. Apps that render in a child GPU
   process (browsers, Electron) show `n/a`. Vulkan and OpenGL titles that bypass
-  DXGI are the other blind spot; `Microsoft-Windows-DxgKrnl` would cover those
-  and is not wired up yet.
+  DXGI are another blind spot. Broader API coverage would need separately
+  validated provider parsing; it is not implemented here.
+
+The Phase 2 implementation publishes immutable 250ms/1s/5s rolling snapshots at
+a proposed 100ms cadence. Those are experimental defaults; the console and
+existing automatic selector use the configured long window. Windows buffering
+is handled with an experimental 1.25s measurement delay. Default long-window
+warmup therefore takes about 6.25s after target binding, plus scheduling delay.
+A 100ms snapshot cadence does not imply 100ms event delivery or drop detection.
+`--fps-window` below one second also shortens the other windows to fit.
+
+At each read, the console and automatic selector enforce the experimental 2s
+freshness limit against the **measurement endpoint**, including the delivery
+allowance and elapsed time since publication. Last-event age also advances until
+the read. Expired measurements yield `n/a`; automation holds its current mode.
+Publishing another snapshot cannot make an old measurement current. This guard
+does not remove the 1.25s baseline lag or five-second averaging: a default long
+window spans events roughly 1.25s to 6.25s old at publication. Windows drop/recovery
+tests must establish whether that delay is acceptable for responsive control.
+
+Rates stay `n/a` during warmup, stale/unsupported attribution, permission or trace
+failure, event loss, process exit and stopped telemetry. Fresh, supported quiet
+windows can report zero; unknown telemetry is never treated as zero. Target
+changes/off/on reset both histories. All swap chains in each PID remain aggregated;
+this Windows backend does not provide trustworthy per-chain frame-time statistics.
+Its provider/timestamp/process/shutdown behavior still needs controlled Windows
+validation. See [Phase 2 contract, checks and Windows runbook](docs/PHASE2_TESTING.md)
+for the exact limits, portable test commands and managed-only performance results.
+The existing adaptive/fixed policy, native ABI and capture switching are unchanged.
 
 ### Automatic LSFG3 mode
 
@@ -217,8 +248,9 @@ settings call or active callback is not confirmation that a change was adopted.
 * **Scaling goes off and stays off after an auto-fg switch**: the log says so
   explicitly; press the hotkey to re-engage. Raise `--fg-dwell` if it is
   frequent.
-* **`real n/a`**: the focused window's process is not the one presenting (see
-  the FPS notes above).
+* **`native n/a`**: check the printed telemetry validity. Warmup, unsupported
+  renderer ownership/API, stale events, process exit and trace failure are distinct
+  states; see the FPS notes above.
 
 ## The core's ABI
 
@@ -295,7 +327,10 @@ openls/Native.cs       ABI: 11 DllImports, StatusListener, BSTR helpers, export 
                        LoadLibraryEx, GetRestrictedErrorInfo, SendInput, console helpers
 openls/CoreThread.cs   the STA, message-pumped thread that owns the core
 openls/Hotkey.cs       message-only window + RegisterHotKey; register/poll engines
-openls/EtwFps.cs       real-time ETW session, per-process present rates
+openls/EtwFps.cs       Windows ETW collection, target/process/session ownership
+telemetry/            portable monotonic aggregation and immutable snapshots
+tests/telemetry-checks/ simulated-stream checks, runnable on macOS/Windows
+experiments/telemetry-perf/ managed overhead characterization
 openls/AutoFrameGen.cs adaptive/fixed LSFG3 control loop
 openls/Profile.cs      profile model, Default(), 33-arg Apply(), capture-API names
 openls/Startup.cs      --install-startup / --uninstall-startup via the HKCU Run key
