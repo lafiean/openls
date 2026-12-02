@@ -271,15 +271,35 @@ bypass versus actual capture state; never label capture restarts seamless.
 - Validation: all 162 relative link occurrences, 33 pinned source/tree links and
   18 heading anchors across 10 Markdown files resolve; whitespace review passes.
   Documentation consistency/content and explicit Git scope review are included.
-  No managed suite, Windows
-  ETW, native engine, WGC/DXGI, GPU or latency test is run for this task. Final
-  check counts and exact published documentation commit are recorded in the
-  publication handoff after review.
+  No managed suite, Windows ETW, native engine, WGC/DXGI, GPU or latency test is
+  run for this task. Exact publication identity is recorded below.
 - Next action: review this documentation branch; assign an integration owner and
   separate authorized task for the recommended Phase 2 -> age -> reconciled
   low-latency/Phase 3 sequence. Assign a Windows operator for pending runbooks.
   No additional agent has an implementation assignment or editing lock inferred
   from this document. Feature branches remain unchanged and unmerged.
+
+### Publication verification
+
+- Documentation content delivery:
+  [`b39db3d13c5c4daf69815e68abab0f0ed8690439`](https://github.com/lafiean/openls/commit/b39db3d13c5c4daf69815e68abab0f0ed8690439)
+  on `origin/docs/multi-agent-onboarding`; sole parent is the exact main base
+  `6d3b4f503b1e87b99c6efcfc11897893481b2a18`. Published tree:
+  `cff22c78d1874984d4815db539417b1f1f7d9aca`.
+- Published through the authenticated GitHub connector, fetched back and verified:
+  all eight Markdown paths and blob hashes match the reviewed staged content;
+  no production, project, manifest, license, ignore, binary or metadata changes.
+  The local documentation branch was advanced to that exact remote commit without
+  changing index/working files. Original three staged Finder metadata blobs match
+  their starting hashes and remain excluded. No feature ref was changed.
+- Re-fetch immediately before publication found all six audited origin and two
+  upstream heads unchanged. Relative links (162), pinned source/tree links (33),
+  anchors (18), whitespace and content/scope checks pass. Build/test/native
+  results remain the historical branch reports; no Windows gate was closed.
+- This publication-record follow-up is a documentation-only child of the content
+  delivery, preserving its exact identity. Use the branch's final tip for review;
+  the final delivery reply reports that tip SHA. Next task/Windows ownership
+  remains unassigned as described above; no implementation or merge is inferred.
 
 ## Handoff format
 
