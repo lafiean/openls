@@ -458,8 +458,10 @@ the behavior they describe.
   `789e254` (`fix/telemetry-measurement-age`, containing Phase 2 `2e2ef97`) and
   `bd7c4f4` (`development/low-latency-telemetry`).
 - Implementation commits: `8028864` (claim), `74ac748` (merge `789e254`),
-  `82399a1` (merge `bd7c4f4`), followed by documentation commits. The branch is
-  pushed to `origin`, not merged to main. Phase 3 `728bd8b` is not included.
+  `82399a1` (merge `bd7c4f4`), `3423ea4` (documentation). Published on
+  `origin/integration/telemetry-controller` at
+  `3423ea49215ff2f959b4461286d348f726f0f765`; this delivery-record commit follows.
+  The branch is not merged to main. Phase 3 `728bd8b` is not included.
 - Scope: Phase 2 telemetry, measurement-age fix and low-latency collector;
   documentation reconciliation only. No controller, policy, native actuation,
   capture, profile or manifest change.

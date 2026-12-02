@@ -13,7 +13,8 @@ INT-001 integration branch are recorded separately.
 
 `integration/telemetry-controller` was created from `origin/main` `be23501` and
 merged `789e254` (T + A) then `bd7c4f4` (L). Merge commits are `74ac748` and
-`82399a1`; documentation commits follow. Phase 3 `728bd8b` is not included.
+`82399a1`; documentation is `3423ea4`, published on origin. Phase 3 `728bd8b` is
+not included.
 Textual conflicts were documentation-only (pre-refactor `ARCHITECTURE`,
 `DECISIONS`, `ROADMAP`, `PROGRESS`); source and tests merged cleanly. The branch
 keeps the modular docs and moved the Phase 2/delivery runbooks to

@@ -30,7 +30,8 @@ ahead/behind counts, source deltas, and path overlaps are in
 ## INT-001 result (2026-12-02)
 
 Base `be23501` (main). Merges `74ac748` (age fix `789e254`) and `82399a1`
-(low-latency `bd7c4f4`); a documentation commit follows. Textual conflicts were
+(low-latency `bd7c4f4`), with documentation `3423ea4`; published on
+`origin/integration/telemetry-controller`. Textual conflicts were
 limited to pre-refactor documentation paths; modular docs were kept and source
 merged without conflicts. The branch is **not merged to main** and no PR was
 opened.

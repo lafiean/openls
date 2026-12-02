@@ -18,10 +18,11 @@ change was involved. Phase 1 diagnostic `e9d0ebd` is an ancestor of main.
 
 INT-001 delivered `integration/telemetry-controller` from main `be23501`, with
 merge commits `74ac748` (age fix `789e254`, containing Phase 2 `2e2ef97`) and
-`82399a1` (low-latency `bd7c4f4`), plus documentation commits. It is **not merged
-to main**. Phase 3 `728bd8b` remains unmerged and is not included. Upstream:
-`main` `a382695`, `openls-hdr` `ecb34f5` (not integrated). Local backup refs are
-provenance, not deliveries.
+`82399a1` (low-latency `bd7c4f4`), plus documentation (`3423ea4`), published on
+origin; a delivery-record commit follows. It is **not merged to main**. Phase 3
+`728bd8b` remains unmerged and is not included. Upstream: `main` `a382695`,
+`openls-hdr` `ecb34f5` (not integrated). Local backup refs are provenance, not
+deliveries.
 
 ## Objective and boundaries
 

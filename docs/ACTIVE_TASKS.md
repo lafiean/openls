@@ -18,8 +18,8 @@ limitations, and next action. Do not delete history.
 
 **Recently completed:** INT-001 collector integration delivered
 `integration/telemetry-controller` (base `be23501`; merges `74ac748`/`82399a1`;
-`PASS: 150` telemetry + `PASS: 1358` delivery; Windows x64 publish). It is not
-merged to main. Reconciliation corrections (content `c53ea31`, merged to main)
+published content head `3423ea4`; `PASS: 150` telemetry + `PASS: 1358` delivery;
+Windows x64 publish). It is not merged to main. Reconciliation corrections (content `c53ea31`, merged to main)
 applied D-036 and corrected R-2/protective precedence. The context-efficient docs
 refactor was merged at `c4db6af` (PR #3); the reconciliation review content (PR #4)
 is retained as historical evidence. Documentation onboarding and the Phase 1
