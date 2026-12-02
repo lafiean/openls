@@ -6,6 +6,12 @@ not assert that the feature is implemented or that native experiments passed.
 Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 [progress](./PROGRESS.md), and [agent instructions](../AGENTS.md).
 
+Cross-branch reconciliation: 2026-12-02. [PROJECT_STATE.md](./PROJECT_STATE.md)
+locates exact implementation heads; [BRANCH_AUDIT.md](./BRANCH_AUDIT.md) records
+their differences. Decisions describing unmerged code do not change main's
+behavior or establish native capabilities. Original branch records remain linked
+below; this summary preserves their IDs and evidence scope.
+
 ## Accepted directions
 
 | ID | Decision | Reason and consequence |
@@ -29,6 +35,48 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | D-017 | Use external per-present observation for the isolated probe, without changing production ETW telemetry. | The declared native ABI has no per-frame/settings readback. Analyze independently attributed PID/swap-chain records on a verified raw-QPC clock. Callback activity and void ApplySettings returns are not adoption acknowledgments. |
 | D-018 | Bound diagnostic native calls with a parent watchdog and retain failure evidence. | The unchanged STA dispatcher can wait indefinitely. A shared cancellation event prevents later submissions after Ctrl+C; forced termination applies only to the owned worker tree and is a failed trial, never automatic capture recovery. |
 
+## Unmerged telemetry and policy decisions
+
+The following summarize existing branch decisions, not new implementation in
+this documentation task. See the original
+[Phase 2/age decision record](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/docs/DECISIONS.md),
+[Phase 3 record](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/DECISIONS.md),
+and [low-latency record](https://github.com/lafiean/openls/blob/bd7c4f4cbb207cae02f8d623f85776f5740c2ee9/docs/DECISIONS.md).
+Below, P means the Phase 3 branch and L means the low-latency branch.
+
+| ID | Direction and scope | Remaining limitation |
+|---|---|---|
+| D-019 | Portable single-writer aggregation; atomically published immutable snapshots | Phase 2 source exists; Windows collection acceptance pending |
+| D-020 | Raw monotonic event time and complete windows; experimental 250ms/1s/5s and 100ms publication | Cadence/window values are not response budgets |
+| D-021 | Independent experimental 1.25s Windows delivery holdback | Not an observed upper bound; may be unsuitable for responsive decisions |
+| D-022 | Process aggregates are distinct from reliable single-chain statistics | Header-only Windows adapter cannot report per-chain pacing/display/synthetic semantics |
+| D-023 | Bound queue/history and fail closed on loss, identity ambiguity and clock faults | Actual Windows PID/session/loss behavior still needs validation |
+| D-024 | Unique owned ETW session; no shared-name reclamation | Operator cleans confirmed orphan sessions; test teardown on Windows |
+| D-025 | Check endpoint and advancing last-event age at consumption | Fresh publication cannot renew old intervals; freshness does not shorten delivery or averaging |
+| D-026 | Separate measurement validity from independent controller-age suitability; preserve read guard | Pure policy only. Its integer-second EtwFlushSeconds option must be reconciled with explicit millisecond flushing |
+| D-027 | Missing/invalid/unsuitable evidence requests desired bypass; protection overrides dwell; recovery requires bands, advancing endpoints/new activity, persistence and bounded gaps | Resolves Q-014/Q-015 for pure policy only; no native application |
+| D-028 | Estimated request `min(target, measured native FPS * cap)`; cap one means desired bypass; intent/target/settings changes reset recovery | Fractional inputs are abstract managed calculations, not native accepted values or instantaneous guarantees |
+| D-030 | Separate explicit 20ms flush/query worker; keep automatic timer, default buffers pending evidence | Successful flush/query is not callback-completeness acknowledgment |
+| D-031 | Separately typed provisional delivered-count view alongside confirmed windows; no legacy reader/controller adoption in L | Downward bias is possible. Future protective use requires a separate reconciled contract; never treat fast data as confirmed recovery |
+| D-032 | Bounded per-stream reordering before a frozen confirmed endpoint; equal timestamp ambiguity fails closed | No guessed deduplication or dynamic watermark shrinking; late events invalidate epoch |
+| D-033 | Optional bounded diagnostics and standalone Windows comparison utility | Disabled normally; macOS tests establish no Windows latency success |
+
+D-029 is unused at this audit. L's reservation of D-026..D-029 predates discovery
+of P's assigned D-026..D-028; do not reuse those assigned IDs or discard either
+record. [Interface/settings/test reconciliation](./BRANCH_AUDIT.md#reconciliation-required-before-controller-integration)
+is required before any controller consumes provisional telemetry. Undercounts
+may justify conservative protective bypass, never recovery or increased generation.
+
+## Coordination decision: 2026-12-02
+
+**D-034:** Use PROJECT_STATE as a dated cross-branch onboarding index, with exact
+remote refs and commit-pinned source/runbook links. Read/fetch/claim a task before
+editing; preserve branch-specific history and separate implementation, managed
+test, simulation and native runtime evidence. Record starting/delivery commits
+and ownership in progress. General documents must not silently replace another
+branch's historical evidence. No feature merge or production work is authorized
+by this documentation delivery.
+
 ## Open native questions
 
 | ID | Question | Evidence needed / consequence |
@@ -51,8 +99,8 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 |---|---|---|
 | Q-012 | Is the cap a requested, rolling-measured, or instantaneous maximum? | State the guarantee explicitly. An averaged target formula cannot enforce an instantaneous cap. |
 | Q-013 | What are the initial minimum FPS, maximum multiplier, and recovery defaults? | Choose from responsiveness tests; current 60-FPS mode threshold is not automatically the eligibility floor. |
-| Q-014 | How should FG behave during startup, missing telemetry, or trace failure? | Prefer conservative explicit behavior. Actual bypass still depends on native capability. |
-| Q-015 | Should protective bypass override ordinary dwell? | Prioritize responsiveness while avoiding oscillation; separate recovery persistence. |
+| Q-014 | How should FG behave during startup, missing telemetry, or trace failure? | D-027 resolves desired bypass in the unmerged pure policy. Legacy automation still holds its mode; actual bypass depends on native capability. |
+| Q-015 | Should protective bypass override ordinary dwell? | D-027 resolves yes in the pure policy, with separate recovery persistence. Native application remains gated. |
 | Q-016 | Is a shorter drop-detection window needed alongside rolling averaging? | Measure detection delay and transient sensitivity before choosing. |
 | Q-017 | When is native FPS sufficient to bypass near the output target? | Separate enter/exit boundaries and target/refresh policy. |
 | Q-018 | How should display moves or refresh changes update the target? | Current DWM refresh is only logged; monitor selection and VRR behavior need validation. |
@@ -61,6 +109,7 @@ Related documents: [architecture](./ARCHITECTURE.md), [roadmap](./ROADMAP.md),
 | Q-021 | How are renderer subprocesses, multiple swap chains, and non-DXGI APIs supported? | Start with trustworthy supported attribution; do not silently infer native FPS. |
 | Q-022 | What numeric release budgets define acceptable response time, pacing, overhead, and latency? | Establish measured baselines and dedicated latency tests before claims. |
 | Q-023 | Does nonidentity scaling persist while FG is initially off and across live FG changes? | Separate scaling/FG inputs exist, but Windows content, dimension, output, and lifecycle evidence are still required. |
+| Q-024 | Can ETW delivery and averaging support the required protective response? | Measure event/callback/queue/publication/read/window/decision delays and tails under Windows load. Reject unsuitable defaults; nominal flush/publication cadence and macOS simulations do not prove response. See [Windows runbooks](./PROJECT_STATE.md#environment-commands-and-windows-handoff). |
 
 ## Phase 1 evidence update: 2026-12-01
 
@@ -71,7 +120,10 @@ The baseline build needs no application packages; cross-publishing on this host
 downloads the implicit Windows apphost pack. The exact native dependency graph
 remains unknown without the installed engine binary.
 
-## Candidate policy, not a native guarantee
+## Estimated policy request, not a native guarantee
+
+The candidate below is implemented only in the unmerged portable Phase 3 policy;
+native conversion, submission and guarantee remain unimplemented/unverified.
 
 For valid averaged native FPS `F`, requested target `T`, and maximum multiplier
 `M`, a candidate output request is `min(T, F * M)` while eligible for generation.

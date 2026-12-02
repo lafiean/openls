@@ -1,5 +1,14 @@
 # openls
 
+Development repository: [lafiean/openls](https://github.com/lafiean/openls),
+derived from [Jossec101/openls](https://github.com/Jossec101/openls).
+New contributors and agents should start with [project state](docs/PROJECT_STATE.md),
+[branch audit](docs/BRANCH_AUDIT.md) and [agent workflow](AGENTS.md).
+Telemetry and portable responsiveness-policy implementations exist on separate,
+unmerged branches; this checkout does not contain their combined implementation.
+The README below describes the main-branch frontend. Windows validation of the
+new telemetry, native live updates and capture-preserving FG bypass remains pending.
+
 A zero-dependency command-line frontend for [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/).
 It talks straight to the native engine (`Lossless.dll`) that ships with the
 app, so you get frame generation and scaling from a global hotkey without the
@@ -36,7 +45,7 @@ packages, no configuration files.
 ## Build and run
 
 ```powershell
-git clone https://github.com/jossec101/openls
+git clone https://github.com/lafiean/openls
 dotnet build openls\openls -c Release
 
 # run from anywhere; put the exe under the Lossless Scaling folder or pass --dll

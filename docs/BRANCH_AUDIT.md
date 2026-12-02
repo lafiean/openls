@@ -1,0 +1,145 @@
+# Remote branch audit and integration boundaries
+
+Verified 2026-12-02 by `git fetch --all --no-prune`, local commit/source inspection,
+and authenticated GitHub branch/PR reads. No branch merge, production edit or
+runtime test was performed. [PROJECT_STATE.md](./PROJECT_STATE.md) is the concise
+onboarding index; this document retains the detailed audit evidence.
+
+## Ref identity and common ancestors
+
+The six origin refs below are the complete origin branch inventory at audit
+start. Keys abbreviate only the tables/graph here; exact SHAs are authoritative.
+
+| Key | Ref | Exact SHA |
+|---|---|---|
+| M | origin/main | `6d3b4f503b1e87b99c6efcfc11897893481b2a18` |
+| N | origin/investigation/phase1-native-capabilities | `e9d0ebd8699fe93c118cf28bb16f15ad3e8ba40c` |
+| T | origin/development/phase2-fps-telemetry | `2e2ef974ffb8637a1f9315efc1df4e94e1259e67` |
+| A | origin/fix/telemetry-measurement-age | `789e254c5a269d0f39e8819710f5b0765c3f5888` |
+| P | origin/development/phase3-responsiveness-policy | `728bd8b46fc64731edaefda5919a28149e975831` |
+| L | origin/development/low-latency-telemetry | `bd7c4f4cbb207cae02f8d623f85776f5740c2ee9` |
+| U | upstream/main | `a382695fe853500479d8eba393653744b36f6ac2` |
+| H | upstream/openls-hdr | `ecb34f506150c1d761e689f731674a69fc5489b9` |
+
+```text
+U -> 887597c ----------------> M -> T -> A -> 0db4a47 -> P
+           \-> bab7983 -> N --/          \-----------> L
+U -> bf00a41 -> H
+```
+
+M is a two-parent merge of `887597cffef0b1257968cec24549781cc6907f0a`
+and N. Only [PR #1](https://github.com/lafiean/openls/pull/1) was returned by the
+repository PR inventory (merged); no open feature PR was returned. Commit
+`bab7983bdefdef6eb968233e3e2d66baee4b4a60` holds the initial Phase 1 build/probe
+proposal. N delivers the diagnostic. T, A, P and L are **not ancestors of main**.
+
+All pairwise origin comparisons (`git rev-list --left-right --count X...Y`):
+
+| X | Y | Merge base | X-only commits | Y-only commits |
+|---|---|---|---|---|
+| M | N | N | 1 | 0 |
+| M | T | M | 0 | 1 |
+| M | A | M | 0 | 2 |
+| M | P | M | 0 | 4 |
+| M | L | M | 0 | 3 |
+| N | T | N | 0 | 2 |
+| N | A | N | 0 | 3 |
+| N | P | N | 0 | 5 |
+| N | L | N | 0 | 4 |
+| T | A | T | 0 | 1 |
+| T | P | T | 0 | 3 |
+| T | L | T | 0 | 2 |
+| A | P | A | 0 | 2 |
+| A | L | A | 0 | 1 |
+| P | L | A | 2 | 1 |
+
+Every origin head descends from U. H descends from U with two unique commits;
+M/H diverge by 4/2 commits at U. Upstream HDR adds CLI/profile HDR controls/default
+changes in [upstream source](https://github.com/Jossec101/openls/tree/ecb34f506150c1d761e689f731674a69fc5489b9).
+It overlaps frontend/profile areas but is outside this task's integration scope.
+No audited origin branch contains those two commits.
+
+## Implementation deltas and preserved history
+
+| Delta | Source changes, excluding shared Markdown |
+|---|---|
+| M -> T | Replaces [EtwFps.cs](../openls/EtwFps.cs); integrates target/snapshot health in [Program.cs](../openls/Program.cs); adds telemetry project reference in [openls.csproj](../openls/openls.csproj). Adds portable Telemetry/PresentFilter/PresentEventQueue, telemetry assertion runner and managed benchmark. [Exact diff](https://github.com/lafiean/openls/compare/6d3b4f503b1e87b99c6efcfc11897893481b2a18...2e2ef974ffb8637a1f9315efc1df4e94e1259e67) |
+| T -> A | Adds portable TelemetryFreshness; changes adapter Snapshot/Rate read guards; adds 24 read-age assertions. [Exact diff](https://github.com/lafiean/openls/compare/2e2ef974ffb8637a1f9315efc1df4e94e1259e67...789e254c5a269d0f39e8819710f5b0765c3f5888) |
+| A -> P | `0db4a4729b37035f1abccd5b093e5f5e7b8af982` implements policy library/checks, adds TelemetryOptions.EtwFlushSeconds, adapter use and 3 validation assertions. P adds documentation clarifying response-time limits/publication. [Exact diff](https://github.com/lafiean/openls/compare/789e254c5a269d0f39e8819710f5b0765c3f5888...728bd8b46fc64731edaefda5919a28149e975831) |
+| A -> L | Adds DeliveryOptions/DeliveryMeasurements/PipelineDiagnostics/ResponseTrial, callback QPC records, aggregator fixed-endpoint support, provisional read guards, dedicated adapter workers, latency utility, delivery checks and benchmark extensions. [Exact diff](https://github.com/lafiean/openls/compare/789e254c5a269d0f39e8819710f5b0765c3f5888...bd7c4f4cbb207cae02f8d623f85776f5740c2ee9) |
+
+The native ABI, profile, STA owner, hotkey, startup, manifest, legacy AutoFrameGen
+and license match M on both P and L. The new pure policy is not referenced by
+the frontend project. Neither branch changes native settings application.
+
+Do not mistake local publication IDs for additional remote implementations:
+
+- Local Phase 3 head `f0996d57aa949f4dc4a686cde9e4344500cc316f` and remote P
+  have identical tree `54fc52596460a2d09d73ca7dace23b76fe15fb22`.
+- Local low-latency backup `784a4432c623a2f5541434bf0ac86d9284ed4732` and L
+  have identical tree `79750d34bd78d3f104600d62c5319c5ac3c2b0fb`.
+- Prior Phase 1/2/age handoffs retain local build/publication IDs. They are
+  provenance, not proof those commits were merged. Use the remote IDs above for
+  shared work. The local branch named main was still at `887597c`, behind M;
+  this documentation branch was created from **origin/main**, not that local ref.
+- Three staged Finder metadata additions existed before the audit and remain
+  excluded/preserved. Local backup/checkpoint refs are not remote deliveries.
+
+Branch-specific historical handoffs remain at their immutable source commits:
+[Phase 2](https://github.com/lafiean/openls/blob/2e2ef974ffb8637a1f9315efc1df4e94e1259e67/docs/PROGRESS.md),
+[age fix](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/docs/PROGRESS.md),
+[Phase 3](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/PROGRESS.md),
+[low-latency](https://github.com/lafiean/openls/blob/bd7c4f4cbb207cae02f8d623f85776f5740c2ee9/docs/PROGRESS.md).
+The shared summary supplements these; it does not replace or silently rewrite them.
+
+## Reconciliation required before controller integration
+
+P and L each change these eight paths relative to A:
+
+- [README.md](../README.md), [ARCHITECTURE.md](./ARCHITECTURE.md),
+  [DECISIONS.md](./DECISIONS.md), [PROGRESS.md](./PROGRESS.md), [ROADMAP.md](./ROADMAP.md).
+- [EtwFps.cs](../openls/EtwFps.cs),
+  [Telemetry.cs at P](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/telemetry/Telemetry.cs),
+  [telemetry checks at P](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/tests/telemetry-checks/Program.cs).
+
+These are verified path overlaps, not a claim that a merge/conflict-resolution
+trial was performed. Semantic conflicts also cross files unique to each branch.
+
+| Boundary | P implementation | L implementation | Required future resolution/tests |
+|---|---|---|---|
+| ETW flush settings | TelemetryOptions.EtwFlushSeconds, integer 1..60; adapter uses it for automatic FlushTimer | Adapter hardcodes automatic FlushTimer=1; DeliveryOptions.ExplicitFlushMilliseconds defaults 20 (0 disables explicit requests) | Preserve the distinction between seconds and milliseconds, automatic fallback and explicit flushing. Agree defaults/ownership; retain P's three bounds checks and L's delivery validation. Neither setting proves callback completion. |
+| TelemetryOptions and snapshot | Adds constructor option used by policy/settings equality | Adds Provisional/PublishedTimestamp and explicit confirmed endpoint/retention support | Preserve both additions; check constructors, immutable equality/epoch reset, clock/frequency, warmup, and separate timestamps. Fast publication must not renew confirmed evidence. |
+| Read freshness | Policy calls AtRead with a captured fixed read clock, then checks independent MaximumMeasurementAgeSeconds on confirmed windows | AtRead adds optional maximumProvisionalAgeSeconds; adapter supplies DeliveryOptions.MaximumDeliverySeconds | Existing three-argument call remains callable, but its default provisional guard is not an agreed policy contract. Specify per-path age/health and epoch rules; never overwrite confirmed validity with fast counts. |
+| Protective input/recovery | Policy selects confirmed Short/Medium/Long only; recovery requires advancing endpoints AND new native activity, with bounded evidence gap | Separate Provisional with possible downward bias and delivery uncertainty; no policy path | Design an explicit protective-only input before consuming provisional data. Undercounts may conservatively request bypass; they cannot authorize recovery, generation, higher requested targets or confirmed zero claims. Test biased/delayed tails, loss, repeated endpoints/activity, stalls and session replacement. |
+| Cadence and persistence | MaximumRecoveryGapSeconds must be at least confirmed SnapshotSeconds; explicit controller age budget | 25ms fast versus 100ms confirmed publication, 10ms owner wait, 20ms flush request | Choose which evidence advances each state; do not count multiple fast publications as independent recovery. Include lookback/delivery/persistence/dwell separately in response budgets. |
+| Confirmation and ordering | Tests feed strict aggregator delayed/burst streams | Bounded reorder layer, equal-timestamp ambiguity, late-event fault and frozen drain endpoint | Keep strict aggregation behind reorder; retain advancing-clock, duplicate/ambiguity, generation, capacity and failure tests. No silent watermark shrinkage. |
+| Test runners/results | 153 telemetry assertions plus 4449 policy assertions | 150 original telemetry assertions, then 1358 separate delivery assertions | Preserve both runner edits and all cases; build/run combined projects and record new counts/results. Prior passes do not prove combined compatibility. Keep simulation scenarios distinct. |
+| Decision/document history | D-026..D-028 and Phase 3 handoffs | D-030..D-033; reserved D-026..D-029 text; stale Phase 3 “not started” status | Retain assigned IDs/history; D-029 is unused at audit. Replace stale summaries with scoped current status; preserve original run conditions and immutable branch links. |
+
+Additional discrepancies: main's old telemetry defects are replaced only on T's
+descendants; the age fix reduces no delivery delay; P's response-time audit
+predates L and its “no improvements implemented” statement is branch/time scoped.
+L's simulation/throughput results do not close Q-024 or validate the policy.
+No branch establishes capture-preserving native bypass or an instantaneous cap.
+
+## Repeat audit and review safely
+
+```sh
+git status --short
+git remote -v
+git fetch --all --no-prune
+git for-each-ref --format='%(refname:short) %(objectname)' refs/remotes
+git log --graph --oneline --decorate --remotes
+git merge-base origin/development/phase3-responsiveness-policy origin/development/low-latency-telemetry
+git rev-list --left-right --count origin/development/phase3-responsiveness-policy...origin/development/low-latency-telemetry
+git diff --name-status origin/fix/telemetry-measurement-age origin/development/phase3-responsiveness-policy
+git diff --name-status origin/fix/telemetry-measurement-age origin/development/low-latency-telemetry
+git show origin/development/phase3-responsiveness-policy:docs/PHASE3_TESTING.md
+git show origin/development/low-latency-telemetry:docs/TELEMETRY_LATENCY.md
+```
+
+Remote URLs must be credential-free before displaying/saving logs. Inspect
+unrelated work before switching branches. Prefer exact remote commits as bases;
+record new heads and re-review scope if remote state changes. Follow the
+[recommended sequence and ownership](./PROJECT_STATE.md#integration-priorities-and-ownership).
+This audit recommends integration; it authorizes no feature merge or code change.
