@@ -6,6 +6,20 @@ based on `origin/main` at `6d3b4f503b1e87b99c6efcfc11897893481b2a18`.
 Fetch again before work: branch heads, ownership and test conditions can change.
 See [branch audit](./BRANCH_AUDIT.md) for ancestry, overlaps and reproduction.
 
+## Documentation integration update: 2026-12-02
+
+The user has authorized merging `docs/multi-agent-onboarding` into `main`
+through the GitHub connector. The reviewed original delivery tip is
+`efa47fb3d6f63cea2fed73e12a85341478d8b8d8`, based on main at
+`6d3b4f503b1e87b99c6efcfc11897893481b2a18`; subsequent commits record only
+the merge handoff and this dated note. The resulting PR merge history identifies
+the exact published delivery commit. The audit tables below retain their
+pre-merge commit scope and historical evidence; main's production sources do not
+change in this documentation merge. The documentation review step in the
+recommended sequence is complete once that PR is merged. Phase 2, age fix,
+low-latency telemetry and Phase 3 remain unmerged and require separate tasks.
+See the [merge handoff](./PROGRESS.md#documentation-merge-handoff-2026-12-02).
+
 ## Read first and establish ownership
 
 Read [AGENTS.md](../AGENTS.md), this document, [architecture](./ARCHITECTURE.md),
