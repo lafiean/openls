@@ -16,7 +16,7 @@ Current permanent branches (2026-12-03 consolidation):
 ```text
 upstream/main a382695 (not integrated)
 main be23501 ── unchanged stable release line
-development d61db95 ── all integrated work
+development 87fe650 (created at d61db95) ── all integrated work
   └─ Phase 1 e9d0ebd, Phase 2 2e2ef97, age fix 789e254, low-latency bd7c4f4,
      Phase 3 728bd8b, INT-001 dfd912d, INT-002 302a82c/cb4b338, WIN-001 d61db95
 ```

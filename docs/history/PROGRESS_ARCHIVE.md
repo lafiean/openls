@@ -760,5 +760,10 @@ the behavior they describe.
   rerun `Test-Environment.ps1`, then follow START-HERE → telemetry baseline →
   native baseline and the documented matrices. New implementation tasks base on
   `development`; promotion to `main` needs explicit authorization.
-- Publication: `development` first published at `d61db95`; this record and the
-  coordination-doc updates follow in the consolidation documentation commit.
+- Publication: `development` first published at `d61db95`; the coordination-doc
+  updates were published as `87fe6501c2a7cac96fb8e25bb91884aa4bc426e7`
+  (`87fe650`). Final origin heads at delivery: `main`
+  `be235018519bce401840839e157f52c114943048`, `development`
+  `87fe6501c2a7cac96fb8e25bb91884aa4bc426e7`. Branch retirement completed after
+  that publication; final origin branch list contains only `main` and
+  `development`.
