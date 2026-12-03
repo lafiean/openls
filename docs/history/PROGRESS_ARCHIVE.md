@@ -838,6 +838,10 @@ the behavior they describe.
   launcher success is the only Windows evidence for the PowerShell pipeline. D3D
   presentation, ETW delivery, native ABI/trials, adoption, capture continuity, GPU
   cost and input latency remain pending.
+- Publication: implementation `907032a`; documentation/package record
+  `7e020f1` on `origin/development`. Starting commit `606077e`. No main merge,
+  force-push or history rewrite. Package content corresponds to `907032a` with a
+  clean tree; the documentation record follows it.
 - Next action: apply the incremental update or full package preserving `results`;
   run `presentation-workload.exe --graphics-smoke --seconds 3` requiring
   `GRAPHICS_SMOKE=PASS`, then `Test-Environment.ps1 -RunGraphicsSmoke`, then rerun

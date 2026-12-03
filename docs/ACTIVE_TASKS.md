@@ -36,7 +36,8 @@ PowerShell 5.1 compatibility analysis no findings. Full package SHA-256
 `af0d73569515af6251bf9ac4d7823cc563fa5c8cdea883335404d9820b8f9034`; incremental
 update `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd`
 (258,559 bytes, base `ca3ae2f`). No production wiring, policy, telemetry or native
-ABI change. The corrected workload has not run on Windows. Handoff:
+ABI change. The corrected workload has not run on Windows. Implementation `907032a`;
+documentation/package record `7e020f1` on `origin/development`. Handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c2-workload-runtime-correction-2026-12-03).
 
 **Recently completed:** CONSOLIDATION-001 (Copilot SDK agent, 2026-12-03)
