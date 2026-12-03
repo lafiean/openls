@@ -28,7 +28,7 @@ results: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md#consolidation-2026-12-03).
 
 Shared baseline at this record: `origin/main` = `be23501` (reconciliation
 corrections delivery, after `c53ea31`). Phase 1 diagnostic `e9d0ebd` is an
-ancestor of main. `origin/development` = `87fe650` (created at `d61db95`,
+ancestor of main. `origin/development` reaches `77f65de` (created at `d61db95`,
 followed by the consolidation documentation commit) contains the integrated Phase 1,
 Phase 2, measurement-age, low-latency, Phase 3, INT-001, INT-002 and WIN-001
 work (see the dated records below).

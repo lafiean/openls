@@ -762,8 +762,9 @@ the behavior they describe.
   `development`; promotion to `main` needs explicit authorization.
 - Publication: `development` first published at `d61db95`; the coordination-doc
   updates were published as `87fe6501c2a7cac96fb8e25bb91884aa4bc426e7`
-  (`87fe650`). Final origin heads at delivery: `main`
-  `be235018519bce401840839e157f52c114943048`, `development`
-  `87fe6501c2a7cac96fb8e25bb91884aa4bc426e7`. Branch retirement completed after
-  that publication; final origin branch list contains only `main` and
-  `development`.
+  (`87fe650`), followed by the docs-only final-head record `77f65de`. The
+  integrated source tree is unchanged from `d61db95` by these documentation
+  commits. `main` remains `be235018519bce401840839e157f52c114943048`. Branch
+  retirement completed after the `87fe650` publication; the final origin branch
+  list contains only `main` and `development`. Verify the live heads with
+  `git ls-remote origin refs/heads/main refs/heads/development`.
