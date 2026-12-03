@@ -695,6 +695,11 @@ the behavior they describe.
   argv parsing, `taskkill` tree cleanup, D3D/ETW/native behavior and the four smoke
   invocations through the corrected launcher remain pending. No Windows success is
   claimed.
+- Dated correction (C2, 2026-12-03): the C1 package later ran on Windows with exit
+  code 0 and zero warnings; 274 manifest entries, 30/30 launcher checks and 15
+  Python tests passed. The workload then failed at `GetBuffer(1)` before telemetry;
+  see the C2 handoff below. The launcher-specific Windows evidence is now positive;
+  the C2 alias/Steam/unittest changes remain build-host verified.
 - Next action: replace the toolkit while preserving `results`, then rerun
   `Test-Environment.ps1` on the physical Windows host; engine discovery and the
   telemetry baseline follow. WIN-001 remains open; PHASE4-001 stays blocked.
@@ -768,3 +773,73 @@ the behavior they describe.
   retirement completed after the `87fe650` publication; the final origin branch
   list contains only `main` and `development`. Verify the live heads with
   `git ls-remote origin refs/heads/main refs/heads/development`.
+
+## WIN-001-C2 workload runtime correction: 2026-12-03
+
+- Owner/role: Copilot SDK agent (VS Code), WIN-001 Windows workload correction.
+  Branch `development`; starting commit `606077e`; implementation
+  `907032ae5fe4e7868681f407a684e29b8d9aea7c`. No merge to main, no native call,
+  no telemetry-algorithm, policy or production-wiring change, no capture API or
+  engine/DLL modification.
+- Actual Windows evidence: after the C1 package passed environment verification
+  (exit 0, zero warnings, 274 manifest entries, 30/30 launcher checks, 15 Python
+  tests), both telemetry baselines failed before collection. The controlled
+  workload exited with code 3: `IDXGISwapChain.GetBuffer(1) failed (0x887A0001)`.
+  `0x887A0001` is `DXGI_ERROR_INVALID_CALL`. The failed runs were retained. No
+  Windows telemetry or native evidence exists yet.
+- Root cause: DXGI documents `DXGI_SWAP_EFFECT_FLIP_DISCARD`/`FLIP_SEQUENTIAL` as
+  exposing only buffer 0 for read/write; the workload created render-target views
+  for buffers 0..2 at initialization. In addition, the immediate-context vtable
+  indices omitted the four `ID3D11DeviceChild` methods (every context call was four
+  slots early), and the back-buffer query used slot 25
+  (`IDXGISwapChain1::SetBackgroundColor`) instead of slot 36
+  (`IDXGISwapChain3::GetCurrentBackBufferIndex`). Swap-chain `GetBuffer` (9) and
+  `Present` (8) were already correct.
+- Corrected strategy: two-buffer `FLIP_DISCARD` chain; create one render-target
+  view from `GetBuffer(0)` and re-bind it after every Present; do not create views
+  for buffers 1..N-1. Validate the actual `GetDesc1` result. Select 5_0 or 4_0
+  shader profiles from the feature level. Preserve timestamped pre-Present QPC,
+  paced rates, transitions/pauses, window/PID identity and continuous animation.
+- Diagnostics: adapter description, feature level, requested/actual swap-chain
+  descriptors, HWND/client size, optional current index; failures include the
+  failing operation, symbolic and numeric HRESULT, and the collected D3D state.
+  `D3DContract.cs` centralizes descriptor validation, HRESULT/feature-level names
+  and verified vtable slots.
+- Standalone gate: `presentation-workload.exe --graphics-smoke --seconds 3`
+  initializes D3D11/DXGI, renders paced frames and prints diagnostics, then
+  `GRAPHICS_SMOKE=PASS` (exit 0) or `GRAPHICS_SMOKE=FAIL` (exit 3). It requires no
+  ETW, engine DLL or evidence directory. `Test-Environment.ps1 -RunGraphicsSmoke`
+  runs the same gate.
+- PowerShell corrections: `Get-PythonCommand` skips Microsoft WindowsApps aliases
+  and falls back to `py.exe -3`; unittest runs through `Invoke-ToolProcess` with
+  separate stdout/stderr and the real child exit code (stderr progress cannot
+  terminate PowerShell); `Find-EnginePath` reads the Steam registry `SteamPath`,
+  machine keys and `libraryfolders.vdf`, then searches the Lossless Scaling game
+  folder. Launcher regression is now 37 checks.
+- Packaging: package builder gained `--republish` (with `--reuse-tools`) and
+  `--update-zip`/`--base-package`. Eleven tools are byte-identical to the verified
+  `ca3ae2f` package; `presentation-workload` and `presentation-workload-checks` are
+  republished from `907032a`; `PROVENANCE.json` records the per-project map.
+  Full package: 274 files, 79.9 MiB uncompressed, 36,925,106-byte ZIP, SHA-256
+  `af0d73569515af6251bf9ac4d7823cc563fa5c8cdea883335404d9820b8f9034`.
+  Incremental update against `ca3ae2f`: 18 entries, 258,559 bytes, SHA-256
+  `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd`; it contains
+  no `results/` path and applying it to a package copy preserves results and yields
+  a valid package-wide manifest.
+- Checks (macOS ARM64, SDK 11.0.100, `DOTNET_ROLL_FORWARD=Major`; not a
+  reproduction of SDK 10.0.404/runtime 10.0.15): `102` workload checks (48
+  timeline/config + 54 contract assertions), `153` telemetry, `1396` delivery,
+  `4563` policy, `43` combined; `37/37` launcher checks on PowerShell 7.7; all 17
+  scripts parse; PSScriptAnalyzer 1.25.0 reports no Windows PowerShell 5.1
+  compatibility findings and no analyzer errors; full/update ZIP integrity and all
+  274 manifest hashes verified; all apphosts x86-64; no `Lossless.dll` or PDB.
+- Evidence limits: these are build-host checks. The corrected workload, the
+  graphics smoke gate and the updated scripts have not executed on Windows. The C1
+  launcher success is the only Windows evidence for the PowerShell pipeline. D3D
+  presentation, ETW delivery, native ABI/trials, adoption, capture continuity, GPU
+  cost and input latency remain pending.
+- Next action: apply the incremental update or full package preserving `results`;
+  run `presentation-workload.exe --graphics-smoke --seconds 3` requiring
+  `GRAPHICS_SMOKE=PASS`, then `Test-Environment.ps1 -RunGraphicsSmoke`, then rerun
+  the telemetry baselines and native gates. WIN-001 remains open; PHASE4-001 stays
+  blocked.

@@ -2,7 +2,8 @@
 
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
 2026-12-03 (repository consolidated to `main` + `development`; WIN-001-C1
-launcher correction; INT-002 policy contract reconciled). Load: always (Tier 0).
+launchers verified on Windows; WIN-001-C2 DXGI workload runtime correction
+delivered; corrected workload not yet executed on Windows). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -13,8 +14,9 @@ work. Detailed ancestry/evidence: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md),
 ## Branch model as of 2026-12-03
 
 Two permanent branches: `main` (`be23501`) is the stable release line and was not
-changed by consolidation; `development` (`d61db95` at creation, plus the
-consolidation documentation commit) is the consolidated active implementation. All
+changed by consolidation; `development` (`d61db95` at creation, then consolidation
+documentation and the WIN-001-C2 implementation `907032a`) is the consolidated
+active implementation. All
 previously separate development, integration, investigation, documentation,
 testing and fix branches were verified ancestors of `d61db95` and retired from
 origin after publication. Their commit IDs remain valid and reachable from
@@ -31,7 +33,11 @@ corrections delivery, after `c53ea31`). Phase 1 diagnostic `e9d0ebd` is an
 ancestor of main. `origin/development` reaches `77f65de` (created at `d61db95`,
 followed by the consolidation documentation commit) contains the integrated Phase 1,
 Phase 2, measurement-age, low-latency, Phase 3, INT-001, INT-002 and WIN-001
-work (see the dated records below).
+work. WIN-001-C2 adds implementation `907032a` (DXGI workload runtime correction,
+D3D contract checks, script discovery fixes, graphics smoke and incremental
+packaging) on `development`; it is not merged to main. The exact published
+documentation head is recorded in
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c2-workload-runtime-correction-2026-12-03).
 
 INT-001 delivered `integration/telemetry-controller` (now retired) from main
 `be23501`, with
@@ -68,23 +74,45 @@ The collector/policy are **not on main** and are not wired to production
 native actuation. Phases 4–6 are not started. The WIN-001 toolkit (controlled
 workload, launchers, self-contained Windows package) is prepared on
 `development`. The first physical Windows session verified the host and
-executables but failed in the pre-correction launcher; WIN-001-C1 corrects it. The
-corrected scripts have not yet run on Windows. Counts are branch-specific, not
-combined results; see [VALIDATION](./subsystems/VALIDATION.md).
+executables but failed in the pre-correction launcher; WIN-001-C1 corrected it and
+the corrected launchers then ran on Windows with exit 0 and 30/30 checks. The next
+Windows run then failed in the controlled workload at
+`IDXGISwapChain.GetBuffer(1)` (`DXGI_ERROR_INVALID_CALL`) before any telemetry was
+collected. WIN-001-C2 corrects the D3D11 FLIP_DISCARD buffer strategy, the context
+vtable indices, diagnostics and discovery scripts, and adds a standalone graphics
+smoke test. The corrected workload has not yet run on Windows. Counts are
+branch-specific, not combined results; see
+[VALIDATION](./subsystems/VALIDATION.md).
 
-### WIN-001 initial Windows evidence: 2026-12-03
+### WIN-001 Windows evidence and C2 correction: 2026-12-03
 
 Actual operator execution on the physical Windows PC (build 26300, Radeon RX 6700
 XT, driver 32.0.21045.29003) verified ETW permissions, all 13 x64 executables and
 all 272 original package-manifest entries. `Test-Environment.ps1` at toolkit commit
-`427f0ab` then failed in `Invoke-ToolProcess`: Windows PowerShell 5.1 rejected an
-empty `-ArgumentList`, and the same launcher reported two tools with blank exit
-codes. Direct execution of the four smoke commands returned 0 (54 native-probe
-checks and 48 workload checks). WIN-001-C1 replaces the captured-process launcher
-with an owned `System.Diagnostics.Process`, fixes Windows argument quoting and
-cleanup, and adds a 30-check launcher regression. The binaries are unchanged and
-retain their `427f0ab` identity. Rerunning `Test-Environment.ps1` on Windows is the
-next gate; no corrected-script Windows success is claimed. Details:
+`427f0ab` failed in `Invoke-ToolProcess` (empty `-ArgumentList` and blank exit
+codes); direct execution of the four smoke commands returned 0. WIN-001-C1 replaced
+the launcher and added a 30-check regression. The corrected C1 package then ran on
+Windows with exit code 0 and zero warnings: all 274 manifest entries, all 13
+executables, 30/30 launcher checks and 15 Python tests passed.
+
+The next experiment failed before telemetry collection. The controlled workload
+exited with code 3:
+
+```
+IDXGISwapChain.GetBuffer(1) failed (0x887A0001)
+```
+
+`0x887A0001` is `DXGI_ERROR_INVALID_CALL`. WIN-001-C2 identifies the cause: a
+`DXGI_SWAP_EFFECT_FLIP_DISCARD` chain exposes only buffer 0 for render-target
+access, but the workload pre-created views for every buffer. The D3D11
+immediate-context vtable indices were also four slots early and the back-buffer
+index used the wrong slot. C2 now uses one buffer-0 view re-bound after each
+Present, centralizes verified vtable/contract definitions, adds adapter/feature
+level/`GetDesc1`/HRESULT diagnostics, and adds `--graphics-smoke`. It also fixes
+Python-alias, unittest-stderr and Steam-registry discovery and adds full and
+incremental packages. The corrected workload has **not** run on Windows; the next
+gate is `presentation-workload.exe --graphics-smoke --seconds 3` requiring
+`GRAPHICS_SMOKE=PASS`, then telemetry baselines. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
 
 ### Development phases and reported checks
@@ -175,7 +203,8 @@ builds and Windows x64 publish. The simulation adds automatic-only rows (confirm
 protection ~200 ms with no holdback, ~1500 ms with a 1.25 s holdback; a 0 ms
 holdback with 100 ms delivery fails closed). Managed simulations only. The content
 remains unwired and not on main; WIN-001 Windows execution is the next authorized
-work, and its toolkit preparation is complete on `development` (`d61db95`).
+work. The toolkit is prepared and corrected on `development` (`d61db95`, C1
+launchers verified on Windows, C2 workload correction `907032a`).
 
 ## WIN-001 toolkit preparation: 2026-12-03
 
@@ -206,6 +235,35 @@ change and no main merge.
   scripts were not executed on Windows.
 - Details and entry points: [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md);
   delivery/package metadata: [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md).
+
+## WIN-001-C2 workload correction: 2026-12-03
+
+Actual Windows execution after WIN-001-C1 passed environment verification (exit 0,
+274 manifest entries, 30/30 launcher checks, 15 Python tests) and then failed in the
+controlled workload: `IDXGISwapChain.GetBuffer(1)` returned
+`DXGI_ERROR_INVALID_CALL` before telemetry collection. No telemetry or native
+evidence was produced; both failed baselines are retained.
+
+Root cause: the D3D11 `FLIP_DISCARD` contract exposes only buffer 0 for read/write,
+but the workload created render-target views for buffers 0..2. The
+immediate-context vtable indices were also four slots early, and the back-buffer
+index query used slot 25 instead of 36.
+
+Correction (`907032a` on `development`): a two-buffer `FLIP_DISCARD` chain with one
+buffer-0 view re-bound after each Present; verified vtable/descriptor contract in
+`D3DContract.cs`; adapter/feature-level/`GetDesc1`/HRESULT diagnostics; a standalone
+`--graphics-smoke` mode; Python-alias, unittest-stderr and Steam-registry fixes;
+and `--republish` plus an incremental update package that never contains `results/`.
+
+Build-host checks: `102` workload checks, `153` telemetry, `1396` delivery, `4563`
+policy, `43` combined; `37/37` launcher checks; PowerShell 5.1 compatibility
+analysis with no findings. Full package (274 files) SHA-256
+`af0d73569515af6251bf9ac4d7823cc563fa5c8cdea883335404d9820b8f9034`; incremental
+update (18 entries, 258,559 bytes) SHA-256
+`7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd` against base
+`ca3ae2f`. Production wiring, policy, telemetry algorithm and native ABI were not
+changed. The corrected workload has not executed on Windows; graphics smoke and the
+telemetry/native gates remain.
 
 ## Evidence vocabulary
 

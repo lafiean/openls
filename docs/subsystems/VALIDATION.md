@@ -64,7 +64,8 @@ diagnostic contract, policy/validity-horizon compatibility and recovery-anchor
 regressions: `153` telemetry, `1396` delivery, `4563` policy and `43` combined; the
 frontend, probe, policy/integration checks, telemetry-latency, telemetry-perf and
 simulation build; Windows x64 publish succeeds. The combined project and the simulation are new INT-002 artifacts. The WIN-001
-toolkit adds `48` workload timeline/config assertions and `6` Python present-summary
+toolkit added `48` workload timeline/config assertions; WIN-001-C2 adds `54`
+DXGI/D3D contract assertions for `102` total, and `6` Python present-summary
 cases (`9` `test_analyze.py` cases still pass); these are packaging/managed checks,
 not Windows evidence. The
 reconciliation review's trial-merge counts remain historical evidence. Reproduce with SDK 10.0.404/runtime 10.0.15 where possible; later hosts
@@ -79,7 +80,7 @@ dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-containe
 dotnet publish experiments/telemetry-latency -c Release -r win-x64 --self-contained false -o experiments/telemetry-latency/bin/win-x64
 ```
 
-### WIN-001 toolkit (prepared; Windows execution pending)
+### WIN-001 toolkit (C2 corrected; Windows execution of the corrected workload pending)
 
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md) packages a controlled DXGI
 workload, native/telemetry/policy launchers and a self-contained Windows x64 tool
@@ -90,16 +91,37 @@ dotnet build experiments/presentation-workload -c Release
 dotnet build experiments/policy-observer -c Release
 dotnet run --project experiments/presentation-workload-checks -c Release
 python3 -m unittest discover -s tools/win001/python -p "test_*.py"
-python3 tools/win001/package.py --force
+python3 tools/win001/package.py --force --validation artifacts/win001-build-validation.json
 ```
+
+The C2 workload checks are `102` assertions: `48` timeline/config plus `54`
+DXGI/D3D contract regressions (descriptor validation, writable-buffer rule,
+HRESULT/feature-level names, struct layout and verified vtable slots). The launcher
+regression is `37` checks on PowerShell 7.7 and includes the WindowsApps Python
+alias filter, Steam path composition and unittest-stderr handling. PowerShell 5.1
+compatibility analysis reports no findings. Before any Windows experiment, run the
+standalone graphics gate:
+
+```powershell
+.\tools\presentation-workload.exe --graphics-smoke --seconds 3
+```
+
+Require `GRAPHICS_SMOKE=PASS`; it initializes D3D11/DXGI and renders paced frames
+without ETW, the engine or evidence files. The corrected strategy binds one
+buffer-0 render-target view after every Present because FLIP_DISCARD exposes only
+buffer 0 for read/write.
 
 The package excludes `Lossless.dll`, PDBs and credentials and writes
 `PROVENANCE.json` plus `MANIFEST.sha256.json`. `Test-Environment.ps1` verifies the
-manifest and x64 apphosts on Windows. All scripts create uniquely named results
-directories, refuse to overwrite evidence, stop only owned PIDs, require a passing
-native baseline before settings-change trials, and never modify the engine, system
-graphics settings or security configuration. Windows execution, D3D presentation,
-ETW delivery, native trials and GPU/input-latency behavior remain pending.
+manifest and x64 apphosts on Windows; `-RunGraphicsSmoke` adds the graphics gate.
+All scripts create uniquely named results directories, refuse to overwrite
+evidence, stop only owned PIDs, require a passing native baseline before
+settings-change trials, and never modify the engine, system graphics settings or
+security configuration. `package.py --base-package <prior> --update-zip <out>`
+writes an incremental update with only changed files and no `results/` tree. The
+C1 launchers did run on Windows; the corrected C2 workload has not. D3D
+presentation, ETW delivery, native trials and GPU/input-latency behavior remain
+pending.
 
 ## Windows handoff and evidence checklist
 

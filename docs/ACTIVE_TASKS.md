@@ -14,9 +14,30 @@ limitations, and next action. Do not delete history.
 |---|---|---|---|---|---|
 | CONSOLIDATION-001 | Repository consolidation — Copilot SDK agent 2026-12-03 (start `d61db95`) | `development` (from `testing/win001-toolkit` tip `d61db95`; no change to `main` `be23501`) | Create permanent `development` from integrated history, adapt coordination docs to the two-branch model, retire redundant refs after ancestry verification | None; all candidate branches verified ancestors of `d61db95` | Complete (see below); no feature behavior added |
 | WIN-001-C1 | Windows toolkit launcher correction — Copilot SDK agent 2026-12-03 (start `d2fbf54`) | `development` (content was delivered on now-retired `testing/win001-toolkit`; launcher fix `ca3ae2f`) | Fix empty `-ArgumentList`, unreliable exit codes, argument quoting and process cleanup in `tools/win001/scripts`; add launcher regression test; refresh package/manifests/provenance | Windows host evidence from WIN-001 initial session | Complete: corrected launchers ran on Windows (exit 0, 30/30 checks); see WIN-001-C2 |
-| WIN-001-C2 | Windows DXGI workload runtime correction — Copilot SDK agent 2026-12-03 (start `606077e`) | `development` | Correct the FLIP_DISCARD buffer-access strategy and D3D11 context vtable indices, add graphics diagnostics and a standalone smoke mode, fix Python-alias/unittest/Steam registry PowerShell defects, refresh regression checks and full/incremental packages | Windows host; prior workload failed at `GetBuffer(1)`; no native telemetry evidence yet | Commit/push, then run the documented graphics smoke test and `Test-Environment.ps1` on Windows before telemetry baselines |
-| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `development` (toolkit content at `d61db95`; prepared from INT-002 `d70a5aa`; package: `artifacts/win001-toolkit.zip`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; WIN-001-C1 package delivered (`ca3ae2f`) | Rerun `Test-Environment.ps1` with the corrected package, then execute START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
+| WIN-001-C2 | Windows DXGI workload runtime correction — Copilot SDK agent 2026-12-03 (start `606077e`) | `development` (implementation `907032a`) | Correct the FLIP_DISCARD buffer-access strategy and D3D11 context vtable indices, add graphics diagnostics and a standalone smoke mode, fix Python-alias/unittest/Steam registry PowerShell defects, refresh regression checks and full/incremental packages | Delivered; corrected workload and scripts not yet run on Windows | Run `presentation-workload.exe --graphics-smoke --seconds 3` (require `GRAPHICS_SMOKE=PASS`), then `Test-Environment.ps1 -RunGraphicsSmoke`, then rerun telemetry baselines |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `development` (toolkit content at `d61db95`; C1 launchers verified; C2 workload `907032a`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; C2 package delivered | Apply the C2 package/update, run the graphics smoke gate, then START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, now on `development`), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
+
+WIN-001-C2 workload runtime correction (Copilot SDK agent, 2026-12-03) delivered
+implementation `907032a` on `development` from start `606077e`. Actual Windows
+evidence first showed the C1 package passing environment verification (exit 0,
+274 manifest entries, 30/30 launcher checks, 15 Python tests) and then the
+controlled workload failing before collection with `IDXGISwapChain.GetBuffer(1)`
+= `DXGI_ERROR_INVALID_CALL`. The D3D11 `FLIP_DISCARD` contract exposes only buffer 0
+for read/write; the workload had pre-created views for all buffers, and its context
+vtable indices were four slots early (the back-buffer index slot was also wrong).
+C2 now uses one buffer-0 view re-bound after every Present, centralizes the verified
+contract/vtable slots in `D3DContract.cs`, adds adapter/feature-level/`GetDesc1`/
+HRESULT diagnostics, adds `--graphics-smoke`, fixes the Microsoft-Store Python
+alias, unittest-stderr and Steam-registry discovery, and adds full/incremental
+packages. Build-host checks: `102` workload (54 new contract assertions), `153`
+telemetry, `1396` delivery, `4563` policy, `43` combined; `37/37` launcher checks;
+PowerShell 5.1 compatibility analysis no findings. Full package SHA-256
+`af0d73569515af6251bf9ac4d7823cc563fa5c8cdea883335404d9820b8f9034`; incremental
+update `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd`
+(258,559 bytes, base `ca3ae2f`). No production wiring, policy, telemetry or native
+ABI change. The corrected workload has not run on Windows. Handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c2-workload-runtime-correction-2026-12-03).
 
 **Recently completed:** CONSOLIDATION-001 (Copilot SDK agent, 2026-12-03)
 created the permanent `development` branch at `d61db95` (fast-forward of the

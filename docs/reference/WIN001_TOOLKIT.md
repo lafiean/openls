@@ -1,11 +1,12 @@
 # WIN-001 Windows testing toolkit
 
 **Metadata** — Scope: transferable Windows test workload, launchers, native and
-telemetry runbook packaging. Status: toolkit prepared; initial Windows environment
-attempt recorded; WIN-001-C1 launcher correction delivered; corrected scripts have
-not yet run on Windows. Load: WIN-001 / Windows acceptance / packaging tasks.
+telemetry runbook packaging. Status: toolkit prepared; WIN-001-C1 launchers ran on
+Windows; WIN-001-C2 workload runtime correction delivered; corrected workload not
+yet executed on Windows. Load: WIN-001 / Windows acceptance / packaging tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
-`testing/win001-toolkit`), consolidated on `development` at `d61db95`. Related:
+`testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
+implementation commit `907032a`. Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
 [ACTIVE_TASKS](../ACTIVE_TASKS.md), [PROJECT_STATE](../PROJECT_STATE.md).
@@ -24,8 +25,10 @@ and launcher sources.
 ## Initial Windows evidence and WIN-001-C1 correction (2026-12-03)
 
 This is actual operator execution on the physical Windows gaming PC, not a macOS
-simulation. It covers environment verification only. The corrected scripts had not
-executed on Windows when this record and package were produced.
+simulation. It covers environment verification and the later C1 launcher rerun.
+*Dated correction (C2):* the C1 launchers did subsequently run on Windows with exit
+code 0, 30/30 launcher checks and 15 Python tests; see the C2 section below. The
+workload then failed at `GetBuffer(1)` before telemetry collection.
 
 ### Verified host
 
@@ -111,6 +114,118 @@ These are macOS/PowerShell 7 runtime checks plus static Windows PowerShell 5.1
 compatibility analysis. They do **not** prove the corrected scripts work on
 Windows. The next physical step is rerunning `Test-Environment.ps1`, which now runs
 the launcher self-test and must show the four tool invocations returning 0.
+
+## WIN-001-C2 workload runtime correction (2026-12-03)
+
+### Actual Windows evidence after WIN-001-C1
+
+On the physical Windows PC (build 26300, Radeon RX 6700 XT, driver
+32.0.21045.29003), the corrected C1 package passed environment verification with
+exit code 0 and zero warnings: all 274 manifest entries, all 13 executables, all 30
+launcher checks at that revision, and all 15 Python analysis tests (after the local
+Python-alias correction) passed. The next experiment failed before telemetry
+collection began. Both the automatic-only and 20 ms explicit-flush baselines ended
+with the controlled workload exiting with code 3:
+
+```
+IDXGISwapChain.GetBuffer(1) failed (0x887A0001)
+```
+
+`0x887A0001` is `DXGI_ERROR_INVALID_CALL`. Those runs are retained as failed
+diagnostic evidence. There is still no Windows telemetry, native-trial or
+input-latency evidence.
+
+### Root cause
+
+Microsoft documents `DXGI_SWAP_EFFECT_FLIP_DISCARD` (and `FLIP_SEQUENTIAL`) as
+allowing applications read/write access **only to buffer 0**; the runtime rotates
+the presented surface. The workload created a render-target view for every buffer in
+the chain (0..2) during initialization, so `GetBuffer(1)` was invalid.
+
+Two additional defects would have prevented correct rendering after creation:
+the immediate-context vtable indices omitted the four `ID3D11DeviceChild` methods
+(`GetDevice`, `GetPrivateData`, `SetPrivateData`, `SetPrivateDataInterface`), making
+every context call four slots early, and the current-back-buffer query used slot 25
+(`IDXGISwapChain1::SetBackgroundColor`) instead of slot 36
+(`IDXGISwapChain3::GetCurrentBackBufferIndex`). The swap-chain `GetBuffer` (9) and
+`Present` (8) slots were already correct.
+
+### Corrected rendering strategy
+
+- Request a two-buffer `DXGI_SWAP_EFFECT_FLIP_DISCARD` chain (documented minimum)
+  with `DXGI_SCALING_STRETCH`, `R8G8B8A8_UNORM`, single sample and render-target
+  usage.
+- Create **one** render-target view from `GetBuffer(0)` and re-bind it after every
+  `Present`. Do not pre-create views for buffers 1..N-1 and do not use
+  `GetBuffer(1)` as a rendering target. The buffer-0 view remains the writable
+  surface across flips.
+- Read `IDXGISwapChain1::GetDesc1` after creation, validate the actual descriptor
+  and record it. `IDXGISwapChain3::GetCurrentBackBufferIndex` is optional diagnostic
+  data only; the workload does not depend on it.
+- Select `vs_5_0`/`ps_5_0` for feature level 11+ and `vs_4_0`/`ps_4_0` for 10.x.
+- Keep timestamped pre-Present QPC, FPS pacing, transitions/pauses, window/PID
+  identification and continuous animation unchanged.
+
+### Diagnostics and smoke test
+
+`experiments/presentation-workload/D3DContract.cs` centralizes the descriptor,
+validation, HRESULT names and verified vtable slots. The workload records the
+selected adapter, feature level, requested and actual swap-chain descriptors,
+`HWND`, client size and optional current back-buffer index. Initialization failures
+now include the failing operation, symbolic and numeric HRESULT, and the collected
+D3D state.
+
+Standalone gate (no ETW, no `Lossless.dll`, no evidence files):
+
+```powershell
+.\tools\presentation-workload.exe --graphics-smoke --seconds 3
+```
+
+It prints `GRAPHICS_SMOKE=START`, adapter/feature-level/swap-chain diagnostics,
+frame count, elapsed time and average submitted FPS, then `GRAPHICS_SMOKE=PASS`
+(exit 0) or `GRAPHICS_SMOKE=FAIL` (exit 3). `Test-Environment.ps1
+-RunGraphicsSmoke` runs the same check.
+
+### Verified local PowerShell corrections
+
+- `Get-PythonCommand` ignores `python.exe` under `...\Microsoft\WindowsApps` and
+  falls back to `py.exe -3`.
+- `Test-Environment.ps1` and `Invoke-ManagedChecks.ps1` run Python `unittest`
+  through `Invoke-ToolProcess`, capture stdout and stderr separately, and use the
+  actual child exit code. Unittest progress/success written to stderr is surfaced as
+  notes and cannot terminate PowerShell.
+- `Find-EnginePath` reads `HKCU:\Software\Valve\Steam` (`SteamPath`), the machine
+  Steam keys, and `steamapps\libraryfolders.vdf`, then searches
+  `steamapps\common\Lossless Scaling\Lossless.dll`.
+- Launcher regression grew to 37 checks (alias filter, Steam path composition,
+  unittest stderr handling, plus the existing process/quoting checks).
+
+### Build-host checks and packages
+
+Build host: macOS ARM64, .NET SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`; not a
+reproduction of SDK 10.0.404/runtime 10.0.15.
+
+- `102` workload checks (48 timeline/config + 54 DXGI/D3D contract assertions);
+  `153` telemetry, `1396` delivery, `4563` policy, `43` combined checks.
+- `37/37` launcher regression checks on PowerShell 7.7.0.
+- PSScriptAnalyzer 1.25.0: no PowerShell 5.1 syntax/command/type compatibility
+  findings and no analyzer errors; all 17 scripts parse.
+- Full package: 274 files, 79.9 MiB uncompressed, 35.2 MiB ZIP,
+  SHA-256 `af0d73569515af6251bf9ac4d7823cc563fa5c8cdea883335404d9820b8f9034`.
+- Incremental update against the C1 package (`ca3ae2f`): 18 entries, 258,559 bytes,
+  SHA-256 `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd`.
+  It contains the workload/checks binaries, four changed scripts, package docs,
+  manifest/provenance/validation metadata and `UPDATE.md`; it contains no
+  `results/` path and applying it preserves an existing `results/` tree.
+- Binary provenance is mixed by design: eleven tools are byte-identical to the
+  verified `ca3ae2f` package; `presentation-workload` and
+  `presentation-workload-checks` are republished from `907032a`. The per-project map
+  is in `PROVENANCE.json` (`binarySourceCommits`).
+
+These are build-host checks. Windows execution of the corrected workload, graphics
+smoke, ETW delivery, native trials and adoption/capture review remain pending. The
+expected next results are `GRAPHICS_SMOKE=PASS` and a workload window with continuous
+animation; only then can the telemetry baselines be rerun.
 
 ## Source layout
 
@@ -207,11 +322,16 @@ of SDK 10.0.404/runtime 10.0.15):
 - All 13 published apphosts are PE32+ x86-64; package manifest verifies; ZIP
   integrity verifies; no `Lossless.dll`/PDB is included.
 
-None of this is Windows runtime evidence for the corrected scripts. The separate
-initial Windows environment attempt above is actual Windows evidence, but it ran
-the pre-correction launchers. D3D presentation, ETW delivery, native ABI/trials,
-engine adoption, capture continuity, GPU cost, input latency and the corrected
-scripts' Windows execution remain pending.
+WIN-001-C2 reran the build-host checks after the workload/filter corrections:
+`102` workload checks (54 new contract assertions), `37/37` launcher checks,
+PowerShell 5.1 compatibility analysis with no findings, and a verified full package
+plus 18-entry incremental update. See the C2 section above for package hashes.
+
+The C1 launchers did execute on Windows (exit 0, 30/30 checks at that revision).
+That is actual Windows evidence for the launcher correction only. The C2 workload
+and the updated scripts have not executed on Windows. D3D presentation, the
+graphics smoke gate, ETW delivery, native ABI/trials, engine adoption, capture
+continuity, GPU cost and input latency remain pending.
 
 ## Package
 
@@ -233,17 +353,37 @@ package byte-for-byte; the builder records both commits.
   `VALIDATION-BUILD-HOST.json`
 - the pre-correction local package is preserved as
   `artifacts/win001-toolkit-427f0ab/` and `.zip` for comparison
+- the C1 package is preserved as `artifacts/win001-toolkit-ca3ae2f/` and `.zip`
+  for incremental-update comparison
 
-The archive/folder name is a local delivery artifact; do not commit compiled
+WIN-001-C2 (implementation commit `907032a`) publishes a clean package:
+
+- source commit: `907032a`; `workingTreeDirty: false`
+- binaries: eleven tools reused byte-for-byte from `ca3ae2f`;
+  `presentation-workload` and `presentation-workload-checks` republished from
+  `907032a` (per-project map in `PROVENANCE.json` → `binarySourceCommits`)
+- folder/archive: `artifacts/win001-toolkit/` (274 files, 79.9 MiB) and
+  `artifacts/win001-toolkit.zip` (36,925,106 bytes, SHA-256
+  `af0d73569515af6251bf9ac4d7823cc563fa5c8cdea883335404d9820b8f9034`)
+- incremental update: `artifacts/win001-toolkit-update-907032a.zip`
+  (18 entries, 258,559 bytes, SHA-256
+  `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd`); contains
+  no `results/` path and applying it preserves existing results
+- `UPDATE-MANIFEST.sha256.json`/`.txt` list the update entries; the package-wide
+  `MANIFEST.sha256.json` in the update validates after extraction
+
+The archive/folder names are local delivery artifacts; do not commit compiled
 binaries or private results. Exact delivery commit/package metadata are recorded in
 [PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md).
 
 ## Remaining limitations
 
-- The pre-correction toolkit's initial Windows environment attempt is recorded;
-  the corrected launchers have not yet run on Windows. D3D presentation, ETW
-  delivery, native ABI/trials and engine-scoped capability results are still
-  unavailable.
+- The corrected C2 workload and graphics smoke have not executed on Windows. The
+  last Windows workload attempt failed at `GetBuffer(1)` before collection. D3D
+  presentation, ETW delivery, native ABI/trials and engine-scoped capability
+  results after correction are still unavailable.
+- The C1 launcher success remains the only Windows evidence for the PowerShell
+  pipeline; the C2 alias/Steam/unittest changes are build-host verified only.
 - The workload requires D3D11/DXGI and `d3dcompiler_47.dll`; it is windowed and
   uses `Present(0,0)`, so display refresh/VRR and DWM can affect observed cadence.
 - The observer's desired response includes telemetry delivery, window coverage and
