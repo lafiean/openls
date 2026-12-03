@@ -73,6 +73,34 @@ function Get-EngineAccessNotes {
     }
 }
 
+$script:HostSummaryCache = $null
+
+function Get-HostSummary {
+    if ($script:HostSummaryCache) { return $script:HostSummaryCache }
+    $build = Get-WindowsBuild
+    $cpu = Get-CimData 'Win32_Processor' | Select-Object -First 1
+    $graphics = @(Get-CimData 'Win32_VideoController' | ForEach-Object {
+            [pscustomobject]@{
+                name = $_.Name
+                driverVersion = $_.DriverVersion
+                resolution = if ($_.CurrentHorizontalResolution -and $_.CurrentVerticalResolution) {
+                    "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)"
+                } else { $null }
+                refreshHz = $_.CurrentRefreshRate
+            }
+        })
+    $script:HostSummaryCache = [pscustomobject]@{
+        computerName = $env:COMPUTERNAME
+        windowsBuild = $build.Build
+        architecture = $env:PROCESSOR_ARCHITECTURE
+        cpu = if ($cpu) { $cpu.Name } else { $null }
+        logicalProcessors = if ($cpu) { $cpu.NumberOfLogicalProcessors } else { $null }
+        graphics = $graphics
+        capturedUtc = (Get-Date).ToUniversalTime().ToString('o')
+    }
+    return $script:HostSummaryCache
+}
+
 function New-RunDirectory([string]$Experiment) {
     if (-not (Test-Path -PathType Container $script:Win001Results)) {
         New-Item -ItemType Directory -Path $script:Win001Results -Force | Out-Null
@@ -104,6 +132,7 @@ function New-RunDirectory([string]$Experiment) {
         processorArchitecture = $env:PROCESSOR_ARCHITECTURE
         packageRoot = $script:Win001Root
         sourceCommit = $sourceCommit
+        hostSummary = Get-HostSummary
         note = 'Private evidence. Review and sanitize before sharing; no engine binary is included.'
     })
     return $path

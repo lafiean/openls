@@ -52,8 +52,11 @@ try {
         if ($userProfile) { $text = $text -replace [regex]::Escape($userProfile), '%USERPROFILE%' }
         if ($computerName) { $text = $text -replace [regex]::Escape($computerName), '<HOSTNAME>' }
         $text = $text -replace '(?i)[A-Z]:\\[^"\r\n]*?Lossless\.dll', '<ENGINE_DLL>'
+        $text = $text -replace '(?i)[A-Z]:\\\\[^"\r\n]*?Lossless\.dll', '<ENGINE_DLL>'
         $text = $text -replace '(?i)[A-Z]:\\[^"\r\n]*?Lossless Scaling', '<ENGINE_DIR>'
+        $text = $text -replace '(?i)[A-Z]:\\\\[^"\r\n]*?Lossless Scaling', '<ENGINE_DIR>'
         $text = $text -replace '(?i)\\Users\\[^\\"\r\n]+', '\Users\<USER>'
+        $text = $text -replace '(?i)\\\\Users\\\\[^\\"\r\n]+', '\\Users\\<USER>'
         if ($text -ne $original) {
             Set-Content -LiteralPath $file.FullName -Value $text -Encoding UTF8 -NoNewline
             $changed++
