@@ -33,8 +33,8 @@ deltas, and path overlaps are in [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md).
 
 Base `dfd912d` (INT-001). Starting commit for implementation `7fe1593`; Phase 3
 merged as `1d5f220`; reconciled implementation `302a82c`; documentation handoff
-`2e4c564`; independent-review corrections `cb4b338`, followed by review
-documentation and this record commit. Published on
+`2e4c564`; independent-review corrections `cb4b338` and review documentation
+`8eb3997`; this record commit follows. Published on
 `origin/integration/telemetry-controller`. See
 [PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md). Published on
 `origin/integration/telemetry-controller`; **not merged to main** and no PR was

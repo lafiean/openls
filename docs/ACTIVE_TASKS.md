@@ -22,7 +22,7 @@ Phase 3 merge `1d5f220`; reconciled contract `302a82c`; documentation
 protective-only provisional evidence with post-event confirmed recovery. Checks:
 `PASS: 153` telemetry, `PASS: 1370` delivery, `PASS: 4532` policy, `PASS: 34`
 combined; builds and Windows x64 publish. Independent review corrections
-`cb4b338` (D-038) resolved the automatic-only diagnostic rejection, the
+`cb4b338` (D-038) and documentation `8eb3997` resolved the automatic-only diagnostic rejection, the
 stale-horizon policy gap and the evaluation-time protection anchor; follow-up
 checks are `153` telemetry, `1396` delivery, `4563` policy and `43` combined. Not
 merged to main. Next owner: WIN-001. Detailed handoff:

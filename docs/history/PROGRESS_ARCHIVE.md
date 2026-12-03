@@ -556,7 +556,7 @@ the behavior they describe.
 - Owner/role: Copilot SDK agent (INT-002 review follow-up), unmerged
   `integration/telemetry-controller`.
 - Starting commit: `6fdda71` (published INT-002 delivery). Corrections:
-  `cb4b338`; documentation commit follows. No merge to main, no production
+  `cb4b338`; review documentation `8eb3997`; this record commit follows. No merge to main, no production
   wiring, no native call, no capture-lifecycle change.
 - Finding 1 (automatic-only diagnostics rejected): `DeliveryOptions` no longer
   requires the automatic flush period to fit the 100 ms provisional tolerance.

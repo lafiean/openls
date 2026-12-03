@@ -20,7 +20,7 @@ merge commits `74ac748` (age fix `789e254`, containing Phase 2 `2e2ef97`) and
 `82399a1` (low-latency `bd7c4f4`), documentation `3423ea4`, and delivery record
 `dfd912d`. INT-002 continues on that branch: claim `7fe1593`, Phase 3 merge
 `1d5f220`, reconciled contract `302a82c`, followed by documentation `2e4c564`, the independent-review
-corrections `cb4b338`, their documentation commit and this record commit.
+corrections `cb4b338`, review documentation `8eb3997` and this record commit.
 The branch is published on origin and remains **not merged to main**. Upstream:
 `main` `a382695`, `openls-hdr` `ecb34f5` (not integrated). Local backup refs are
 provenance, not deliveries.
