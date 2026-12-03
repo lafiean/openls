@@ -502,9 +502,9 @@ the behavior they describe.
 - Starting base: `origin/integration/telemetry-controller` at `dfd912d`
   (INT-001 delivery record), itself based on main `be23501`.
 - Implementation commits: `7fe1593` (claim), `1d5f220` (merge Phase 3
-  `728bd8b`), `302a82c` (reconciled telemetry/policy contract). The documentation
-  handoff commit and its remote publication ID are recorded at push time; this
-  entry is amended if local and remote IDs differ. Not merged to main; no PR
+  `728bd8b`), `302a82c` (reconciled telemetry/policy contract), `2e4c564` (documentation
+  handoff). Published on `origin/integration/telemetry-controller`; this record
+  commit follows as the branch head. Not merged to main; no PR opened. Not merged to main; no PR
   opened.
 - Scope: managed telemetry and policy integration only. R-1 and R-3..R-7;
   protective-only provisional input; post-protection confirmed recovery;

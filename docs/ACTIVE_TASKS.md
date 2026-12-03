@@ -17,8 +17,8 @@ limitations, and next action. Do not delete history.
 
 **Recently completed:** INT-002 policy contract reconciliation delivered
 `integration/telemetry-controller` (base INT-001 `dfd912d`; claim `7fe1593`;
-Phase 3 merge `1d5f220`; reconciled contract `302a82c`; documentation handoff
-follows). Resolves R-1 and R-3..R-7 under D-036/D-037 and implements
+Phase 3 merge `1d5f220`; reconciled contract `302a82c`; documentation
+`2e4c564`). Resolves R-1 and R-3..R-7 under D-036/D-037 and implements
 protective-only provisional evidence with post-event confirmed recovery. Checks:
 `PASS: 153` telemetry, `PASS: 1370` delivery, `PASS: 4532` policy, `PASS: 34`
 combined; builds and Windows x64 publish. Not merged to main. Next owner: an

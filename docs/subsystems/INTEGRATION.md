@@ -32,9 +32,9 @@ deltas, and path overlaps are in [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md).
 ## INT-002 result (2026-12-03)
 
 Base `dfd912d` (INT-001). Starting commit for implementation `7fe1593`; Phase 3
-merged as `1d5f220`; reconciled implementation `302a82c`; this handoff's
-documentation commit is recorded in
-[PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md). Published on
+merged as `1d5f220`; reconciled implementation `302a82c`; documentation handoff
+`2e4c564`. Published on `origin/integration/telemetry-controller`; this record
+commit follows. See [PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md). Published on
 `origin/integration/telemetry-controller`; **not merged to main** and no PR was
 opened.
 
