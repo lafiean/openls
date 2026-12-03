@@ -1,0 +1,351 @@
+# WIN-001 Windows testing runbook
+
+Source commit `{{SOURCE_COMMIT}}`. Package built `{{BUILT_AT}}`.
+
+This runbook executes the Windows windows that remain open for Phase 1 native
+capabilities, Phase 2/low-latency telemetry, and the INT-002 reconciled policy.
+It does not authorize Phase 4 native actuation and does not merge anything to main.
+
+---
+
+## 1. Evidence vocabulary
+
+| Label | What it establishes |
+|---|---|
+| Source-verified | Code/contract at the packaged commit; not native execution |
+| Managed result | Assertion runner or benchmark on this Windows host; deterministic code only |
+| Simulation | Modeled clock/events; no Windows scheduling, ETW, GPU or native calls |
+| Native runtime evidence | Engine version/hash + Windows/GPU/workload conditions + observation |
+| Proposal | Needs separate authorization and acceptance evidence |
+
+A probe exit code of 0 means the **observation schedule completed**. It does not
+mean the engine adopted settings. An active status callback does not confirm
+adoption. Continuous presents do not prove capture-resource preservation. A trace
+failure is never zero native FPS. Higher output FPS is not lower input latency.
+
+## 2. Preconditions and record keeping
+
+Record for every session:
+
+- package `PROVENANCE.json` source commit, Windows build, CPU, logical cores, power plan;
+- GPU name, driver version/date, display resolution/refresh, VRR and HDR state;
+- engine path, SHA-256, file/product version (the path is sanitized later);
+- capture API (WGC or DXGI), workload configuration, target PID/HWND;
+- elevation / *Performance Log Users* membership and whether other capture tools run;
+- every failed, interrupted, unavailable or ambiguous trial.
+
+Do not modify the installed application, engine files, system graphics settings, or
+security configuration. Close other Lossless Scaling/openls instances before probes.
+Keep one display configuration while comparing conditions.
+
+## 3. Tools
+
+| Tool | Purpose |
+|---|---|
+| `openls.exe` | Frontend CLI; `--probe`/`--diagnose` establish engine load/init on this PC |
+| `probe.exe` | Isolated Win32 `RegisterClassExW` regression probe |
+| `native-fg-probe.exe` | Native FG capability diagnostic with watchdog and JSONL journal |
+| `native-fg-probe-checks.exe` | Deterministic probe configuration/scenario checks |
+| `presentation-workload.exe` | Controlled animated DXGI workload with QPC Present log and step markers |
+| `presentation-workload-checks.exe` | Portable workload timeline checks |
+| `telemetry-latency.exe` | Low-latency ETW diagnostic, delivery histograms, step-response analysis |
+| `policy-simulation.exe` | Deterministic policy/collector timing simulation |
+| `policy-observer.exe` | Runs the real policy library against real ETW, **no native actuation** |
+| `telemetry-perf.exe` | Managed throughput/allocation benchmark |
+| `telemetry-checks.exe`, `policy-checks.exe`, `integration-checks.exe` | Managed regression assertion runners |
+| `python\analyze.py` | External per-present trace analysis for the native probe |
+| `python\present_summary.py` | Per-segment workload submission-pacing summary |
+
+All executables are self-contained Windows x64; no .NET runtime is required.
+Python 3.9+ is optional and needed only for offline analysis.
+
+## 4. Controlled workload
+
+`presentation-workload.exe` creates a visible animated D3D11 flip-model window,
+paces Present calls against QPC, and writes:
+
+- `presents.csv` — `qpc,pid,swapchain` for every submitted Present start;
+- `presents-detailed.csv` — frame/segment detail;
+- `steps.csv` — `qpc,direction,threshold_fps` at deliberate rate transitions;
+- `workload.jsonl` — session, segment transitions, pauses, markers;
+- `workload-info.json` — PID, HWND, QPC frequency, paths.
+
+Configurations in `configs\`:
+
+| File | Purpose |
+|---|---|
+| `session-baseline.json` | 60 s stable 60 FPS |
+| `drop-recovery.json` | 60 → 20 → 60 FPS, short dip, 1.5 s complete pause |
+| `fps-ladder.json` | 30/60/120/240 FPS rate-accuracy ladder |
+| `pressure-dips.json` | 100 ms / 500 ms / 1 s low-FPS dips |
+| `long-run-60fps.json` | 600 s stable 60 FPS |
+| `native-session.json` | One-hour stable 60 FPS for the native trial session |
+
+A segment with `fps: 0` is a complete presentation pause: no Present is submitted,
+so the collector must not report a zero-FPS measurement. A short low-FPS segment is
+a performance dip, not a deliberate step marker.
+
+Useful manual launch:
+
+```powershell
+.\tools\presentation-workload.exe --output .\results\manual-workload `
+  --config .\configs\drop-recovery.json
+```
+
+## 5. First session
+
+Follow [START-HERE.md](./START-HERE.md). The sequence is environment → engine →
+telemetry baseline → native baseline. Do not skip the baseline gate.
+
+## 6. Native capability validation
+
+### 6.1 Baseline gate
+
+```powershell
+.\scripts\Test-NativeBaseline.ps1 -Capture wgc
+.\scripts\Test-NativeBaseline.ps1 -Capture dxgi
+```
+
+The script launches the workload, focuses it, runs `--trial baseline`, checks the
+probe watchdog and a stable workload submission rate, then writes
+`results\last-baseline-<api>.json`. A settings-change trial is not valid without a
+passing baseline for the same capture API and engine hash within 24 hours.
+
+Keep the workload window foreground until the probe finishes. Do not click the
+console: the probe validates the exact target ownership and foreground state before
+activation and before each live settings submission.
+
+### 6.2 Independent experiments
+
+`Test-NativeCapabilities.ps1` runs these with fresh probe sessions:
+
+| `--trial` | Change observed |
+|---|---|
+| `baseline` | None; observation markers only (no live ApplySettings) |
+| `noop` | Identical settings submitted twice |
+| `target` | Adaptive target A→B→A (default 144→120→144) |
+| `multiplier` | Fixed multiplier A→B→A (default 2→3→2) |
+| `mode` | Fixed→adaptive→fixed |
+| `fg-disable` | Fixed LSFG3→type 0→fixed LSFG3 |
+| `fg-enable` | Type 0→fixed LSFG3→type 0 |
+| `multiplier-one` | Fixed×2→multiplier 1→fixed×2 |
+| `restart` | Separate control: Activate off, wait 1 s, unchanged apply, Activate on |
+
+`restart` is not seamless live update and must be reported separately. Multiplier
+one is not assumed to equal bypass. FG off/on is not the same experiment as
+multiplier one.
+
+```powershell
+.\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1
+```
+
+Run WGC and DXGI as separate conditions; also test with the real frontend if the
+operator wants application-level context. `Test-NativeCapabilities.ps1` enforces the
+baseline gate unless `-SkipBaseline` is explicitly supplied.
+
+### 6.3 What the evidence can and cannot say
+
+Each trial result records four separate columns:
+
+- **settings submission** — calls returned; schedule completed;
+- **observable adoption** — unclassified until visible content and (ideally) an
+  external per-present trace are reviewed;
+- **presentation continuity** — unclassified; continuous presents alone is not proof;
+- **capture lifecycle** — unclassified; no capture-session identifier is declared.
+
+Classify each operation as observed update, no observable change, interruption,
+error/rejection, crash/hang, or inconclusive. Keep the restart control separate.
+A returned call, active callback, or continuous presents does not prove adoption or
+internal capture-resource preservation.
+
+### 6.4 Optional external Present trace
+
+For transition evidence independent of the workload's own log, capture all-process
+raw-QPC present events with a pinned PresentMon (or equivalent) before starting the
+probe. Export `qpc,pid,swapchain` columns, then:
+
+```powershell
+python .\python\analyze.py <probe.jsonl> <presents.csv> `
+  --source-chain 0xworkload --output-chain <engine-chain> `
+  --trace-health clean --output <summary.json>
+```
+
+Set `--trace-health clean` only after reviewing observer loss/coverage. QPC must be
+raw same-boot ticks, not seconds or time since trace start. The workload cannot
+identify the engine's output chain; that must come from the observer.
+
+## 7. Telemetry validation
+
+### 7.1 Contracts and modes
+
+- Explicit flushing (10–1000 ms) is the primary diagnostic path.
+- Automatic-only (`--flush-ms 0`) is a supported **confirmed-only** condition. The
+  provisional view must report `AutomaticOnly` and must not be treated as fast
+  telemetry. Verify that availability is not silently widened.
+- The 100 ms provisional delivery tolerance and the 1.25 s confirmed holdback are
+  independent. Do not widen one to satisfy the other.
+- Percentiles are reported only with sufficient samples (20 median, 100 p95,
+  1000 p99); null means insufficient evidence.
+
+### 7.2 Baseline and flush matrix
+
+```powershell
+.\scripts\Test-TelemetryBaseline.ps1 -Repeat 2
+.\scripts\Test-TelemetryLatency.ps1 -Repetitions 5
+```
+
+The latency matrix runs automatic-only and 10/20/50/100 ms explicit flushing on the
+`drop-recovery` scenario, with markers at the actual 60→20 and 20→60 transitions.
+Add the buffer comparison at 20 ms:
+
+```powershell
+.\scripts\Test-TelemetryLatency.ps1 -Repetitions 5 -IncludeBufferMatrix
+```
+
+Continue to hold `--confirmed-delay-ms 1250`; smaller values are research trials, not
+an automatic watermark. Compare buffers 4/16/32/64 KB. Keep the default short/medium/
+long windows and the 2 s freshness bound unless a documented experiment changes them.
+
+### 7.3 Drops, recovery, dips, pauses
+
+```powershell
+.\scripts\Test-FpsDropRecovery.ps1 -Repetitions 3
+```
+
+The generated scenario contains a sustained drop/recovery, a 250 ms dip, a 1 s
+complete pause, and a post-pause recovery. Drop and recovery response distributions
+are separate. A complete pause produces no presents and must not be interpreted as
+zero game FPS or a trace failure.
+
+### 7.4 CPU and GPU pressure
+
+```powershell
+.\scripts\Test-FpsDropRecovery.ps1 -Repetitions 3 -CpuLoad 8 -GpuLoad 8
+```
+
+`--cpu-load` starts busy worker threads; `--gpu-load` issues extra 4K render-target
+clears per frame. Both are approximate pressure generators; record the values and do
+not treat them as standardized stress levels. Repeat idle and loaded conditions
+separately and compare the same flush/buffer configuration.
+
+### 7.5 Long run, event loss, target replacement
+
+- Long run: `.\scripts\Test-TelemetryLatency.ps1 -Scenario long-run-60fps.json -FlushValues 20 -Repetitions 1 -Seconds 590`
+- Event loss / overload: add competing ETW activity or close/relaunch the workload
+  during collection. Retain the run; `EventLoss` is not zero FPS.
+- Target replacement: close the workload window while the collector is running,
+  then launch a new workload. The old HWND must not be reused, and old buffered
+  events must not seed the new target. Start a fresh collector for the new target.
+- Permission failure: run once without elevation and confirm the diagnostic reports
+  permission failure rather than a fabricated rate.
+
+### 7.6 Stage separation
+
+The `.summary.json` diagnostic histograms separately report event→callback,
+callback→queue, consumption→publication, publication→read, endpoint age, flush
+cadence and loss. Marker→threshold response includes delivery, averaging window
+coverage, publication and evaluation cadence. Native actuation delay is not measured
+or performed. Record all losses, unavailable reads, unmatched markers and ambiguity.
+
+### 7.7 Observational policy decisions
+
+```powershell
+.\scripts\Test-PolicyObservation.ps1 -Repetitions 3
+```
+
+This runs the reconciled policy library against real ETW with no engine loaded and
+no settings submitted. It records **desired** decisions, distinctly from **actual**
+engine behavior:
+
+- provisional decisions can only protect, never generate/recover/raise a target;
+- confirmed recovery must be new evidence after a protective event and includes the
+  1.25 s holdback;
+- automatic-only produces confirmed-only protection.
+
+Compare desired decisions with separately observed output rate/content. Do not label
+a desired decision as engine behavior, and do not infer adoption.
+
+## 8. Diagnostic overhead
+
+```powershell
+.\scripts\Test-Overhead.ps1 -IncludeObserver
+```
+
+Reports CPU core-percent (100% = one busy core), sampled working set and managed
+allocation for the workload-only control, the low-latency collector and the policy
+observer. Diagnostic CSV/histogram/process-sampling overhead is included. This is
+not GPU cost, engine overhead, or input latency. Establish a budget from measured
+baselines before adopting any default.
+
+## 9. Managed checks on Windows
+
+```powershell
+.\scripts\Invoke-ManagedChecks.ps1 -IncludeInformational
+```
+
+Runs the deterministic assertion runners, workload timeline checks, and Python
+analysis tests on the Windows host. These are managed simulations; they do not
+verify ETW delivery, GPU behavior or the native ABI.
+
+## 10. Results and transfer
+
+Each run is a uniquely named directory under `results\` containing:
+
+- `run.json` — experiment, host, package source commit;
+- `workload\` — workload info, presents, steps, journal;
+- `probe*.jsonl` and `.watchdog.jsonl` for native trials;
+- `telemetry*.csv`, `.summary.json`, `.responses.json`;
+- `*.stdout.txt` / `*.stderr.txt`;
+- a per-run `result.json`/`baseline-result.json`.
+
+Sanitize and package:
+
+```powershell
+.\scripts\Collect-Results.ps1
+```
+
+The archive replaces the engine path, user profile path and computer name with
+placeholders, excludes binaries/engine DLLs, and adds `SANITIZED-MANIFEST.json`.
+Review before transfer. Keep raw results local.
+
+## 11. Acceptance gates and non-claims
+
+This toolkit can support, but not by itself complete, these gates:
+
+1. **Native capability matrix** — exports/ABI verified; target, multiplier, mode,
+   FG type, FG off/on and multiplier one tested independently; WGC and DXGI separately;
+   resource recreation and asynchronous behavior recorded.
+2. **Telemetry attribution/clock** — provider GUID, event ID/version, raw QPC units/
+   frequency/epoch, one count per present start, observer agreement.
+3. **Telemetry health/lifecycle** — warmup, valid zero, stale, trace/permission
+   failure, event loss, clock faults, target exit/PID reuse, rapid replacement,
+   session ownership, teardown.
+4. **Delivery/drop response (Q-024)** — event→callback, provisional allowance,
+   publication→read, endpoint age, replacement, decision delay under idle/CPU/GPU/
+   competing-ETW load, with p50/p95/p99/max where evidence permits.
+5. **Continuity and cost** — transitions, focus, closure, permissions, shutdown,
+   memory/CPU/GPU cost, long runs; failed trials preserved.
+6. **Input latency** — requires a dedicated measurement. Not provided here.
+
+Explicit non-claims:
+
+- No seamless bypass, capture preservation, or instantaneous multiplier cap.
+- No proven `<100 ms` delivery, 1.25 s holdback, or 2 s freshness; these are
+  investigation targets until measured.
+- No production controller wiring or Phase 4 actuation.
+- No native settings adoption from a status callback or continuous presents.
+
+## 12. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Workload fails to start | D3D11/DXGI/d3dcompiler_47 present; visible desktop; GPU driver |
+| Probe aborts "not foreground" | Do not click the console; rerun and keep the workload focused |
+| Probe aborts "HWND/PID ownership changed" | Window closed or PID reused; start a fresh workload |
+| Watchdog forced termination | Engine hang or deadline; retain sidecar and logs |
+| ETW access denied | Elevated shell or *Performance Log Users* |
+| `AutomaticOnly` on explicit flush | Provisional delivery unavailable; inspect loss/queue/diagnostics |
+| Present summary missing | Python absent or analysis failed; see `present-summary.stderr.txt` |
+| Workload rate far from plan | Display/VRR limit, GPU saturation, focus/occlusion, frame pacing |
+
+Do not delete failed runs. Do not lower a documented tolerance to make a run pass.

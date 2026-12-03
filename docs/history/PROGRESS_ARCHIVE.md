@@ -595,3 +595,56 @@ the behavior they describe.
 - Next action: WIN-001 Windows capability/delivery acceptance, including the
   documented `--flush-ms 0` confirmed-only comparison. PHASE4-001 remains blocked
   on WIN-001, native capability evidence and a new authorizing task.
+
+## WIN-001 toolkit preparation: 2026-12-03
+
+- Owner/role: Copilot SDK agent (VS Code), WIN-001 toolkit preparation. Branch
+  `testing/win001-toolkit` from INT-002 head `d70a5aa`. No merge to main, no native
+  call, no production policy wiring, no capture API change, no engine/DLL
+  modification.
+- Scope: a controlled Windows DXGI workload with QPC Present logging and
+  `steps.csv` markers; an observational policy dry-run; PowerShell 5.1 launchers
+  for environment, engine, workload, native baseline/capability, telemetry
+  flush/buffer/drop-response, overhead, checks and result packaging; workload
+  configs; a Python present-pacing summary; package builder with provenance and
+  SHA-256 manifest; operator START-HERE/QUICK-START/RUNBOOK.
+- Workload: D3D11 flip-model window, visible animated content, configurable FPS
+  steps, short dips, complete presentation pauses, optional CPU/GPU pressure,
+  monotonic pre-Present QPC ticks, actual transition markers, PID/HWND identity.
+  Configs cover baseline, drop/recovery, rate ladder, pressure dips, long run and a
+  one-hour native session. A segment with `fps: 0` submits no presents and is never
+  a zero-FPS telemetry measurement.
+- Observation boundary: `policy-observer` runs the reconciled policy against real
+  ETW with no engine loaded and no settings submitted; output is explicitly
+  **desired**, not engine behavior. The toolkit does not enable Phase 4 actuation.
+- Safety/automation: scripts launch only owned processes, stop only those PIDs,
+  refuse to overwrite evidence, create uniquely named run directories, require a
+  native baseline gate before settings-change trials, and never modify the engine,
+  system graphics settings or security configuration.
+- Packaging: 13 tools published self-contained for Windows x64 into one shared
+  runtime folder (no .NET runtime needed on the gaming PC). Excludes
+  `Lossless.dll`, PDBs, credentials and binaries; writes `PROVENANCE.json`,
+  `MANIFEST.sha256.json`/`.txt` and a sanitized result collector. Tradeoff: ~80 MiB
+  uncompressed / ~35 MiB ZIP versus roughly ten times that for per-tool single-file
+  runtimes, or a smaller framework-dependent package that requires .NET 10 x64.
+- Checks (macOS ARM64, SDK 11.0.100, `DOTNET_ROLL_FORWARD=Major`; not a
+  reproduction of SDK 10.0.404/runtime 10.0.15): `PASS: 153` telemetry, `PASS:
+  1396` delivery, `PASS: 4563` policy, `PASS: 43` combined, `54` probe checks, `48`
+  workload timeline/config checks, `9` `test_analyze.py` cases, `6` present-summary
+  cases. All 15 scripts parse (PowerShell 7.7 parser; 5.1 compatibility by
+  construction, not executed). All 13 apphosts are PE32+ x86-64; package manifest,
+  ZIP integrity, no-engine-binary and no-PDB checks pass.
+- Evidence limits: macOS builds/checks and packaging only. D3D presentation, ETW
+  delivery, native ABI/trials, settings adoption, capture continuity, GPU cost,
+  input latency and actual Windows PowerShell execution remain pending. No success
+  claim for Windows validation.
+- Remaining defects/risks: workload uses windowed `Present(0,0)` and depends on
+  display/DWM behavior; `d3dcompiler_47.dll` is required; observer response includes
+  delivery/averaging/evaluation and is not actuation latency; sanitization is
+  best-effort and needs review; native capabilities remain undetermined.
+- Next action: execute the package [toolkit README](../../tools/win001/README.md)
+  on the Windows host: environment → engine → telemetry baseline → native baseline;
+  then the capability/delivery matrices. Return sanitized evidence for review.
+  PHASE4-001 remains blocked.
+- Publication: delivery commit, package path/size and manifest identity are recorded
+  in the follow-up publication record for this branch.

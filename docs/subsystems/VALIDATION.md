@@ -62,7 +62,10 @@ that branch and reconciled the contracts: `153` telemetry, `1370` delivery
 diagnostic contract, policy/validity-horizon compatibility and recovery-anchor
 regressions: `153` telemetry, `1396` delivery, `4563` policy and `43` combined; the
 frontend, probe, policy/integration checks, telemetry-latency, telemetry-perf and
-simulation build; Windows x64 publish succeeds. The combined project and the simulation are new INT-002 artifacts. The
+simulation build; Windows x64 publish succeeds. The combined project and the simulation are new INT-002 artifacts. The WIN-001
+toolkit adds `48` workload timeline/config assertions and `6` Python present-summary
+cases (`9` `test_analyze.py` cases still pass); these are packaging/managed checks,
+not Windows evidence. The
 reconciliation review's trial-merge counts remain historical evidence. Reproduce with SDK 10.0.404/runtime 10.0.15 where possible; later hosts
 used SDK 11.0.100 with roll-forward and are not a reproduction. Offline builds
 need cached reference packs; cross-publish needs the Windows x64 apphost pack.
@@ -75,10 +78,34 @@ dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-containe
 dotnet publish experiments/telemetry-latency -c Release -r win-x64 --self-contained false -o experiments/telemetry-latency/bin/win-x64
 ```
 
+### WIN-001 toolkit (prepared; Windows execution pending)
+
+[WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md) packages a controlled DXGI
+workload, native/telemetry/policy launchers and a self-contained Windows x64 tool
+folder. Build and validate on the development host:
+
+```sh
+dotnet build experiments/presentation-workload -c Release
+dotnet build experiments/policy-observer -c Release
+dotnet run --project experiments/presentation-workload-checks -c Release
+python3 -m unittest discover -s tools/win001/python -p "test_*.py"
+python3 tools/win001/package.py --force
+```
+
+The package excludes `Lossless.dll`, PDBs and credentials and writes
+`PROVENANCE.json` plus `MANIFEST.sha256.json`. `Test-Environment.ps1` verifies the
+manifest and x64 apphosts on Windows. All scripts create uniquely named results
+directories, refuse to overwrite evidence, stop only owned PIDs, require a passing
+native baseline before settings-change trials, and never modify the engine, system
+graphics settings or security configuration. Windows execution, D3D presentation,
+ETW delivery, native trials and GPU/input-latency behavior remain pending.
+
 ## Windows handoff and evidence checklist
 
 Use native Windows x64 with a suitable GPU/driver/display, a licensed installed
-engine, .NET 10 SDK/runtime, a controlled workload, and measurement privileges.
+engine, a controlled workload, and measurement privileges. The
+[WIN-001 toolkit](../reference/WIN001_TOOLKIT.md) supplies the workload, launchers
+and self-contained tools; it does not remove the need for operator review.
 A VM or compatibility layer needs separate graphics/ABI validation.
 
 Record: exact commit/SDK/runtime, Windows build, CPU/GPU/driver, display/refresh
@@ -109,7 +136,9 @@ Required gates:
    provisional tolerance to match the holdback. Validate or reject the 2 s
    freshness, 25/100 ms publication, and policy age budget. Confirm that the
    documented `--flush-ms 0` automatic-only condition is treated as confirmed-only
-   (provisional unavailable), not as a failed configuration.
+   (provisional unavailable), not as a failed configuration. `Test-TelemetryBaseline.ps1`
+   and `Test-TelemetryLatency.ps1` encode the matrix; `Test-PolicyObservation.ps1`
+   evaluates desired decisions without native actuation.
 5. **Continuity and cost.** Test transitions, focus changes, target closure,
    permissions, shutdown, memory/CPU/GPU cost, and long runs. Preserve failed and
    unavailable trials.

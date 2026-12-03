@@ -1,0 +1,6 @@
+{
+  "name": "native-capability-session",
+  "segments": [
+    { "name": "stable-60fps", "seconds": 3600, "fps": 60 }
+  ]
+}

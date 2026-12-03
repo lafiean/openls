@@ -1,3 +1,6 @@
+# macOS metadata
+.DS_Store
+
 # build output
 bin/
 obj/
@@ -9,3 +12,7 @@ publish/
 # never ship the engine or anything from the install directory
 Lossless.dll
 *.pdb
+
+# local WIN-001 testing package and private results
+artifacts/
+tools/win001/results/

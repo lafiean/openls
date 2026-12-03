@@ -1,0 +1,6 @@
+{
+  "name": "session-baseline-60fps",
+  "segments": [
+    { "name": "baseline", "seconds": 60, "fps": 60 }
+  ]
+}

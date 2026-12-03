@@ -1,0 +1,12 @@
+{
+  "name": "pressure-dips",
+  "segments": [
+    { "name": "warmup", "seconds": 5, "fps": 60 },
+    { "name": "dip-a-100ms", "seconds": 0.1, "fps": 5 },
+    { "name": "between-a", "seconds": 2, "fps": 60 },
+    { "name": "dip-b-500ms", "seconds": 0.5, "fps": 5 },
+    { "name": "between-b", "seconds": 2, "fps": 60 },
+    { "name": "dip-c-1s", "seconds": 1, "fps": 5 },
+    { "name": "recover", "seconds": 5, "fps": 60 }
+  ]
+}

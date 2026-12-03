@@ -21,9 +21,11 @@ merge commits `74ac748` (age fix `789e254`, containing Phase 2 `2e2ef97`) and
 `dfd912d`. INT-002 continues on that branch: claim `7fe1593`, Phase 3 merge
 `1d5f220`, reconciled contract `302a82c`, followed by documentation `2e4c564`, the independent-review
 corrections `cb4b338`, review documentation `8eb3997` and this record commit.
-The branch is published on origin and remains **not merged to main**. Upstream:
-`main` `a382695`, `openls-hdr` `ecb34f5` (not integrated). Local backup refs are
-provenance, not deliveries.
+The branch is published on origin and remains **not merged to main**. WIN-001
+toolkit preparation is a separate `testing/win001-toolkit` branch from `d70a5aa`
+with diagnostics, launchers and a transferable package; it is also not merged.
+Upstream: `main` `a382695`, `openls-hdr` `ecb34f5` (not integrated). Local backup
+refs are provenance, not deliveries.
 
 ## Objective and boundaries
 
@@ -43,9 +45,10 @@ measurement-age fix and the low-latency collector are integrated on
 contract is reconciled (INT-002): explicit confirmed/provisional freshness
 budgets, protective-only provisional input, post-protection confirmed recovery.
 The collector/policy are **not merged to main** and are not wired to production
-native actuation. Phases 4–6 are not started. Counts are branch-specific, not
-combined results; see [VALIDATION](./subsystems/VALIDATION.md). No Windows runtime
-result is claimed.
+native actuation. Phases 4–6 are not started. The WIN-001 toolkit (controlled workload, launchers,
+self-contained Windows package) is prepared on `testing/win001-toolkit`; no Windows
+runtime result has been produced. Counts are branch-specific, not combined results;
+see [VALIDATION](./subsystems/VALIDATION.md). No Windows runtime result is claimed.
 
 ### Development phases and reported checks
 
@@ -134,7 +137,37 @@ Follow-up checks: `153` telemetry, `1396` delivery, `4563` policy, `43` combined
 builds and Windows x64 publish. The simulation adds automatic-only rows (confirmed
 protection ~200 ms with no holdback, ~1500 ms with a 1.25 s holdback; a 0 ms
 holdback with 100 ms delivery fails closed). Managed simulations only. The branch
-remains unmerged and unwired; WIN-001 is the next authorized work.
+remains unmerged and unwired; WIN-001 Windows execution is the next authorized
+work, and its toolkit preparation is complete on `testing/win001-toolkit`.
+
+## WIN-001 toolkit preparation: 2026-12-03
+
+WIN-001 now has a transferable Windows testing package, prepared on
+`testing/win001-toolkit` from INT-002 head `d70a5aa`. Additions are diagnostic and
+packaging only: no native call, no production policy wiring, no capture lifecycle
+change and no main merge.
+
+- A controlled D3D11/DXGI workload renders visible animated content, paces
+  `Present` against QPC, logs submitted Present start ticks, writes the documented
+  `steps.csv` marker contract, and supports configurable FPS steps, short dips,
+  complete presentation pauses and approximate CPU/GPU pressure.
+- A policy observer runs the reconciled library against real ETW with no engine
+  loaded and no settings submitted; its decisions are labelled **desired**, never
+  engine behavior.
+- PowerShell 5.1 launchers cover environment/manifest verification, engine
+  discovery, workload launch, native baseline and capability trials, the telemetry
+  flush/buffer/drop/recovery matrix, overhead, managed checks, and sanitized result
+  packaging. A passing native baseline gates settings-change trials.
+- All 13 tools publish self-contained for Windows x64 into a shared runtime folder
+  (~80 MiB uncompressed, ~35 MiB ZIP). `PROVENANCE.json` and a SHA-256 manifest are
+  generated. Compiled artifacts and results stay ignored.
+- Build-host checks (macOS ARM64, SDK 11.0.100 with roll-forward): `153` telemetry,
+  `1396` delivery, `4563` policy, `43` combined, `54` probe checks, `48` workload
+  timeline/config checks, `9` + `6` Python cases; scripts parse; apphosts are
+  x86-64; manifest and ZIP verify. macOS checks are not Windows evidence, and the
+  scripts were not executed on Windows.
+- Details and entry points: [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md);
+  delivery/package metadata: [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md).
 
 ## Evidence vocabulary
 

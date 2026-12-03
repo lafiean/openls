@@ -177,6 +177,35 @@ wiring):**
   distinct from Windows ETW/GPU/delivery/input-latency evidence; no native call,
   capture-lifecycle change, production policy wiring or main merge is authorized.
 
+## WIN-001 toolkit decisions: 2026-12-03
+
+**D-039 (toolkit preparation only; no production wiring):**
+
+- **Transferable self-contained package.** Operator tools publish as
+  self-contained Windows x64 apps into one shared runtime folder. One runtime
+  (~80 MiB uncompressed, ~35 MiB ZIP) serves all 13 tools; per-tool single-file
+  runtimes would multiply size and add no deployment benefit. Framework-dependent
+  output remains the smallest alternative but requires a .NET 10 x64 runtime on
+  the gaming PC. `PROVENANCE.json` and a SHA-256 manifest are generated; compiled
+  artifacts stay ignored and no engine binary is included.
+- **Controlled workload instead of a commercial game.** A minimal D3D11 flip-model
+  workload renders visible moving content, paces Present against QPC, and logs
+  submitted Present start ticks plus `steps.csv` markers. Short low-FPS segments are
+  dips; `fps: 0` is a complete presentation pause and must not be read as zero game
+  FPS. Windowed `Present(0,0)` cadence is pacing evidence, not displayed/synthetic
+  frame proof.
+- **Observation is not actuation.** `policy-observer` runs the reconciled policy
+  library against real ETW with no engine load and no settings submission. Its
+  output is labelled desired decisions; actual engine behavior requires separate
+  observation. This preserves the Phase 4 boundary.
+- **Baseline gate.** A native baseline must pass for the same capture API and
+  engine hash before settings-change trials; failed/ambiguous trials are retained.
+  Status callbacks and continuous presents never establish adoption or capture
+  continuity.
+- **Automatic-only remains confirmed-only.** `--flush-ms 0` is a control condition,
+  not a fast-telemetry mode; the 100 ms provisional tolerance and 1.25 s holdback
+  stay independent.
+
 ## Delivery latency decisions
 
 Delivery decisions (2026-12-02, `development/low-latency-telemetry`):

@@ -1,0 +1,9 @@
+{
+  "name": "fps-ladder",
+  "segments": [
+    { "name": "fps-30", "seconds": 8, "fps": 30 },
+    { "name": "fps-60", "seconds": 8, "fps": 60 },
+    { "name": "fps-120", "seconds": 8, "fps": 120 },
+    { "name": "fps-240", "seconds": 8, "fps": 240 }
+  ]
+}

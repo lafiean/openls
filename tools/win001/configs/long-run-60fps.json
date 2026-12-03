@@ -1,0 +1,6 @@
+{
+  "name": "long-run-60fps",
+  "segments": [
+    { "name": "long-stable", "seconds": 600, "fps": 60 }
+  ]
+}

@@ -217,6 +217,11 @@ capture implicitly. Documentation and help describe verified behavior.
 
 Status: not started. Depends on all implemented behavior above.
 
+Supporting delivery: the [WIN-001 toolkit](./WIN001_TOOLKIT.md) (prepared
+2026-12-03) supplies the controlled workload, native/telemetry/policy launchers and
+sanitized-result packaging. It enables the validation below; it does not itself
+establish any Phase 6 acceptance result.
+
 Test WGC and DXGI separately; treat GDI as unverified until tested. Cover engine
 versions actually supported, refresh rates, multiple displays, focus changes,
 target closure, FPS steps, hotkeys during updates, permissions, ETW termination,

@@ -12,10 +12,21 @@ limitations, and next action. Do not delete history.
 
 | ID | Task / owner | Branch / base | Scope | Depends / blockers | Next action |
 |---|---|---|---|---|---|
-| WIN-001 | Windows capability/delivery acceptance — unassigned | INT-002 branch `cb4b338` + review docs | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator | Execute runbooks; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `testing/win001-toolkit` from INT-002 `d70a5aa` (package: `artifacts/win001-toolkit.zip`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator | Execute package START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, unmerged), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
 
-**Recently completed:** INT-002 policy contract reconciliation delivered
+**Recently completed:** WIN-001 toolkit preparation (Copilot SDK agent, 2026-12-03)
+delivered `testing/win001-toolkit` from `d70a5aa`: controlled DXGI workload,
+observational policy dry-run, PowerShell launchers, self-contained Windows x64
+package, manifest/provenance and sanitized result collector. Check results: `153`
+telemetry, `1396` delivery, `4563` policy, `43` combined, `54` probe and `48`
+workload checks, `9` + `6` Python cases; 13 x64 apphosts, manifest and ZIP verify.
+Diagnostic/packaging only: no native call, no production wiring, no merge. Windows
+execution is still WIN-001. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md); handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-toolkit-preparation-2026-12-03).
+
+INT-002 policy contract reconciliation delivered
 `integration/telemetry-controller` (base INT-001 `dfd912d`; claim `7fe1593`;
 Phase 3 merge `1d5f220`; reconciled contract `302a82c`; documentation
 `2e4c564`). Resolves R-1 and R-3..R-7 under D-036/D-037 and implements

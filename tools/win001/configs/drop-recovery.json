@@ -1,0 +1,13 @@
+{
+  "name": "drop-recovery-and-pause",
+  "segments": [
+    { "name": "baseline", "seconds": 6, "fps": 60 },
+    { "name": "drop-to-20", "seconds": 5, "fps": 20, "marker": "below", "thresholdFps": 45 },
+    { "name": "recover-to-60", "seconds": 5, "fps": 60, "marker": "above", "thresholdFps": 50 },
+    { "name": "steady", "seconds": 2, "fps": 60 },
+    { "name": "short-dip-250ms", "seconds": 0.25, "fps": 5 },
+    { "name": "after-dip", "seconds": 3, "fps": 60 },
+    { "name": "complete-pause-1s", "seconds": 1.5, "fps": 0 },
+    { "name": "after-pause", "seconds": 5, "fps": 60 }
+  ]
+}
