@@ -159,8 +159,9 @@ change and no main merge.
   flush/buffer/drop/recovery matrix, overhead, managed checks, and sanitized result
   packaging. A passing native baseline gates settings-change trials.
 - All 13 tools publish self-contained for Windows x64 into a shared runtime folder
-  (~80 MiB uncompressed, ~35 MiB ZIP). `PROVENANCE.json` and a SHA-256 manifest are
-  generated. Compiled artifacts and results stay ignored.
+  (79.8 MiB uncompressed, 35.2 MiB ZIP). `PROVENANCE.json` and a SHA-256 manifest
+  are generated. Delivery commit `d78c20d`; archive SHA-256 `ad021e22…f90a7`.
+  Compiled artifacts and results stay ignored.
 - Build-host checks (macOS ARM64, SDK 11.0.100 with roll-forward): `153` telemetry,
   `1396` delivery, `4563` policy, `43` combined, `54` probe checks, `48` workload
   timeline/config checks, `9` + `6` Python cases; scripts parse; apphosts are

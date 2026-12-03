@@ -646,5 +646,10 @@ the behavior they describe.
   on the Windows host: environment → engine → telemetry baseline → native baseline;
   then the capability/delivery matrices. Return sanitized evidence for review.
   PHASE4-001 remains blocked.
-- Publication: delivery commit, package path/size and manifest identity are recorded
-  in the follow-up publication record for this branch.
+- Publication: implementation/delivery commit `d78c20d` on `testing/win001-toolkit`
+  (starting commit `d70a5aa`). Package folder `artifacts/win001-toolkit/`; archive
+  `artifacts/win001-toolkit.zip` = 36,903,202 bytes (35.2 MiB), SHA-256
+  `ad021e227c62b3192795757c3e898565251c783241cea6f845fd38da835f90a7`; 272 files,
+  79.8 MiB uncompressed. `PROVENANCE.json` records source commit `d78c20d`, branch
+  `testing/win001-toolkit`, clean tree. Compiled artifacts and results are not
+  committed. Not merged to main.
