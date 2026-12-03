@@ -655,3 +655,48 @@ the behavior they describe.
   79.8 MiB uncompressed. `PROVENANCE.json` records source commit `427f0ab`, branch
   `testing/win001-toolkit`, clean tree. Compiled artifacts and results are not
   committed. Not merged to main.
+
+## WIN-001-C1 launcher correction: 2026-12-03
+
+- Owner/role: Copilot SDK agent (VS Code), WIN-001 toolkit launcher correction.
+  Branch `testing/win001-toolkit`; starting commit `d2fbf54`; implementation
+  `ca3ae2f`. No merge to main, no native call, no production policy wiring, no
+  capture API or engine change.
+- Windows evidence (operator-executed, actual Windows, not simulation): build 26300,
+  Radeon RX 6700 XT driver 32.0.21045.29003, ETW verified, 13 x64 executables and
+  272 original manifest entries verified. At `427f0ab`, `Test-Environment.ps1`
+  failed in `Invoke-ToolProcess` with the empty `-ArgumentList` validation error and
+  blank exit codes for `presentation-workload.exe --validate-config` and
+  `openls.exe --help`. Bypassing the launcher, those commands and
+  `native-fg-probe-checks.exe`/`presentation-workload-checks.exe` returned 0
+  (workload config valid, OpenLS startup, 54 probe checks, 48 workload checks).
+- Root causes/fixes: empty `-ArgumentList` is now omitted; captured tools run
+  through an owned `System.Diagnostics.Process` with async byte-stream capture and
+  reliable `ExitCode`; Windows `CommandLineToArgvW` quoting replaces the old
+  `\"`/trailing-backslash handling; timeouts kill only the owned process tree and
+  drain both streams. The long-running workload keeps `Start-Process` but caches
+  `.Handle`. `Test-NativeBaseline.ps1` `-Pid` became `-TargetPid` (alias `-Pid`) to
+  avoid the read-only `$PID` automatic variable.
+- Regression: `Test-Launcher.ps1` 30/30 checks on macOS ARM64 PowerShell 7.7
+  (no/explicit-empty/null arguments, multiple/space/quote/backslash arguments,
+  executable path with spaces, stdout/stderr separation, zero/nonzero exit,
+  `Start-OwnedProcess` exit code, timeout and cleanup). PSScriptAnalyzer 1.25.0
+  against the Windows PowerShell 5.1 syntax/command/type profiles: no findings;
+  all 17 scripts parse.
+- Package: binaries reused byte-for-byte from verified `427f0ab`
+  (`publishPerformed: false`, `binarySourceCommit` recorded); 274 files, 79.8 MiB
+  uncompressed; archive `artifacts/win001-toolkit.zip` 36,912,025 bytes, SHA-256
+  `e1c0ffa6277750fbcb8974d4d1a431fc4fc57a333ae195b1974b89221d4497fe`; scripts-only
+  correction `artifacts/win001-toolkit-scripts-correction.zip` 46,607 bytes,
+  SHA-256 `1e6a07b37b7316ea20371c97b0ff57a32776574046ac2a403920852e3a13fc1c`;
+  manifest (274 entries) and ZIP integrity verified.
+- Evidence limits: macOS PowerShell 7 runtime plus static Windows PowerShell 5.1
+  analysis. The corrected scripts have not executed on Windows; Windows PS 5.1
+  argv parsing, `taskkill` tree cleanup, D3D/ETW/native behavior and the four smoke
+  invocations through the corrected launcher remain pending. No Windows success is
+  claimed.
+- Next action: replace the toolkit while preserving `results`, then rerun
+  `Test-Environment.ps1` on the physical Windows host; engine discovery and the
+  telemetry baseline follow. WIN-001 remains open; PHASE4-001 stays blocked.
+- Publication: implementation `ca3ae2f`; this delivery record and the package
+  metadata are published on `testing/win001-toolkit` (no merge to main).

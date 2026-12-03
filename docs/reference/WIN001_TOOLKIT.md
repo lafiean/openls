@@ -215,13 +215,23 @@ scripts' Windows execution remain pending.
 
 ## Package
 
-Local build (ignored by Git):
+Local build (ignored by Git). WIN-001-C1 rebuilds the package from implementation
+commit `ca3ae2f` while reusing the 13 executables from the verified `427f0ab`
+package byte-for-byte; the builder records both commits.
 
-- delivery commit: `427f0ab` (branch `testing/win001-toolkit`, clean tree)
-- folder: `artifacts/win001-toolkit/` (272 files, 79.8 MiB uncompressed)
-- archive: `artifacts/win001-toolkit.zip` (36,903,729 bytes / 35.2 MiB,
-  SHA-256 `24609708fd5b828b42ff7f4feffa1299164670420d31ec1ee0a8bbaf16695124`)
-- manifest: `MANIFEST.sha256.json`; provenance: `PROVENANCE.json`
+- script/docs source commit: `ca3ae2f` (branch `testing/win001-toolkit`, clean tree)
+- binary source commit: `427f0ab`; `publishPerformed: false`
+- folder: `artifacts/win001-toolkit/` (274 files, 79.8 MiB uncompressed)
+- archive: `artifacts/win001-toolkit.zip` (36,912,025 bytes / 35.2 MiB,
+  SHA-256 `e1c0ffa6277750fbcb8974d4d1a431fc4fc57a333ae195b1974b89221d4497fe`)
+- script-only correction: `artifacts/win001-toolkit-scripts-correction.zip`
+  (46,607 bytes, SHA-256
+  `1e6a07b37b7316ea20371c97b0ff57a32776574046ac2a403920852e3a13fc1c`, 18 entries)
+- manifest: `MANIFEST.sha256.json` (274 files, all hashes verified); provenance:
+  `PROVENANCE.json` (source and binary identity separated); validation:
+  `VALIDATION-BUILD-HOST.json`
+- the pre-correction local package is preserved as
+  `artifacts/win001-toolkit-427f0ab/` and `.zip` for comparison
 
 The archive/folder name is a local delivery artifact; do not commit compiled
 binaries or private results. Exact delivery commit/package metadata are recorded in

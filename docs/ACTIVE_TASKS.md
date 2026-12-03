@@ -13,10 +13,25 @@ limitations, and next action. Do not delete history.
 | ID | Task / owner | Branch / base | Scope | Depends / blockers | Next action |
 |---|---|---|---|---|---|
 | WIN-001-C1 | Windows toolkit launcher correction — Copilot SDK agent 2026-12-03 (start `d2fbf54`) | `testing/win001-toolkit` (same branch; no merge) | Fix empty `-ArgumentList`, unreliable exit codes, argument quoting and process cleanup in `tools/win001/scripts`; add launcher regression test; refresh package/manifests/provenance | Windows host evidence from WIN-001 initial session | Re-run `Test-Environment.ps1` on Windows after replacing the package; report launcher self-test and tool smoke results |
-| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `testing/win001-toolkit` from INT-002 `d70a5aa` (package: `artifacts/win001-toolkit.zip`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; WIN-001-C1 package refresh | Execute package START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `testing/win001-toolkit` from INT-002 `d70a5aa` (package: `artifacts/win001-toolkit.zip`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; WIN-001-C1 package delivered (`ca3ae2f`) | Rerun `Test-Environment.ps1` with the corrected package, then execute START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, unmerged), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
 
-**Recently completed:** WIN-001 toolkit preparation (Copilot SDK agent, 2026-12-03)
+**Recently completed:** WIN-001-C1 launcher correction (Copilot SDK agent,
+2026-12-03) delivered `ca3ae2f` on `testing/win001-toolkit` from start `d2fbf54`.
+It replaces the captured-tool `Start-Process` path with an owned
+`System.Diagnostics.Process` (empty argument lists omitted, reliable exit codes),
+implements Windows `CommandLineToArgvW` quoting, bounded timeout/process-tree
+cleanup, and adds `Test-Launcher.ps1` (30/30 checks on macOS PowerShell 7.7) plus
+`Test-Environment.ps1` integration. PSScriptAnalyzer 1.25.0 against the Windows
+PowerShell 5.1 syntax/command/type profiles reports no findings. The updated
+package reuses the verified 13 binaries from `427f0ab`: 274 files, ZIP
+`e1c0ffa6277750fbcb8974d4d1a431fc4fc57a333ae195b1974b89221d4497fe`; correction ZIP
+`1e6a07b37b7316ea20371c97b0ff57a32776574046ac2a403920852e3a13fc1c`. The initial
+Windows failure and direct-run evidence are recorded in
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md). Corrected scripts have not yet run
+on Windows; rerun `Test-Environment.ps1` is the next gate.
+
+WIN-001 toolkit preparation (Copilot SDK agent, 2026-12-03)
 delivered `testing/win001-toolkit` from `d70a5aa`: controlled DXGI workload,
 observational policy dry-run, PowerShell launchers, self-contained Windows x64
 package, manifest/provenance and sanitized result collector. Check results: `153`
