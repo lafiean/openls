@@ -1,13 +1,65 @@
 # Remote branch audit and integration boundaries
 
-**Metadata** — Scope: ancestry, branch deltas, path overlaps, reconciliation boundaries. Status: current audit, 2026-12-02, plus INT-001 and INT-002 integration updates. Load: integration/reconciliation or branch review. Related: [PROJECT_STATE](../PROJECT_STATE.md), [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md).
+**Metadata** — Scope: ancestry, branch deltas, path overlaps, reconciliation
+boundaries and the current branch inventory. Status: current audit, 2026-12-02,
+plus INT-001/INT-002 integration updates and the 2026-12-03 consolidation. Load:
+integration/reconciliation or branch review. Related: [PROJECT_STATE](../PROJECT_STATE.md), [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md).
 
 Verified 2026-12-02 by `git fetch --all --no-prune`, local commit/source inspection,
 and authenticated GitHub branch/PR reads. No branch merge, production edit or
 runtime test was performed for the audit itself. [PROJECT_STATE.md](../PROJECT_STATE.md)
 is the concise onboarding index; this document retains the detailed audit evidence.
-The M/T/A/P/L SHAs below record the audit-start inventory; later heads and the
-INT-001 integration branch are recorded separately.
+The M/T/A/P/L SHAs below record the audit-start inventory; later heads, the
+INT-001/INT-002 integration branch and the 2026-12-03 consolidation are recorded
+separately.
+
+## Consolidation: 2026-12-03
+
+The repository now keeps two permanent branches. `main` was not changed and
+remains `be235018519bce401840839e157f52c114943048` (`be23501`).
+`development` was created at the exact integrated tip
+`d61db95ef98d569a1e1adc3771d768e6670de9bf` (tree
+`15636f9cc18564735c57b743c14dc7d1e84ed29d`, previously
+`testing/win001-toolkit`) and published on origin. Creation was a fast-forward of
+existing ancestry: no implementation was recreated, rebased or cherry-picked, and
+no commit was rewritten.
+
+Ancestry verification before retirement (`git merge-base --is-ancestor <ref>
+d61db95`, all true):
+
+| Retired ref | Exact tip SHA | Contained |
+|---|---|---|
+| `development/phase2-fps-telemetry` | `2e2ef974ffb8637a1f9315efc1df4e94e1259e67` | yes |
+| `fix/telemetry-measurement-age` | `789e254c5a269d0f39e8819710f5b0765c3f5888` | yes |
+| `development/low-latency-telemetry` | `bd7c4f4cbb207cae02f8d623f85776f5740c2ee9` | yes |
+| `development/phase3-responsiveness-policy` | `728bd8b46fc64731edaefda5919a28149e975831` | yes |
+| `investigation/phase1-native-capabilities` | `e9d0ebd8699fe93c118cf28bb16f15ad3e8ba40c` | yes |
+| `integration/telemetry-controller` | `d70a5aa43f8bb439aa2705822c968c3fc63ec2ee` | yes |
+| `docs/context-efficient-docs` | `d0ace35cff7642d74eea7bba32ff295950864286` | yes |
+| `docs/multi-agent-onboarding` | `22934ffabf1fe56799c396b4bd6b31cf0b99cd17` | yes |
+| `docs/reconciliation-corrections` | `be235018519bce401840839e157f52c114943048` | yes |
+| `docs/telemetry-reconciliation-review` | `e5f5a0cdab859d81b1e207d661e882e0646c93c3` | yes |
+| `testing/win001-toolkit` | `d61db95ef98d569a1e1adc3771d768e6670de9bf` | yes (became `development`) |
+
+The three `development/*` refs had to
+be removed first because Git cannot hold both a branch named `development` and a
+`development/` namespace directory; all three tips were verified ancestors before
+deletion. Remaining refs were deleted only after `development` was published and
+its content/tree verified. The commits remain reachable from `development` (or
+`main` for the docs reconciliation tip) and are cited by full SHA.
+
+Retained: `origin/main`, `origin/development`; read-only `upstream/main`
+(`a382695`) and `upstream/openls-hdr` (`ecb34f5`). All four closed PRs
+(#1–#4) were already merged to main before consolidation.
+
+Local-only backup refs (`backup/*`) were inspected: each local-only commit's
+content is equivalent to an already published commit (for example `784a443` ≡
+`bd7c4f4`, `b925bb1` ≡ `2e2ef97`, `5783d0d` ≡ `789e254`, `a21f300` ≡ `0db4a47`,
+`f0996d5` ≡ `728bd8b`, `dbc518d` ≡ `e9d0ebd`). They are retained locally as
+provenance and were not published.
+
+No unique or unfinished remote work was found outside `d61db95`. Windows
+acceptance (WIN-001) remains outstanding and is unaffected by branch retirement.
 
 ## INT-001 integration update: 2026-12-02
 
@@ -162,22 +214,23 @@ No branch establishes capture-preserving native bypass or an instantaneous cap.
 
 ## Repeat audit and review safely
 
+Current inventory/ancestry:
+
 ```sh
 git status --short
 git remote -v
-git fetch --all --no-prune
+git fetch --all --prune
 git for-each-ref --format='%(refname:short) %(objectname)' refs/remotes
-git log --graph --oneline --decorate --remotes
-git merge-base origin/development/phase3-responsiveness-policy origin/development/low-latency-telemetry
-git rev-list --left-right --count origin/development/phase3-responsiveness-policy...origin/development/low-latency-telemetry
-git diff --name-status origin/fix/telemetry-measurement-age origin/development/phase3-responsiveness-policy
-git diff --name-status origin/fix/telemetry-measurement-age origin/development/low-latency-telemetry
-git show origin/development/phase3-responsiveness-policy:docs/PHASE3_TESTING.md
-git show origin/development/low-latency-telemetry:docs/TELEMETRY_LATENCY.md
+git log --graph --oneline --decorate origin/main origin/development
+git merge-base --is-ancestor origin/main origin/development   # expected: true
 ```
 
-Remote URLs must be credential-free before displaying/saving logs. Inspect
+Historical branch comparisons can still be reproduced from pinned commits, e.g.
+`git show 728bd8b:docs/PHASE3_TESTING.md` or `git show bd7c4f4:docs/TELEMETRY_LATENCY.md`
+(the retired refs no longer resolve from origin). Remote URLs must be
+credential-free before displaying/saving logs. Inspect
 unrelated work before switching branches. Prefer exact remote commits as bases;
 record new heads and re-review scope if remote state changes. Follow the
-[recommended sequence and ownership](../PROJECT_STATE.md#integration-priorities-and-ownership).
-This audit recommends integration; it authorizes no feature merge or code change.
+[branch model](../../AGENTS.md#permanent-branch-model) and
+[current ownership](../ACTIVE_TASKS.md). This audit authorizes no feature merge,
+promotion or code change.

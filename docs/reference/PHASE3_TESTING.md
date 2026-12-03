@@ -2,7 +2,8 @@
 
 **Metadata** — Scope: Phase 3 policy contract and deterministic checks. Status:
 historical branch runbook (`728bd8b`), superseded for implementation details by
-INT-002 on `integration/telemetry-controller`. Load: policy/tests provenance.
+INT-002 on `development` (delivered via the retired
+`integration/telemetry-controller`). Load: policy/tests provenance.
 Related: [POLICY](../subsystems/POLICY.md), [INTEGRATION](../subsystems/INTEGRATION.md),
 [DECISIONS](./DECISIONS.md), [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02).
 

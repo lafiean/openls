@@ -1,8 +1,9 @@
 # Telemetry subsystem
 
 **Metadata** — Scope: ETW FPS measurement and delivery. Status: main legacy path
-current; integrated collector unmerged on `integration/telemetry-controller`,
-reconciled with policy by INT-002. Load: telemetry/measurement tasks. Verified
+current; integrated collector consolidated on `development` (retired
+`integration/telemetry-controller`), reconciled with policy by INT-002. Load:
+telemetry/measurement tasks. Verified
 2026-12-02/03 at the commits below.
 Related: [ARCHITECTURE §3](../reference/ARCHITECTURE.md#3-fps-monitoring-and-telemetry),
 [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
@@ -43,9 +44,10 @@ Source-verified main limitations:
 - `asInvoker` does not grant ETW privileges; on session failure FPS and auto-FG are
   disabled while hotkeys/scaling remain.
 
-## Integrated collector (INT-001 branch, not merged to main)
+## Integrated collector (INT-001 branch, not on main)
 
-`integration/telemetry-controller` (from `origin/main` `be23501`) contains the
+The retired `integration/telemetry-controller` branch (from `origin/main`
+`be23501`; content on `development`) contains the
 Phase 2 telemetry, the measurement-age fix and the low-latency collector:
 
 | Merge | Source | Content |

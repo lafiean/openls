@@ -4,8 +4,8 @@
 telemetry runbook packaging. Status: toolkit prepared; initial Windows environment
 attempt recorded; WIN-001-C1 launcher correction delivered; corrected scripts have
 not yet run on Windows. Load: WIN-001 / Windows acceptance / packaging tasks.
-Verified: starting commit `d2fbf54` (WIN-001 toolkit head), branch
-`testing/win001-toolkit`. Related:
+Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
+`testing/win001-toolkit`), consolidated on `development` at `d61db95`. Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
 [ACTIVE_TASKS](../ACTIVE_TASKS.md), [PROJECT_STATE](../PROJECT_STATE.md).
@@ -219,7 +219,8 @@ Local build (ignored by Git). WIN-001-C1 rebuilds the package from implementatio
 commit `ca3ae2f` while reusing the 13 executables from the verified `427f0ab`
 package byte-for-byte; the builder records both commits.
 
-- script/docs source commit: `ca3ae2f` (branch `testing/win001-toolkit`, clean tree)
+- script/docs source commit: `ca3ae2f` (retired `testing/win001-toolkit`, clean
+  tree; content consolidated on `development`)
 - binary source commit: `427f0ab`; `publishPerformed: false`
 - folder: `artifacts/win001-toolkit/` (274 files, 79.8 MiB uncompressed)
 - archive: `artifacts/win001-toolkit.zip` (36,912,025 bytes / 35.2 MiB,

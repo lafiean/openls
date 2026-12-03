@@ -1,29 +1,48 @@
 # Project state
 
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
-2026-12-03 (WIN-001-C1 launcher correction; INT-002 policy contract reconciled).
-Load: always (Tier 0). Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
+2026-12-03 (repository consolidated to `main` + `development`; WIN-001-C1
+launcher correction; INT-002 policy contract reconciled). Load: always (Tier 0).
+Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
 Dated snapshot, not a claim that all described code is on main. Re-fetch before
 work. Detailed ancestry/evidence: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md),
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md).
 
+## Branch model as of 2026-12-03
+
+Two permanent branches: `main` (`be23501`) is the stable release line and was not
+changed by consolidation; `development` (`d61db95` at creation, plus the
+consolidation documentation commit) is the consolidated active implementation. All
+previously separate development, integration, investigation, documentation,
+testing and fix branches were verified ancestors of `d61db95` and retired from
+origin after publication. Their commit IDs remain valid and reachable from
+`development`; link them as pinned commits, not branches. Temporary `feature/*` or
+`fix/*` branches are allowed for isolation or concurrent agents and are deleted
+after reviewed integration. Promotion to main requires explicit authorization.
+Rules: [AGENTS](../AGENTS.md#permanent-branch-model); inventory and ancestry
+results: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md#consolidation-2026-12-03).
+
 ## Verified baseline and branches
 
 Shared baseline at this record: `origin/main` = `be23501` (reconciliation
 corrections delivery, after `c53ea31`). Phase 1 diagnostic `e9d0ebd` is an
-ancestor of main.
+ancestor of main. `origin/development` = `d61db95` contains the integrated Phase 1,
+Phase 2, measurement-age, low-latency, Phase 3, INT-001, INT-002 and WIN-001
+work (see the dated records below).
 
-INT-001 delivered `integration/telemetry-controller` from main `be23501`, with
+INT-001 delivered `integration/telemetry-controller` (now retired) from main
+`be23501`, with
 merge commits `74ac748` (age fix `789e254`, containing Phase 2 `2e2ef97`) and
 `82399a1` (low-latency `bd7c4f4`), documentation `3423ea4`, and delivery record
 `dfd912d`. INT-002 continues on that branch: claim `7fe1593`, Phase 3 merge
 `1d5f220`, reconciled contract `302a82c`, followed by documentation `2e4c564`, the independent-review
 corrections `cb4b338`, review documentation `8eb3997` and this record commit.
-The branch is published on origin and remains **not merged to main**. WIN-001
-toolkit preparation is a separate `testing/win001-toolkit` branch from `d70a5aa`
-with diagnostics, launchers and a transferable package; it is also not merged.
+The branch was published on origin and never merged to main; its commits are now
+reachable from `development`. WIN-001
+toolkit preparation continued from `d70a5aa` with diagnostics, launchers and a
+transferable package; it is consolidated on `development` and also not on main.
 Upstream: `main` `a382695`, `openls-hdr` `ecb34f5` (not integrated). Local backup
 refs are provenance, not deliveries.
 
@@ -41,13 +60,13 @@ authorizing task. Full constraints, ABI/STA rules, and evidence labels:
 
 Phase 1 diagnostic is merged; Windows capability trials are pending. Phase 2, the
 measurement-age fix and the low-latency collector are integrated on
-`integration/telemetry-controller`. Phase 3 is merged there and its policy
+`development` (delivered via the retired `integration/telemetry-controller`). Phase 3 is merged there and its policy
 contract is reconciled (INT-002): explicit confirmed/provisional freshness
 budgets, protective-only provisional input, post-protection confirmed recovery.
-The collector/policy are **not merged to main** and are not wired to production
+The collector/policy are **not on main** and are not wired to production
 native actuation. Phases 4–6 are not started. The WIN-001 toolkit (controlled
 workload, launchers, self-contained Windows package) is prepared on
-`testing/win001-toolkit`. The first physical Windows session verified the host and
+`development`. The first physical Windows session verified the host and
 executables but failed in the pre-correction launcher; WIN-001-C1 corrects it. The
 corrected scripts have not yet run on Windows. Counts are branch-specific, not
 combined results; see [VALIDATION](./subsystems/VALIDATION.md).
@@ -153,14 +172,14 @@ implemented in `cb4b338` under
 Follow-up checks: `153` telemetry, `1396` delivery, `4563` policy, `43` combined;
 builds and Windows x64 publish. The simulation adds automatic-only rows (confirmed
 protection ~200 ms with no holdback, ~1500 ms with a 1.25 s holdback; a 0 ms
-holdback with 100 ms delivery fails closed). Managed simulations only. The branch
-remains unmerged and unwired; WIN-001 Windows execution is the next authorized
-work, and its toolkit preparation is complete on `testing/win001-toolkit`.
+holdback with 100 ms delivery fails closed). Managed simulations only. The content
+remains unwired and not on main; WIN-001 Windows execution is the next authorized
+work, and its toolkit preparation is complete on `development` (`d61db95`).
 
 ## WIN-001 toolkit preparation: 2026-12-03
 
-WIN-001 now has a transferable Windows testing package, prepared on
-`testing/win001-toolkit` from INT-002 head `d70a5aa`. Additions are diagnostic and
+WIN-001 now has a transferable Windows testing package, prepared on the retired
+`testing/win001-toolkit` (content on `development`) from INT-002 head `d70a5aa`. Additions are diagnostic and
 packaging only: no native call, no production policy wiring, no capture lifecycle
 change and no main merge.
 

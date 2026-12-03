@@ -1,8 +1,9 @@
 # Integration and reconciliation
 
-**Metadata** — Scope: merging unmerged telemetry/policy work. Status: INT-001
-collector, INT-002 policy contract reconciliation and the independent-review
-corrections complete on `integration/telemetry-controller`; not merged to main. Load:
+**Metadata** — Scope: merging telemetry/policy work and current branch topology.
+Status: INT-001 collector, INT-002 policy contract reconciliation and the
+independent-review corrections complete; consolidated on `development` 2026-12-03;
+not merged to main. Load:
 integration/reconciliation tasks. Related: [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
 [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
 [DECISIONS](../reference/DECISIONS.md), [TELEMETRY](./TELEMETRY.md),
@@ -10,7 +11,17 @@ integration/reconciliation tasks. Related: [BRANCH_AUDIT](../reference/BRANCH_AU
 
 ## Branch shape
 
-Verified 2026-12-03:
+Current permanent branches (2026-12-03 consolidation):
+
+```text
+upstream/main a382695 (not integrated)
+main be23501 ── unchanged stable release line
+development d61db95 ── all integrated work
+  └─ Phase 1 e9d0ebd, Phase 2 2e2ef97, age fix 789e254, low-latency bd7c4f4,
+     Phase 3 728bd8b, INT-001 dfd912d, INT-002 302a82c/cb4b338, WIN-001 d61db95
+```
+
+The historical shape recorded during the 2026-12-03 audit, before consolidation:
 
 ```text
 upstream/main a382695
@@ -24,6 +35,10 @@ upstream/main a382695
               └─ Phase 1 e9d0ebd (ancestor of main, diagnostic merged)
 ```
 
+The named development/integration/testing refs in that historical graph were
+verified ancestors and retired from origin; their commits remain reachable from
+`development`.
+
 Phase 3 and low-latency share only `789e254`. INT-002 merged Phase 3 into the
 collector branch and then changed the policy/telemetry contract; the merge alone
 is not the reconciled result. Exact merge bases, ahead/behind counts, source
@@ -34,10 +49,9 @@ deltas, and path overlaps are in [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md).
 Base `dfd912d` (INT-001). Starting commit for implementation `7fe1593`; Phase 3
 merged as `1d5f220`; reconciled implementation `302a82c`; documentation handoff
 `2e4c564`; independent-review corrections `cb4b338` and review documentation
-`8eb3997`; this record commit follows. Published on
-`origin/integration/telemetry-controller`. See
-[PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md). Published on
-`origin/integration/telemetry-controller`; **not merged to main** and no PR was
+`8eb3997`; this record commit follows. Published on the (now retired)
+`integration/telemetry-controller`; content is on `development`. See
+[PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md). **Not merged to main** and no PR was
 opened.
 
 Textual merge conflicts were limited to pre-refactor documentation paths and the

@@ -54,7 +54,8 @@ If only a newer runtime is installed, prefix check runs with
 Recorded counts (branch-specific, not additive): Phase 1 `54` config/scenario +
 `9` Python; Phase 2 `126`; age fix `150`; low-latency `150` + `1358`; Phase 3
 `4449` policy + `153` telemetry. INT-001 reproduced `150` telemetry + `1358`
-delivery on `integration/telemetry-controller` and built/published the frontend,
+delivery on the retired `integration/telemetry-controller` (content now on
+`development`) and built/published the frontend,
 probe, telemetry-latency and telemetry-perf projects. INT-002 merged Phase 3 onto
 that branch and reconciled the contracts: `153` telemetry, `1370` delivery
 (three R-6 assertions plus R-7 drain/clock-fault regressions), `4532` policy and

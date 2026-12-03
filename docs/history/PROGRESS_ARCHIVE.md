@@ -340,7 +340,7 @@ bypass versus actual capture state; never label capture restarts seamless.
   `e964920`; branch `docs/telemetry-reconciliation-review`.
 - Affected files: this handoff, the new
   [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md), a dated
-  [project-state](../PROJECT_STATE.md#reconciliation-review-2026-12-02) note and
+  [project-state](./PROJECT_STATE_2026-12-02.md#reconciliation-review-2026-12-02) note and
   [decision D-035](../reference/DECISIONS.md#product-operating-region-direction-2026-12-02).
   A pre-existing unstaged `.gitignore` macOS-metadata addition was preserved and
   excluded.
@@ -700,3 +700,65 @@ the behavior they describe.
   telemetry baseline follow. WIN-001 remains open; PHASE4-001 stays blocked.
 - Publication: implementation `ca3ae2f`; this delivery record and the package
   metadata are published on `testing/win001-toolkit` (no merge to main).
+
+## Repository consolidation: 2026-12-03
+
+- Task/owner: CONSOLIDATION-001, Copilot SDK agent. Authorized repository
+  consolidation and branch cleanup; no new feature behavior, no production native
+  actuation, no promotion to main.
+- Starting commit: `d61db95ef98d569a1e1adc3771d768e6670de9bf`
+  (`testing/win001-toolkit`, tree `15636f9cc18564735c57b743c14dc7d1e84ed29d`).
+  Base for the branch: integrated history from `origin/main` `be23501`.
+- Created: `development` at the exact starting commit (no rebase, cherry-pick or
+  rewritten commit), published to origin. `main` was not changed and remains
+  `be235018519bce401840839e157f52c114943048`.
+- Scope: create the permanent development branch, document the two-branch workflow
+  in AGENTS/ACTIVE_TASKS/PROJECT_STATE/INDEX/branch audit, retire redundant refs
+  after ancestry verification. Documentation-only edits; no source or test change.
+- Ancestry: all retired tips verified ancestors of `d61db95` with
+  `git merge-base --is-ancestor` before deletion. The three `development/*` refs
+  were deleted first because Git cannot hold both `development` and a `development/`
+  namespace; all three tips were verified first. Remaining refs were deleted only
+  after `development` was published and its tree verified.
+- Removed (origin): `development/low-latency-telemetry` `bd7c4f4`,
+  `development/phase2-fps-telemetry` `2e2ef97`, `development/phase3-responsiveness-policy`
+  `728bd8b`, `fix/telemetry-measurement-age` `789e254`,
+  `integration/telemetry-controller` `d70a5aa`, `investigation/phase1-native-capabilities`
+  `e9d0ebd`, `docs/context-efficient-docs` `d0ace35`,
+  `docs/multi-agent-onboarding` `22934ff`, `docs/reconciliation-corrections`
+  `be23501`, `docs/telemetry-reconciliation-review` `e5f5a0c`,
+  `testing/win001-toolkit` `d61db95` (became `development`).
+- Retained: `origin/main` `be23501`, `origin/development` `d61db95` plus this
+  documentation commit; read-only `upstream/main` `a382695` and
+  `upstream/openls-hdr` `ecb34f5`. All four closed PRs (#1–#4) were already merged
+  to main.
+- Unique work: none outside `d61db95`. Local-only `backup/*` commits were
+  content-equivalent to published commits (for example `784a443` ≡ `bd7c4f4`,
+  `b925bb1` ≡ `2e2ef97`, `5783d0d` ≡ `789e254`, `a21f300` ≡ `0db4a47`,
+  `f0996d5` ≡ `728bd8b`, `dbc518d` ≡ `e9d0ebd`) and were retained locally, not
+  published.
+- Branch-dependent links: existing references were already commit-pinned; docs
+  now state that retired branch names resolve to pinned commits on `development`
+  or `main`.
+- Checks actually run (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`
+  because only runtime 11.0.0 is installed; not a reproduction of SDK 10.0.404):
+  `PASS: 153` telemetry, `PASS: 1396` delivery, `PASS: 4563` policy, `PASS: 43`
+  combined, `PASS: 54` probe configuration/scenario, `PASS: 48` workload; Python
+  `6` toolkit and `9` probe cases. Release builds of `openls`, `probe`, `policy`,
+  `telemetry`, `native-fg-probe`, `telemetry-latency`, `telemetry-perf`,
+  `presentation-workload`, `policy-observer` and `policy-simulation` succeed.
+- Documentation checks: 55 Markdown files scanned, 0 broken relative links;
+  whitespace/line-ending check clean (`git diff --check` and a CRLF/trailing-space
+  scan over changed files).
+- Checks not run: no Windows execution, ETW/GPU/native behavior, PowerShell
+  launcher tests (no `pwsh` in this session), or Windows x64 publish re-run.
+  Correction scripts still have not executed on Windows.
+- Limitations: managed simulations and macOS builds are not Windows runtime
+  evidence. WIN-001 Windows acceptance remains the open gate; PHASE4-001 stays
+  blocked. No native actuation or production wiring exists.
+- Next action: on a Windows host, replace the toolkit while preserving `results`,
+  rerun `Test-Environment.ps1`, then follow START-HERE → telemetry baseline →
+  native baseline and the documented matrices. New implementation tasks base on
+  `development`; promotion to `main` needs explicit authorization.
+- Publication: `development` first published at `d61db95`; this record and the
+  coordination-doc updates follow in the consolidation documentation commit.

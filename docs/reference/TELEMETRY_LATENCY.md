@@ -1,13 +1,14 @@
 # ETW delivery latency investigation and Windows validation
 
-**Integration status (2026-12-02):** merged into
-`integration/telemetry-controller` via `82399a1`; this runbook remains the
+**Integration status (2026-12-02):** merged via
+`integration/telemetry-controller` `82399a1` (retired; content on `development`);
+this runbook remains the
 delivery contract and Windows validation procedure. Windows acceptance is still
 pending.
 
 Implementation date: 2026-12-02. Base: measurement-age fix
 `789e254c5a269d0f39e8819710f5b0765c3f5888`. Branch:
-`development/low-latency-telemetry`. This is a collection/measurement change;
+`development/low-latency-telemetry` (retired; commit `bd7c4f4`). This is a collection/measurement change;
 no Phase 3 controller, native settings change or capture restart is added.
 Windows acceptance is **pending**. No Windows latency percentile is available.
 

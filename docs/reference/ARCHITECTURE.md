@@ -9,13 +9,15 @@ application/main analysis, not the union of feature branches. The code baseline
 `6d3b4f503b1e87b99c6efcfc11897893481b2a18` includes the isolated Phase 1 probe;
 main later advanced to `e964920` through a documentation-only merge, and its
 production frontend still matches that analyzed baseline. The INT-001 collector
-integration (`integration/telemetry-controller`) replaces section 3's telemetry on
-that unmerged branch; the pure-policy implementation remains unmerged and absent
-from both main and the integration branch. Use [PROJECT_STATE.md](../PROJECT_STATE.md)
+integration (retired `integration/telemetry-controller`; content consolidated on
+`development` 2026-12-03) replaces section 3's telemetry on
+that line; the pure-policy implementation remains absent from main but is
+consolidated on `development`. Use [PROJECT_STATE.md](../PROJECT_STATE.md)
 for exact branch heads and [the reconciliation section below](#cross-branch-architecture-and-reconciliation)
 before applying any baseline defect or “proposed” statement to a feature branch.
 
-Delivery update: `integration/telemetry-controller` integrates Phase 2, the
+Delivery update: the retired `integration/telemetry-controller` (content on
+`development`) integrates Phase 2, the
 measurement-age fix `789e254` and low-latency `bd7c4f4`. Section 3 now describes
 explicit flushing and separate provisional/confirmed views. [Investigation and
 Windows runbook](./TELEMETRY_LATENCY.md) record official/upstream evidence,

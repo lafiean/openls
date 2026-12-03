@@ -87,6 +87,42 @@ output FPS is not evidence of lower input latency.
 7. Push to `origin` (lafiean/openls), not `upstream` (Jossec101/openls). Use focused
    branches/PRs and scoped commits; never put tokens in remote URLs.
 
+## Permanent branch model
+
+The repository keeps exactly two permanent branches:
+
+- `main` — stable, reviewed, appropriately validated releases. Changes arrive only
+  through an authorized promotion.
+- `development` — the consolidated active implementation and experimental
+  functionality. All integrated phase, integration, testing and documentation work
+  lives here.
+
+Rules:
+
+1. `development` is the default base for new implementation tasks. Branch from
+   its current head, not from a historical feature branch.
+2. A single agent may work directly on `development` when no conflicting task is
+   active. Claim the task in [ACTIVE_TASKS](./docs/ACTIVE_TASKS.md) first.
+3. Concurrent agents use temporary `feature/*` or `fix/*` branches in separate
+   worktrees. Never share a working tree between simultaneous editors.
+4. Completed tasks undergo independent review before integration into
+   `development`.
+5. Delete temporary branches after successful integration and ancestry
+   verification (`git merge-base --is-ancestor <branch> development`).
+6. Promote reviewed and appropriately validated functionality from `development`
+   to `main` only with explicit authorization. Consolidation, integration review
+   and passing branch-local suites do not authorize promotion.
+7. Preserve exact historical evidence — commits, SHAs, test conditions and
+   observations — in the documentation rather than keeping obsolete branches
+   alive. Retired branch names in historical records refer to commits that remain
+   reachable from `development` or `main`; cite the pinned commit.
+8. Agents inspect the two permanent branches and relevant task history. Do not
+   reload every historical branch; use [BRANCH_AUDIT](./docs/reference/BRANCH_AUDIT.md)
+   and the pinned commit references instead.
+
+Branch retirement requires ancestry verification before every deletion, and never
+uses force-push or history rewrite. `upstream` remains read-only.
+
 ## Checks and hygiene
 
 [openls.csproj](./openls/openls.csproj) targets .NET 10 Windows x64 with no package

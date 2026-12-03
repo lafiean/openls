@@ -21,10 +21,12 @@ cross-subsystem rows it triggers.
 If a Tier 1 summary and Tier 2 reference disagree, the reference at its stated
 commit wins. The Phase 2, delivery and Phase 3 runbooks are now in Tier 2 with
 their branch provenance. The WIN-001 Windows toolkit (workload, launchers and
-package) is documented in Tier 2 and is prepared but not Windows-executed. Phase 3 is integrated on `integration/telemetry-controller`
-(INT-002) but that branch is still unmerged to main; the runbook records its
+package) is documented in Tier 2 and is prepared but not Windows-executed. Phase 3 is
+integrated on `development` (INT-002) — the branch is the consolidated active
+implementation, not merged to main; the runbook records its
 pre-reconciliation contract and [POLICY](./subsystems/POLICY.md) records the
-current one.
+current one. `main` is the stable release line; promotion requires explicit
+authorization ([AGENTS](../AGENTS.md#permanent-branch-model)).
 
 ## Routing matrix
 

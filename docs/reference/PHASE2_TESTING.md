@@ -1,7 +1,8 @@
 # Phase 2 telemetry contract and validation
 
-**Integration status (2026-12-02):** merged into
-`integration/telemetry-controller` via `74ac748`; the content below remains the
+**Integration status (2026-12-02):** merged via
+`integration/telemetry-controller` `74ac748` (retired; content on `development`);
+the content below remains the
 Phase 2 contract and Windows runbook. The low-latency follow-up adds the current
 collection architecture. No Windows acceptance has been performed.
 

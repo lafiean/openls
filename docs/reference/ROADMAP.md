@@ -72,8 +72,10 @@ backend or native support would be a separate scope decision.
 ## Phase 2: Make telemetry trustworthy
 
 Status: Phase 2, the measurement-age fix and the low-latency collector are
-integrated on `integration/telemetry-controller` (INT-001, unmerged to main) with
-`PASS: 150` telemetry and `PASS: 1358` delivery checks. Windows acceptance remains
+integrated on `development` (INT-001; delivered via the retired
+`integration/telemetry-controller`) with
+`PASS: 150` telemetry and `PASS: 1358` delivery checks; INT-002 later raises the
+counts below. Windows acceptance remains
 pending. This proceeds independently of the native capability experiments; it does
 not close Phase 1. See [branch-specific contracts/results](../PROJECT_STATE.md#development-phases-and-reported-checks)
 and the [Phase 2](./PHASE2_TESTING.md) / [delivery](./TELEMETRY_LATENCY.md)
@@ -110,8 +112,9 @@ frame counting and correct failure-state propagation.
 
 ## Phase 3: Build a pure responsiveness policy
 
-Status: implemented and reconciled on `integration/telemetry-controller` (INT-002,
-`1d5f220` merge + `302a82c` contract), **not merged to main**. The policy reads
+Status: implemented and reconciled on `development` (INT-002,
+`1d5f220` merge + `302a82c` contract; delivered via the retired
+`integration/telemetry-controller`), **not on main**. The policy reads
 confirmed measurements and a separately aged, protective-only provisional input;
 it has no frontend/native wiring. See
 [policy contract](../subsystems/POLICY.md), the pre-reconciliation

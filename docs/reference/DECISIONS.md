@@ -40,8 +40,9 @@ below; this summary preserves their IDs and evidence scope.
 ## Telemetry and policy decisions
 
 The following summarize existing branch decisions. D-019..D-025 and D-030..D-033
-are integrated on `integration/telemetry-controller`; D-026..D-028 remain
-Phase 3 policy work on their unmerged branch. See the original
+are integrated on `development` (delivered via the retired
+`integration/telemetry-controller`); D-026..D-028 are Phase 3 policy work,
+consolidated there too. See the original
 [Phase 2/age decision record](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/docs/DECISIONS.md),
 [Phase 3 record](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/DECISIONS.md),
 and [low-latency record](https://github.com/lafiean/openls/blob/bd7c4f4cbb207cae02f8d623f85776f5740c2ee9/docs/DECISIONS.md).
@@ -140,7 +141,8 @@ open.
   `experiments/policy-simulation` are committed alongside `153` telemetry, `1370`
   delivery and `4532` policy assertions. These are managed simulations and
   packaging checks, not Windows ETW, GPU, delivery or input-latency evidence.
-- The controller is not wired into production; the branch is not merged to main.
+- The controller is not wired into production; the content is not on main
+  (consolidated on `development`).
   Native actuation, strict caps and Windows response budgets remain Phase 4/6
   gates.
 

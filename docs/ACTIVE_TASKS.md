@@ -12,12 +12,24 @@ limitations, and next action. Do not delete history.
 
 | ID | Task / owner | Branch / base | Scope | Depends / blockers | Next action |
 |---|---|---|---|---|---|
-| WIN-001-C1 | Windows toolkit launcher correction — Copilot SDK agent 2026-12-03 (start `d2fbf54`) | `testing/win001-toolkit` (same branch; no merge) | Fix empty `-ArgumentList`, unreliable exit codes, argument quoting and process cleanup in `tools/win001/scripts`; add launcher regression test; refresh package/manifests/provenance | Windows host evidence from WIN-001 initial session | Re-run `Test-Environment.ps1` on Windows after replacing the package; report launcher self-test and tool smoke results |
-| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `testing/win001-toolkit` from INT-002 `d70a5aa` (package: `artifacts/win001-toolkit.zip`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; WIN-001-C1 package delivered (`ca3ae2f`) | Rerun `Test-Environment.ps1` with the corrected package, then execute START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
-| PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, unmerged), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
+| CONSOLIDATION-001 | Repository consolidation — Copilot SDK agent 2026-12-03 (start `d61db95`) | `development` (from `testing/win001-toolkit` tip `d61db95`; no change to `main` `be23501`) | Create permanent `development` from integrated history, adapt coordination docs to the two-branch model, retire redundant refs after ancestry verification | None; all candidate branches verified ancestors of `d61db95` | Complete (see below); no feature behavior added |
+| WIN-001-C1 | Windows toolkit launcher correction — Copilot SDK agent 2026-12-03 (start `d2fbf54`) | `development` (content was delivered on now-retired `testing/win001-toolkit`; launcher fix `ca3ae2f`) | Fix empty `-ArgumentList`, unreliable exit codes, argument quoting and process cleanup in `tools/win001/scripts`; add launcher regression test; refresh package/manifests/provenance | Windows host evidence from WIN-001 initial session | Re-run `Test-Environment.ps1` on Windows after replacing the package; report launcher self-test and tool smoke results |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `development` (toolkit content at `d61db95`; prepared from INT-002 `d70a5aa`; package: `artifacts/win001-toolkit.zip`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; WIN-001-C1 package delivered (`ca3ae2f`) | Rerun `Test-Environment.ps1` with the corrected package, then execute START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
+| PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, now on `development`), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
 
-**Recently completed:** WIN-001-C1 launcher correction (Copilot SDK agent,
-2026-12-03) delivered `ca3ae2f` on `testing/win001-toolkit` from start `d2fbf54`.
+**Recently completed:** CONSOLIDATION-001 (Copilot SDK agent, 2026-12-03)
+created the permanent `development` branch at `d61db95` (fast-forward of the
+integrated history: Phase 1, Phase 2, measurement-age fix, low-latency collector,
+Phase 3, INT-001, INT-002, WIN-001 toolkit and WIN-001-C1) and published it on
+origin. All eleven candidate refs were verified ancestors before retirement;
+`main` remains `be23501`. No feature behavior, native actuation or promotion to
+main was added. Regression/build/link checks and the retained inventory:
+[BRANCH_AUDIT](./reference/BRANCH_AUDIT.md#consolidation-2026-12-03); handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#repository-consolidation-2026-12-03).
+
+WIN-001-C1 launcher correction (Copilot SDK agent,
+2026-12-03) delivered `ca3ae2f` on the retired `testing/win001-toolkit` (content now
+on `development`) from start `d2fbf54`.
 It replaces the captured-tool `Start-Process` path with an owned
 `System.Diagnostics.Process` (empty argument lists omitted, reliable exit codes),
 implements Windows `CommandLineToArgvW` quoting, bounded timeout/process-tree

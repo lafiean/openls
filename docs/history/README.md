@@ -16,6 +16,12 @@ Unmerged branch evidence stays at its immutable source commit (linked from
 [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md)); it is not copied here as current
 fact. Feature code, runbooks, and branch-local docs travel with their branches.
 
+As of the 2026-12-03 consolidation, historical branch names in this archive refer
+to retired refs. Their commits remain reachable from `development` (or `main` for
+main-line records) and are cited by pinned SHA; do not expect
+`origin/<branch-name>` to resolve. See
+[BRANCH_AUDIT](../reference/BRANCH_AUDIT.md#consolidation-2026-12-03).
+
 ## Files
 
 | File | Contents |
