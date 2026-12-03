@@ -22,7 +22,7 @@ package, manifest/provenance and sanitized result collector. Check results: `153
 telemetry, `1396` delivery, `4563` policy, `43` combined, `54` probe and `48`
 workload checks, `9` + `6` Python cases; 13 x64 apphosts, manifest and ZIP verify.
 Diagnostic/packaging only: no native call, no production wiring, no merge. Delivery
-commit `d78c20d`; package archive SHA-256 `ad021e22…f90a7` (35.2 MiB). Windows
+commit `a430f02`; package archive SHA-256 `691c20ec…8ff5` (35.2 MiB). Windows
 execution is still WIN-001. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md); handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-toolkit-preparation-2026-12-03).
