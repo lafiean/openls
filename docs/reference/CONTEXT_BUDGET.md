@@ -1,7 +1,8 @@
 # Context budget and measurement method
 
 **Metadata** — Scope: documentation size and loading cost. Status: current,
-measured 2026-12-02. Load: docs maintenance or onboarding-cost review. Related:
+measured 2026-12-02 and re-measured 2026-12-03 (INT-002). Load: docs maintenance
+or onboarding-cost review. Related:
 [INDEX](../INDEX.md), [AGENTS](../../AGENTS.md).
 
 ## Method
@@ -22,6 +23,8 @@ Baseline is the pre-refactor documentation at
 |---|---|---|---|---|
 | AGENTS + index/state/ownership | 144,075 | 36,019 | 18,965 | 4,741 |
 | Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 13,219 | 3,305 |
+| Re-measured after INT-002 (2026-12-03) | — | — | 20,206 | 5,052 |
+| Re-measured reading after AGENTS (2026-12-03) | — | — | 14,460 | 3,615 |
 
 Baseline mandatory set: AGENTS, PROJECT_STATE, BRANCH_AUDIT, ARCHITECTURE,
 ROADMAP, DECISIONS, PROGRESS, README. After set: AGENTS, INDEX, PROJECT_STATE,
@@ -35,9 +38,10 @@ standard; those were treated as the practical floor. The reduction is ~87%.
 ## Task-specific loads
 
 Estimates are ranges: the low end is the routed Tier 0 + Tier 1 material; the high
-end adds the optional deep references or merged runbooks. Phase 2 and delivery
-runbooks are now local reference pages (about 6.1k and 6.3k tokens); still-unmerged
-branch runbooks remain commit-pinned.
+end adds the optional deep references or merged runbooks. Phase 2, delivery and
+Phase 3 runbooks are now local reference pages (about 6.1k, 6.3k and 2.6k tokens);
+the Phase 3 page is the pre-INT-002 contract. Branch documentation that is still
+unmerged to main remains commit-pinned in its provenance notes.
 
 | Task | Before (mandatory + relevant docs) | After (routed) | Reduction |
 |---|---|---|---|

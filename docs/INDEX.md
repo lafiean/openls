@@ -19,9 +19,11 @@ cross-subsystem rows it triggers.
   not current instruction.
 
 If a Tier 1 summary and Tier 2 reference disagree, the reference at its stated
-commit wins. The Phase 2 and delivery runbooks are now in Tier 2 with their branch
-provenance; runbooks for still-unmerged work stay with those branches and are
-cited by commit-pinned URL.
+commit wins. The Phase 2, delivery and Phase 3 runbooks are now in Tier 2 with
+their branch provenance. Phase 3 is integrated on `integration/telemetry-controller`
+(INT-002) but that branch is still unmerged to main; the runbook records its
+pre-reconciliation contract and [POLICY](./subsystems/POLICY.md) records the
+current one.
 
 ## Routing matrix
 
@@ -29,11 +31,11 @@ cited by commit-pinned URL.
 |---|---|---|
 | Onboarding / task start | — | PROJECT_STATE, ACTIVE_TASKS |
 | Telemetry, ETW, FPS | TELEMETRY, VALIDATION | ARCHITECTURE §3; BRANCH_AUDIT; reconciliation review; Phase 2 and delivery runbooks |
-| Policy, controller, bypass | POLICY, INTEGRATION | ARCHITECTURE §4, §9; DECISIONS; ROADMAP 3–4; pinned Phase 3 runbook |
+| Policy, controller, bypass | POLICY, INTEGRATION | ARCHITECTURE §4, §9; DECISIONS; ROADMAP 3–4; local Phase 3 runbook |
 | Native ABI, STA/OLE, capabilities | NATIVE_ENGINE, VALIDATION | ARCHITECTURE §2, §5; PHASE1; probe runbook; README ABI |
 | Branch merge / reconciliation | INTEGRATION, TELEMETRY, POLICY | BRANCH_AUDIT; reconciliation review; DECISIONS; Phase 2 and delivery runbooks |
 | CLI, profile, settings | CONFIGURATION | ARCHITECTURE §6; README options; ROADMAP 5 |
-| Tests / Windows acceptance | VALIDATION | PHASE1; reconciliation review; pinned runbooks |
+| Tests / Windows acceptance | VALIDATION | PHASE1; reconciliation review; local runbooks; integration checks |
 | User-facing behavior | CONFIGURATION | README |
 | Future UI / tray / profiles | UI | ROADMAP; DECISIONS |
 | Provenance / prior handoff | — | PROGRESS_ARCHIVE; PHASE1; pinned branch docs |
@@ -58,7 +60,9 @@ ACTIVE_TASKS and owner confirmation.
 | Testing procedures | [subsystems/VALIDATION](./subsystems/VALIDATION.md) + runbooks |
 | Phase 2 telemetry runbook | [reference/PHASE2_TESTING](./reference/PHASE2_TESTING.md) (provenance `789e254`) |
 | Delivery latency runbook | [reference/TELEMETRY_LATENCY](./reference/TELEMETRY_LATENCY.md) (provenance `bd7c4f4`) |
-| Historical evidence | [history/PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md), [pre-refactor state snapshot](./history/PROJECT_STATE_2026-12-02.md), [reference/PHASE1](./reference/PHASE1.md), pinned branch docs |
+| Phase 3 policy runbook | [reference/PHASE3_TESTING](./reference/PHASE3_TESTING.md) (provenance `728bd8b`; pre-INT-002 contract) |
+| Combined checks / timing simulation | [tests/integration-checks](../tests/integration-checks/Program.cs), [experiments/policy-simulation](../experiments/policy-simulation/Program.cs) |
+| Historical evidence | [history/PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md), [pre-refactor state snapshot](./history/PROJECT_STATE_2026-12-02.md), [reference/PHASE1](./reference/PHASE1.md), branch runbooks |
 | Phases / acceptance | [reference/ROADMAP](./reference/ROADMAP.md) |
 | Branch ancestry / overlaps | [reference/BRANCH_AUDIT](./reference/BRANCH_AUDIT.md) |
 | Reconciliation review (historical; corrected by D-036) | [reference/TELEMETRY_RECONCILIATION_REVIEW](./reference/TELEMETRY_RECONCILIATION_REVIEW.md) |

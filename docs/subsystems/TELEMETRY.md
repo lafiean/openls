@@ -1,8 +1,9 @@
 # Telemetry subsystem
 
 **Metadata** — Scope: ETW FPS measurement and delivery. Status: main legacy path
-current; integrated collector unmerged on `integration/telemetry-controller`.
-Load: telemetry/measurement tasks. Verified 2026-12-02 at the commits below.
+current; integrated collector unmerged on `integration/telemetry-controller`,
+reconciled with policy by INT-002. Load: telemetry/measurement tasks. Verified
+2026-12-02/03 at the commits below.
 Related: [ARCHITECTURE §3](../reference/ARCHITECTURE.md#3-fps-monitoring-and-telemetry),
 [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
 [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
@@ -61,13 +62,23 @@ The age fix adds read-time endpoint age and advancing per-stream event age
 Collector configuration on the branch is a single `DeliveryOptions` contract:
 `ExplicitFlushMilliseconds = 20` (0 disables explicit requests),
 `DrainMilliseconds = 10`, `ProvisionalPublishMilliseconds = 25`,
-`MaximumDeliverySeconds = 0.1`, `BufferKilobytes = 64`, diagnostics off. The
-automatic ETW `FlushTimer` remains one second.
-`DeliveryOptions.Validate(TelemetryOptions)` validates both records together;
-confirmed holdback (`MeasurementDelaySeconds`, adapter default 1.25 s) and
-provisional delivery tolerance (`MaximumDeliverySeconds`, default 0.1 s) stay
-independent per [D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02).
-No policy or controller consumes the provisional view on this branch.
+`MaximumDeliverySeconds = 0.1`, `BufferKilobytes = 64`, diagnostics off.
+`TelemetryOptions.EtwFlushSeconds` (integer 1..60 s, default 1) is the automatic
+ETW `FlushTimer`. `DeliveryOptions.Validate(TelemetryOptions)` validates both
+records together: explicit millisecond flushing is the primary path, the automatic
+timer is the fallback, and disabling the primary requires the automatic period to
+fit inside the delivery tolerance (R-6). Confirmed holdback
+(`MeasurementDelaySeconds`, adapter default 1.25 s) and provisional delivery
+tolerance (`MaximumDeliverySeconds`, default 0.1 s) stay independent per
+[D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02); the
+holdback is structural and flushing cannot shorten it (R-3).
+
+`TelemetryFreshness.AtRead` now requires both freshness budgets explicitly:
+the confirmed measurement-validity age and the provisional age. The silent 0.1 s
+provisional default was removed (R-5), so every consumer states its own contract.
+Policy consumption on the integration branch passes its validated
+`MaximumProvisionalAgeSeconds` and uses provisional numbers only for protection;
+confirmed recovery never depends on the fast view.
 
 The moved runbooks are now local references:
 [Phase 2](../reference/PHASE2_TESTING.md) (branch provenance `789e254`) and
@@ -82,35 +93,39 @@ with the 2026-12-02 correction:
   `MeasurementDelaySeconds` (confirmed holdback) are independent contracts. A
   100 ms provisional tolerance can coexist with a 1.25 s confirmed holdback; do
   not widen the provisional tolerance to match the holdback.
-- R-3: the confirmed endpoint is a fixed holdback that flushing cannot shorten;
-  treat it as a confirmed-latency budget, not a delivery measurement.
-- R-5: `AtRead` keeps a silent provisional-age default (`0.1 s`). The integrated
-  adapter passes `DeliveryOptions.MaximumDeliverySeconds` explicitly; a policy
-  consumer must pass its own budget or use a confirmed-only view. Deferred to
-  INT-002.
-- R-6: Phase 3's integer `EtwFlushSeconds` and the low-latency explicit
-  millisecond flush overlap. The collector branch has no `EtwFlushSeconds`; it
-  uses explicit 20 ms requests with a fixed one-second automatic fallback.
-  Primary/fallback ownership remains an INT-002 requirement; neither setting is
-  evidence of callback completion.
-- R-7: health/loss publication advancing the confirmed endpoint needs an explicit
-  drain-before-publish ordering test. Deferred to INT-002.
+- **R-3 resolved (INT-002).** The confirmed endpoint is a fixed structural holdback
+  that flushing cannot shorten. It is documented and tested as a confirmed-latency
+  budget, separate from the delivery tolerance; a legal budget must cover it (R-4).
+- **R-5 resolved (INT-002).** `AtRead` no longer has a provisional-age default:
+  `maximumProvisionalAgeSeconds` is required, the policy passes its validated
+  separate budget, and zero/non-finite budgets are rejected.
+- **R-6 resolved (INT-002).** `EtwFlushSeconds` is merged into the collector and
+  validated with `DeliveryOptions`: explicit flushing is primary, the automatic
+  timer is the fallback, and a fallback period longer than the delivery tolerance
+  is rejected when explicit flushing is disabled. Neither value is evidence of
+  callback completion.
+- **R-7 resolved (INT-002).** Health and loss publications now freeze one endpoint,
+  drain the eligible pending records while the epoch is healthy, then latch and
+  publish at that same endpoint. A regression test asserts no eligible record is
+  stranded or converted into loss, and that a failed epoch never advances its
+  endpoint over undrained records.
 
 Fresh provisional observations may protectively request bypass ahead of older
 confirmed observations even when those confirmed observations remain valid. They
 never authorize recovery, generation, or increased output targets. Recovery
-requires sufficiently new confirmed evidence following the protective event. A
-controller must not consume provisional data until this precedence is implemented
-and tested. See [D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02).
+requires sufficiently new confirmed evidence following the protective event. This
+precedence is implemented and tested on the integration branch; see
+[D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02) and
+[INTEGRATION](./INTEGRATION.md).
 
 ## Verification
 
 Managed assertion counts by branch: Phase 2 `126`; age fix `150`; low-latency
-`150` telemetry + `1358` delivery. INT-001 reproduced `PASS: 150` telemetry and
-`PASS: 1358` delivery on `integration/telemetry-controller` (no Phase 3 merge, so
-the `153` telemetry count does not apply). The reconciliation review re-ran `150`
-on the age fix, `153` on Phase 3, `150 + 1358` on low-latency, and
-`153 + 1358 + 4449` on a trial merge. Counts are branch-specific, not additive
+`150` telemetry + `1358` delivery; Phase 3 `153` telemetry + `4449` policy. INT-001
+reproduced `150` telemetry and `1358` delivery before Phase 3. After the INT-002
+merge, `integration/telemetry-controller` reproduces `153` telemetry, `1370`
+delivery (three R-6 assertions and R-7 regression checks added), `4532` policy, and
+`34` combined telemetry/policy checks. Counts are branch-specific, not additive
 baselines. Commands and Windows acceptance gates are in [VALIDATION](./VALIDATION.md).
 Simulations and macOS benchmarks do not establish Windows delivery latency, ETW
 attribution, or input latency.

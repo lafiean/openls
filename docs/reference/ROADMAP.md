@@ -110,16 +110,19 @@ frame counting and correct failure-state propagation.
 
 ## Phase 3: Build a pure responsiveness policy
 
-Status: portable policy and deterministic checks exist, **unmerged**, on
-`development/phase3-responsiveness-policy`. It reads confirmed measurements and
-has no frontend/native wiring. See [policy evidence](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/PHASE3_TESTING.md).
-Its implementation is independent of the low-latency branch, sharing only the
-measurement-age fix as base. Reconciliation is required before a controller can
-consume provisional measurements; retain confirmed-only recovery evidence and
-both branches' tests/settings. See [required integration work](./BRANCH_AUDIT.md#reconciliation-required-before-controller-integration).
+Status: implemented and reconciled on `integration/telemetry-controller` (INT-002,
+`1d5f220` merge + `302a82c` contract), **not merged to main**. The policy reads
+confirmed measurements and a separately aged, protective-only provisional input;
+it has no frontend/native wiring. See
+[policy contract](../subsystems/POLICY.md), the pre-reconciliation
+[Phase 3 runbook](./PHASE3_TESTING.md) and the
+[integration record](../subsystems/INTEGRATION.md).
 
-The requirements below remain the acceptance checklist, not a request to recreate
-that implementation. Windows response budgets and native actuation remain open.
+The requirements below are the acceptance checklist. Deterministic policy,
+configuration, recovery-ordering, provisional-precedence and combined-subsystem
+checks pass (`4532` policy + `34` combined), and a deterministic timing simulation
+is committed. Windows response budgets, measured delivery/latency and native
+actuation remain open; simulations are not runtime evidence.
 
 Extract decisions from [AutoFrameGen.cs](../../openls/AutoFrameGen.cs) into logic that
 can run without Windows or the DLL. Inputs should be validated settings, a
@@ -135,6 +138,7 @@ Windows validation:
 
 ```text
 invalid/unsuitable telemetry -> desired bypass; never assume zero FPS
+fresh provisional FPS below the floor -> protective bypass only (never a target)
 native FPS below eligibility floor -> bypass FG
 native FPS sufficient for requested target -> bypass unnecessary interpolation
 otherwise -> request min(target, averaged native FPS * maximum multiplier)

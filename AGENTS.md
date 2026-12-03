@@ -46,9 +46,10 @@ production implementation; begin production changes only under an authorizing ta
 - Preserve behavior outside authorized scope; avoid unrelated rewrites,
   dependencies, capture API changes, and manifest changes.
 - Phase 3 and dual-path telemetry require reconciliation before a controller uses
-  provisional measurements. Provisional data may support conservative protection,
-  never confirmed recovery or increased generation. Estimated caps are not
-  instantaneous native guarantees.
+  provisional measurements. That reconciliation is implemented on the unmerged
+  `integration/telemetry-controller` branch (INT-002); main still has no controller.
+  Provisional data may support conservative protection, never confirmed recovery or
+  increased generation. Estimated caps are not instantaneous native guarantees.
 
 ## Evidence standards
 

@@ -220,15 +220,19 @@ The existing adaptive/fixed policy, native ABI and capture switching are unchang
 
 ### Automatic LSFG3 mode
 
-A separate [Phase 3 pure policy and deterministic checks](docs/PHASE3_TESTING.md)
-now model responsiveness decisions with a configurable measurement-age budget.
+A separate [Phase 3 pure policy and deterministic checks](docs/reference/PHASE3_TESTING.md)
+models responsiveness decisions with explicit confirmed and provisional freshness
+budgets. On the unmerged `integration/telemetry-controller` branch the policy also
+accepts a separately aged, protective-only provisional input: fresh provisional
+evidence may request bypass but never generation, recovery or an increased target.
 This developer library preserves read-time telemetry validity and can reject a
 valid measurement as too old for protective control. Its telemetry windows,
 delivery allowance and policy timing remain experimental and configurable in
 code pending Windows validation. The ETW flush request is also configurable
-through `TelemetryOptions.EtwFlushSeconds`, retaining its one-second default;
-these programmatic options do not add CLI flags. The policy is not enabled in
-the application; the existing mode selector described below remains current behavior.
+through `TelemetryOptions.EtwFlushSeconds`, retaining its one-second default and
+validated against the explicit millisecond flush; these programmatic options do
+not add CLI flags. The policy is not enabled in the application; the existing mode
+selector described below remains current behavior.
 
 Driven by the real (source) framerate:
 

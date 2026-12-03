@@ -1,16 +1,32 @@
 # Pure responsiveness policy
 
+**Metadata** — Scope: Phase 3 policy contract and deterministic checks. Status:
+historical branch runbook (`728bd8b`), superseded for implementation details by
+INT-002 on `integration/telemetry-controller`. Load: policy/tests provenance.
+Related: [POLICY](../subsystems/POLICY.md), [INTEGRATION](../subsystems/INTEGRATION.md),
+[DECISIONS](./DECISIONS.md), [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02).
+
 Implemented on `development/phase3-responsiveness-policy`, based on reviewed
 `fix/telemetry-measurement-age` at `789e254c5a269d0f39e8819710f5b0765c3f5888`.
-The [policy library](../policy/ResponsivenessPolicy.cs) references only the
+The [policy library](../../policy/ResponsivenessPolicy.cs) references only the
 portable measurement library. It is not wired into the Windows application.
 The existing adaptive/fixed selector and capture restart behavior remain current
 application behavior. Phase 4 owns serialized application of verified operations.
 
+**Dated integration note (INT-002).** This runbook describes the pre-reconciliation
+branch. The integration branch merges this policy, adds an explicit provisional
+protection budget, cross-validates the confirmed budget against the holdback
+(R-4), gives the automatic flush timer a validated primary/fallback relationship
+(R-6), and adds a protective-only provisional input. The three-argument
+`TelemetryFreshness.AtRead` example below no longer compiles: the provisional
+budget is required (R-5). Current counts and commands live in
+[VALIDATION](../subsystems/VALIDATION.md); the contract lives in
+[POLICY](../subsystems/POLICY.md).
+
 ## Measurement validity versus decision suitability
 
 Each evaluation captures one monotonic read time and first calls the unchanged
-[read-time freshness guard](../telemetry/TelemetryFreshness.cs), using
+[read-time freshness guard](../../telemetry/TelemetryFreshness.cs), using
 `TelemetryOptions.StaleSeconds`. Measurement failures remain explicit invalid
 states, never numeric zero. The policy separately checks expected target identity,
 health, full selected-window coverage, attribution, finite rate, clock domain,
@@ -107,7 +123,7 @@ dotnet build tests/telemetry-checks -c Release
 dotnet run --project tests/telemetry-checks -c Release --no-build
 ```
 
-The [checks](../tests/policy-checks/Program.cs) cover configuration, fractional
+The [checks](../../tests/policy-checks/Program.cs) cover configuration, fractional
 abstract caps, threshold boundaries, both recovery bands, target saturation,
 cap one, per-evaluation target recalculation, full-window selection, measurement
 validity versus age suitability, exact freshness boundaries, stale and quiet

@@ -2,7 +2,7 @@
 
 **Metadata** — Scope: completed handoffs and delivery records. Status: historical; not current instruction. Load: provenance, prior checks, or handoff context. Related: [PROJECT_STATE](../PROJECT_STATE.md), [history README](./README.md).
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-03.
 
 Repository: [lafiean/openls](https://github.com/lafiean/openls).
 Analyzed application baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
@@ -494,3 +494,59 @@ the behavior they describe.
 - Next action: INT-002 on a branch based on INT-001, under separate
   authorization. INT-001 does not authorize native actuation or protective policy
   implementation.
+
+## INT-002 policy contract reconciliation: 2026-12-03
+
+- Owner/role: Copilot SDK agent (INT-002), single owner for this integration
+  branch. Branch: `integration/telemetry-controller`.
+- Starting base: `origin/integration/telemetry-controller` at `dfd912d`
+  (INT-001 delivery record), itself based on main `be23501`.
+- Implementation commits: `7fe1593` (claim), `1d5f220` (merge Phase 3
+  `728bd8b`), `302a82c` (reconciled telemetry/policy contract). The documentation
+  handoff commit and its remote publication ID are recorded at push time; this
+  entry is amended if local and remote IDs differ. Not merged to main; no PR
+  opened.
+- Scope: managed telemetry and policy integration only. R-1 and R-3..R-7;
+  protective-only provisional input; post-protection confirmed recovery;
+  combined deterministic checks; reproducible timing simulation; documentation
+  reconciliation. No production wiring, capture lifecycle or `Lossless.dll`
+  change. The controller is still absent from the frontend and publish output.
+- Merge resolution: Phase 3's old-path docs were deleted in favour of the modular
+  docs; `docs/PHASE3_TESTING.md` moved to `docs/reference/`; `EtwFps` kept the
+  low-latency buffers/limits and added Phase 3's configurable automatic flush
+  timer. Policy-check project gained the direct telemetry reference (R-1).
+- Contract changes: `AtRead` requires an explicit provisional budget (R-5);
+  `PolicySettings` requires `MaximumProvisionalAgeSeconds` and validates
+  `MaximumMeasurementAgeSeconds >= MeasurementDelaySeconds + SnapshotSeconds`
+  (R-4); fresh provisional below-floor evidence latches a protective bypass that
+  can override valid confirmed generation but can never generate, recover or
+  raise a target; recovery requires an advancing confirmed endpoint and a native
+  present after the protection instant, plus persistence/gap/dwell; manual
+  stop/pause, settings and target epochs clear the latch; explicit flushing is
+  primary and the automatic timer is validated as fallback (R-6); health/loss
+  publications drain to a frozen endpoint before latching/publishing (R-7).
+- Checks run (macOS ARM64, SDK 11.0.100, `DOTNET_ROLL_FORWARD=Major` because only
+  runtime 11.0.0 is installed): `PASS: 153` telemetry; `PASS: 1370` delivery;
+  `PASS: 4532` policy; `PASS: 34` combined telemetry/policy; builds for
+  `openls`, `probe`, `policy`, `tests/policy-checks`, `tests/integration-checks`,
+  `experiments/telemetry-latency`, `experiments/telemetry-perf` and
+  `experiments/policy-simulation`; `dotnet publish openls -c Release -r win-x64
+  --self-contained false -o openls/bin/win-x64`.
+- Simulation (not Windows evidence): 60→20→60 native FPS, 5 ms ticks, 25/100 ms
+  publication, 0.3 s persistence. With a 1.25 s holdback and 0–100 ms delivery
+  delay, provisional protection followed the drop by 50–175 ms and recovery by
+  1800 ms. With 250 ms delivery the provisional view was suppressed and
+  confirmed-only protection took ~1500 ms. With a 0 ms holdback any positive
+  delivery delay failed closed instead of reporting low FPS.
+- Evidence limits: managed simulations, cross-compilation and packaging only. No
+  Windows ETW, GPU, delivery/latency, settings-adoption, capture-continuity or
+  input-latency evidence. SDK 10.0.404 was not reproduced. Simulated response and
+  recovery numbers are not budgets; Q-024 and Windows acceptance remain open.
+- Remaining defects/limitations: no Windows validation of the new precedence or
+  the 1.25 s holdback; no native actuation, strict cap enforcement or
+  capture-preserving bypass; process-aggregate attribution and non-DXGI blind
+  spots unchanged; the legacy selector and its state-ordering defects remain
+  current application behavior; the branch is unmerged.
+- Next action: independent review of `302a82c` and the documentation commit; then
+  WIN-001 Windows capability/delivery acceptance. PHASE4-001 remains blocked on
+  INT-002 review and WIN-001; it requires a new authorizing task.

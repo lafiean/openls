@@ -1,8 +1,9 @@
 # Policy and controller subsystem
 
 **Metadata** — Scope: adaptive FG selection and responsiveness policy. Status:
-legacy logic current on main; pure replacement unmerged. Load: policy/controller
-tasks. Related: [ARCHITECTURE §4/§9](../reference/ARCHITECTURE.md#4-existing-automatic-and-adaptive-logic),
+legacy logic current on main; pure policy integrated with the collector on
+`integration/telemetry-controller` (INT-002), not merged to main. Load:
+policy/controller tasks. Related: [ARCHITECTURE §4/§9](../reference/ARCHITECTURE.md#4-existing-automatic-and-adaptive-logic),
 [DECISIONS](../reference/DECISIONS.md), [ROADMAP Phase 3–4](../reference/ROADMAP.md),
 [INTEGRATION](./INTEGRATION.md), [TELEMETRY](./TELEMETRY.md).
 
@@ -36,11 +37,10 @@ and can remain unapplied; timer evaluations can overlap; pending automatic
 reactivation can conflict with manual stop; optimistic activation can overwrite a
 callback result; shutdown does not await timer callbacks.
 
-## Unmerged pure policy
+## Integrated pure policy (INT-002 branch)
 
-[policy/ResponsivenessPolicy.cs](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/policy/ResponsivenessPolicy.cs)
-on `origin/development/phase3-responsiveness-policy` (`728bd8b`) references only
-the portable telemetry library. It has no timer, shared profile, Windows
+[policy/ResponsivenessPolicy.cs](../../policy/ResponsivenessPolicy.cs) references
+only the portable telemetry library. It has no timer, shared profile, Windows
 dependency, or native call. Inputs: complete immutable settings, previous state,
 measurement snapshot, monotonic clock, explicit user intent, and expected target
 identity. Outputs: next state, reason, optional requested output FPS, and
@@ -52,78 +52,98 @@ caps are abstract calculations with no native conversion or acknowledgment.
 Recovery bands must leave a nonempty eligible band; recovery gaps must be at least
 the publication cadence. Invalid settings throw before new state.
 
-| Precedence | Desired result |
-|---|---|
-| User stopped/paused | Inactive state; clear recovery evidence |
-| Missing/invalid/mismatched telemetry, clock fault, unsuitable age | Bypass; clear recovery |
-| Native FPS below minimum | Protective bypass, ignoring ordinary dwell |
-| Native FPS at or above target | Bypass unnecessary interpolation |
-| Maximum effective multiplier equals one | Bypass; never submit native multiplier one |
-| Recovering outside narrower band | Remain bypassed; clear recovery |
-| Recovering without persistence/dwell | Remain bypassed with waiting reason |
-| Eligible generation | Request `min(target FPS, native FPS * maximum multiplier)` |
+The settings contract now requires two independent freshness budgets:
+
+- `MaximumMeasurementAgeSeconds` (confirmed suitability) must be at least
+  `Telemetry.MeasurementDelaySeconds + Telemetry.SnapshotSeconds` (R-4). A
+  configuration that cannot cover the structural holdback plus one cadence can
+  never leave bypass and is rejected instead of looking legitimate.
+- `MaximumProvisionalAgeSeconds` is explicit, positional and validated; there is no
+  silent default (R-5). It is independent of the confirmed budget and of the
+  confirmed holdback (D-036). It is applied by `TelemetryFreshness.AtRead` together
+  with the collector's delivery/loss gates.
+
+### Desired precedence
+
+| Order | Input | Desired result |
+|---|---|---|
+| 1 | User stopped/paused | Inactive state; clears recovery evidence and the protection anchor |
+| 2 | Clock domain fault/reversal | Bypass; no decision from unreadable time |
+| 3 | Fresh provisional native FPS below minimum | Protective bypass (`ProvisionalProtection`); may override still-valid confirmed generation; never requests output |
+| 4 | Missing/invalid/mismatched confirmed telemetry | Bypass (`TelemetryUnavailable`), even when provisional looks healthy |
+| 5 | Confirmed measurement unsuitable by age | Bypass (`MeasurementTooOld`) |
+| 6 | Confirmed native FPS below minimum | Protective bypass (`BelowNativeFloor`) |
+| 7 | Confirmed native FPS at or above target | Bypass unnecessary interpolation |
+| 8 | Maximum effective multiplier equals one | Bypass; never submit native multiplier one |
+| 9 | Recovering outside narrower band, without persistence/dwell | Remain bypassed with waiting reason |
+| 10 | Recovering after a protective event without newer confirmed evidence | Remain bypassed (`ProtectionRecoveryPending`) |
+| 11 | Eligible generation | Request `min(target FPS, native FPS * maximum multiplier)` |
 
 While generating, the request is recalculated every suitable evaluation, including
 when the nominal mode is unchanged. Exact minimum FPS is eligible; the low recovery
 boundary is inclusive and the saturation recovery boundary exclusive. A bypass is
 a desired FG state, never a request to stop/restart capture. Missing telemetry
-chooses conservative desired bypass, not inferred low FPS.
+chooses conservative desired bypass, not inferred low FPS; a failed trace is never
+a numeric zero.
 
-Recovery requires advancing measurement endpoints and newly observed native
-activity. Repeated reads/publications of the same endpoint, or advancing windows
-containing only old activity, cannot finish recovery. Excessive gaps restart the
-interval; completing dwell also requires an advancing qualifying observation.
-Unsuitable/invalid evidence and protective bypass reset recovery. Settings/target
-changes create a new epoch; stop/pause clears pending recovery; clock reversal and
-regressing endpoints fail conservatively.
+### Provisional protection and post-event recovery (D-036)
 
-Canonical contract and scenarios: commit-pinned
-[Phase 3 testing](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/PHASE3_TESTING.md).
-Decisions D-026..D-028 and D-035 own the accepted direction and field-observed
-operating region.
+A fresh provisional observation whose available native rate is below the minimum
+native FPS latches a protective event: the desired mode becomes bypassed and any
+in-flight recovery evidence is cleared. This is allowed even while confirmed
+evidence remains valid and suitable — precedence is by freshness and purpose, not
+by the confirmed/provisional label. An available provisional number can still
+undercount missing tail events; undercounts may justify conservative protection,
+never recovery or increased generation.
+
+Provisional evidence never independently authorizes generation, recovery, or an
+increased output target. It is not substituted into the request formula, and it
+cannot rescue an unavailable confirmed window or a confirmed floor breach. Reads
+with a fault, delivery uncertainty, stale loss check, expired provisional budget,
+or a mismatched target are ignored.
+
+Each protective observation records the read instant and the then-visible confirmed
+endpoint. Recovery afterwards requires both:
+
+- an advancing confirmed endpoint strictly newer than the protection endpoint, and
+- a last observed native present event newer than the protection instant, and
+- the normal advancing-evidence persistence, gap and dwell rules.
+
+Pre-event confirmed endpoints and pre-event native activity can never complete
+recovery, even if they remain within the confirmed age budget. Repeated reads or
+publications of the same snapshot cannot satisfy persistence. Manual stop/pause, a
+settings change and a target replacement create a new epoch and clear the anchor;
+on resume the ordinary recovery evidence rules apply again.
+
+Threshold oscillation is bounded by this latch: alternating provisional protection
+moves the anchor forward and keeps the desired mode bypassed, so generation can
+only resume after post-anchor confirmed evidence has persisted. A severe drop during
+active generation is therefore a bypass on the next fresh provisional observation,
+not a confirmed-holdback delay.
 
 ## Integration constraints
 
-- INT-001 integrated the collector base on `integration/telemetry-controller`;
-  Phase 3 remains unmerged and based on `789e254`, so INT-002 must merge onto the
-  integration branch and re-run both suites.
-- Phase 3 currently reads confirmed Short/Medium/Long only. Low-latency provisional
-  data has no policy input. A future protective-only input must be separately
-  designed and reconciled. It may request bypass, never generation or recovery.
-- The provisional delivery tolerance and confirmed holdback are independent
-  (R-2 corrected): a 100 ms provisional tolerance can coexist with a 1.25 s
-  confirmed holdback. Do not widen the provisional tolerance to match the
-  holdback. The remaining age/holdback relationships (R-3..R-5) must be validated
-  with the policy so a legal configuration cannot be permanently bypassed or
-  silently adopt a provisional-age default.
-- Add the direct telemetry project reference for `tests/policy-checks` (R-1) when
-  integrating.
-- Preserve confirmed-only recovery evidence, independent age/health/generation
-  precedence, and both branches' tests/settings.
+- INT-001 integrated the collector; INT-002 merged Phase 3 `728bd8b` onto
+  `integration/telemetry-controller`, resolved R-1/R-3..R-7 and added the
+  protective-only provisional input. The branch is **not merged to main**.
+- The policy consumes `ProvisionalMeasurement` only through the freshness guard and
+  only for protection. Confirmed-only recovery evidence is preserved.
+- The provisional delivery tolerance (`DeliveryOptions.MaximumDeliverySeconds`,
+  100 ms default) and the confirmed holdback (`TelemetryOptions.MeasurementDelaySeconds`,
+  1.25 s adapter default) remain independent. Do not widen the provisional tolerance
+  to match the holdback.
 - Native actuation, strict cap enforcement, capture-preserving bypass, and Windows
   response budgets remain Phase 4/6 gates; policy output is not native evidence.
 
-## Protective precedence (corrected contract, not implemented)
-
-This is a proposed contract for INT-002, not current behavior. Precedence is by
-freshness and purpose, not merely by the confirmed/provisional label:
-
-1. A fresh provisional observation indicating a protective condition may request
-   bypass even while an older confirmed observation remains valid.
-2. Provisional evidence never authorizes recovery, generation, or an increased
-   output target.
-3. Recovery requires sufficiently new confirmed evidence following the protective
-   event. Pre-event confirmed evidence cannot complete recovery.
-4. Freshness, event ordering, epochs, and reset behavior must be defined and
-   covered by deterministic tests before native wiring.
-
 ## Verification
 
-Phase 3 reported `4449` policy + `153` telemetry assertions. A later audit found
-the policy-check project failed to build as committed (`CS0234`/`CS0246`) until a
-direct telemetry reference was added, after which all `4449` passed on the audit
-host. A trial merge of Phase 3 into low-latency passed `153 + 1358 + 4449`. These
-are managed results, not Windows behavior. Commands and acceptance gates:
+On `integration/telemetry-controller` after INT-002: `4532` policy checks and `34`
+combined telemetry/policy checks pass, alongside `153` telemetry and `1370`
+delivery checks. The Phase 3 branch's `4449` policy count is preserved and extended;
+the combined suite and the deterministic simulation are new. A reproducible timing
+simulation (`experiments/policy-simulation`) reports simulated protective response
+and recovery under varying delivery delays. These are managed results and
+simulations, not Windows behavior. Commands and acceptance gates:
 [VALIDATION](./VALIDATION.md).
 
 ## Change rules
@@ -132,7 +152,7 @@ are managed results, not Windows behavior. Commands and acceptance gates:
 2. Keep measurement validity separate from decision-age suitability.
 3. Never derive recovery, generation, or increased targets from provisional,
    repeated, or non-advancing evidence; fresh provisional evidence may only
-   protect.
+   protect, and recovery must follow a protective event with new confirmed evidence.
 4. Never equate a desired bypass with capture-off or a proven native action.
 5. Validate settings atomically and define epoch/reset behavior for every input.
 6. Establish measured Windows response budgets before tuning or claiming

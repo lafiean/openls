@@ -15,7 +15,8 @@
 > [INTEGRATION](../subsystems/INTEGRATION.md#reconciliation-items-r-1r-7-r-2-corrected).
 
 
-**Metadata** — Scope: independent Phase 3/low-latency reconciliation review, defects R-1..R-7, trial merge, measured latency. Status: historical review (2026-12-02), preserved as evidence; corrected by D-036. Load: provenance/integration context. Related: [BRANCH_AUDIT](./BRANCH_AUDIT.md), [INTEGRATION](../subsystems/INTEGRATION.md), [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02).
+**Metadata** — Scope: independent Phase 3/low-latency reconciliation review, defects R-1..R-7, trial merge, measured latency. Status: historical review (2026-12-02), preserved as evidence; corrected by D-036
+and implemented by D-037/INT-002. Load: provenance/integration context. Related: [BRANCH_AUDIT](./BRANCH_AUDIT.md), [INTEGRATION](../subsystems/INTEGRATION.md), [D-036](./DECISIONS.md#reconciliation-corrections-2026-12-02).
 
 Review date: **2026-12-02**. Base: `origin/main` at
 `e964920` (PR #2 merged `docs/multi-agent-onboarding`). Reviewer role: local

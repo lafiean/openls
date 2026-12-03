@@ -208,9 +208,19 @@ available, delivery uncertainty, stopped and fault. Full coverage, recent event
 and loss-query evidence, no backlog and no recent delivery/owner stall beyond
 100ms are required for numbers. Delayed delivery suppresses numbers for a full
 short window; reads also age endpoint/event/loss-check evidence. No dynamic
-watermark or recovery/control use is implemented. The old long-window selector
-and console remain confirmed. Neither a successful flush nor a recent QUERY
-acknowledges callback completeness.
+watermark is implemented. On the integration branch the pure policy consumes this
+view only for protective bypass (INT-002); it never supplies recovery, generation
+or a target. The old long-window selector and console remain confirmed. Neither a
+successful flush nor a recent QUERY acknowledges callback completeness.
+
+The integration branch validates flush ownership explicitly: the 20 ms explicit
+request is primary and `TelemetryOptions.EtwFlushSeconds` (default 1 s) is a
+fallback whose period must fit the delivery tolerance when the primary is
+disabled. `TelemetryFreshness.AtRead` requires both the confirmed and provisional
+age budgets; the provisional default was removed (R-5). Health and loss reports
+freeze one endpoint, drain eligible pending records while the epoch is healthy,
+then latch and publish at that same endpoint, so a failure cannot advance the
+confirmed endpoint past undrained records (R-7).
 
 Native and output are **process present-start estimates**, aggregating all swap
 chains. The effective ratio exists only for two valid windows from the same
@@ -511,7 +521,8 @@ heads and path overlaps.
 | [Phase 2 telemetry](./PHASE2_TESTING.md) (from `2e2ef97`/`789e254`) | Replaces section 3's legacy rings on the integration branch: portable monotonic aggregation, bounded event handoff/history, immutable full-window measurements, process/session epochs, provider filtering, explicit health/loss and uniquely owned traces. Integrates snapshots/target binding into the frontend; does not change AutoFrameGen or native application. |
 | [Measurement-age correction](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/telemetry/TelemetryFreshness.cs) | Extends Phase 2 consumption guards to endpoint age and advancing event age. Defaults include 1.25s delivery holdback inside the 2s freshness limit. New publication is not new evidence. Does not accelerate delivery or averaging. |
 | [Dual-path low-latency telemetry](./TELEMETRY_LATENCY.md) (from `bd7c4f4`) | Separate 20ms flush/query worker, dedicated 10ms measurement owner, bounded reorder layer, 25ms provisional delivered-count view, diagnostics/utility. Retains 100ms confirmed publication, 1.25s holdback and read-age guard. Actual Windows latency remains unverified. |
-| [Phase 3 pure policy](https://github.com/lafiean/openls/blob/728bd8b46fc64731edaefda5919a28149e975831/docs/PHASE3_TESTING.md) | Independently descends from age fix. Portable settings/state/intent plus confirmed snapshot produce desired bypass or `min(target, native estimate * cap)`. Independent age suitability, floor/saturation, separate recovery bands/persistence/gaps/dwell. No native calls or frontend wiring; section 4's legacy behavior remains. |
+| [Phase 3 pure policy](./PHASE3_TESTING.md) (from `728bd8b`, merged `1d5f220`) | Independently descends from age fix. Portable settings/state/intent plus confirmed snapshot produce desired bypass or `min(target, native estimate * cap)`. Independent age suitability, floor/saturation, separate recovery bands/persistence/gaps/dwell. |
+| INT-002 policy/telemetry reconciliation (`302a82c`) | Requires an explicit provisional protection budget (R-5), cross-validates the confirmed budget against holdback + cadence (R-4), accepts a separately aged provisional input for bypass only, and requires post-protection confirmed evidence for recovery (D-036/D-037). Health/loss publications drain before publishing (R-7); flush ownership is validated (R-6). No native calls or frontend wiring; section 4's legacy behavior remains. |
 | Phase 4 native application | Still proposed. Must serialize state/settings/native submissions, preserve STA/OLE ownership, invalidate stale session operations and implement only verified native changes. No capture-preserving bypass is established by policy output. |
 
 The two future data/control paths are conceptually:
@@ -519,19 +530,19 @@ The two future data/control paths are conceptually:
 ```text
 Windows ETW -> bounded measurement owner -> confirmed immutable windows
                                       \-> provisional delivered-count view
-confirmed evidence -> existing portable policy -> desired request (unintegrated)
-provisional evidence -> protective policy input (not implemented; reconcile first)
+confirmed evidence -> portable policy -> desired request (unintegrated with native)
+provisional evidence -> protective-only policy input -> desired bypass (no target)
 desired request -> serialized Phase 4 native owner (not implemented)
 ```
 
-**Phase 3 and the low-latency branch require reconciliation before a new
-controller consumes provisional measurements.** Phase 3 currently reads only
-confirmed Short/Medium/Long. The fast view may undercount missing tail events;
-even `Available` status does not certify completeness. A future authorized
-protective path may conservatively request bypass, but it must never use
-provisional observations to prove recovery or increase generation. Confirmed
-recovery must still require fresh, advancing intervals and newly observed native
-activity; repeated reads/publications cannot satisfy persistence.
+**The provisional path is reconciled by INT-002 but remains unwired.** The fast
+view may undercount missing tail events; even `Available` status does not certify
+completeness. The policy may conservatively request bypass from fresh provisional
+evidence, but it never uses provisional observations to prove recovery or increase
+generation. Confirmed recovery after a protective event requires an advancing
+confirmed endpoint and a native present newer than the protection instant;
+repeated reads/publications and pre-event evidence cannot satisfy persistence.
+Windows response budgets and native application remain open.
 
 The [reconciliation matrix](./BRANCH_AUDIT.md#reconciliation-required-before-controller-integration)
 identifies overlapping TelemetryOptions/snapshot/adapter/test changes, seconds

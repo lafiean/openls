@@ -63,7 +63,8 @@ D-030..D-033 text is in [Delivery latency decisions](#delivery-latency-decisions
 
 D-029 is unused at this audit. L's reservation of D-026..D-029 predates discovery
 of P's assigned D-026..D-028; do not reuse those assigned IDs or discard either
-record. [Interface/settings/test reconciliation](./BRANCH_AUDIT.md#reconciliation-required-before-controller-integration)
+record. [D-037](#int-002-reconciliation-implementation-2026-12-03) resolves
+D-026's flush-reconciliation note without changing D-026's meaning. [Interface/settings/test reconciliation](./BRANCH_AUDIT.md#reconciliation-required-before-controller-integration)
 is required before any controller consumes provisional telemetry. Undercounts
 may justify conservative protective bypass, never recovery or increased generation.
 
@@ -114,6 +115,34 @@ independently authorize recovery, generation, or increased output targets. This
 supersedes the R-2 interpretation in the 2026-12-02 reconciliation review, which
 is retained as historical evidence. Native actuation and Windows budgets remain
 open.
+
+## INT-002 reconciliation implementation: 2026-12-03
+
+**D-037 (implements D-036; managed integration, no production wiring):**
+
+- `PolicySettings` requires an explicit provisional protection budget and
+  `MaximumMeasurementAgeSeconds >= MeasurementDelaySeconds + SnapshotSeconds`
+  (R-4). The confirmed holdback remains a structural latency budget that flushing
+  cannot shorten (R-3); the 100 ms provisional tolerance stays independent (R-2).
+- A fresh provisional observation below the minimum native FPS latches a
+  protective bypass that may override older, still-valid confirmed generation. It
+  never generates, recovers or raises a target.
+- Recovery after a protective event requires an advancing confirmed endpoint and
+  a last native present newer than the protection instant, plus the ordinary
+  advancing-evidence persistence, gap and dwell rules. Repeated snapshots,
+  overlapping provisional windows and pre-event evidence cannot recover. Manual
+  stop/pause, settings changes and target replacement clear the latch.
+- `TelemetryFreshness.AtRead` requires the provisional budget (R-5). Explicit
+  millisecond flushing is primary and the automatic `EtwFlushSeconds` timer is the
+  validated fallback (R-6). Health/loss publications drain eligible records to one
+  frozen endpoint before latching and publishing (R-7).
+- Combined `34` telemetry/policy checks and the deterministic
+  `experiments/policy-simulation` are committed alongside `153` telemetry, `1370`
+  delivery and `4532` policy assertions. These are managed simulations and
+  packaging checks, not Windows ETW, GPU, delivery or input-latency evidence.
+- The controller is not wired into production; the branch is not merged to main.
+  Native actuation, strict caps and Windows response budgets remain Phase 4/6
+  gates.
 
 ## Delivery latency decisions
 

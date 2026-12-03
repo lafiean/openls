@@ -41,9 +41,10 @@ dotnet run --project tests/telemetry-checks -c Release
 dotnet run --project experiments/telemetry-perf -c Release
 dotnet build experiments/telemetry-latency -c Release   # integration/low-latency
 
-# Phase 3 branch (needs the R-1 project reference fix):
-dotnet build tests/policy-checks -c Release
-dotnet run --project tests/policy-checks -c Release --no-build
+# Integration branch (INT-002): policy, combined and simulated timing
+dotnet run --project tests/policy-checks -c Release
+dotnet run --project tests/integration-checks -c Release
+dotnet run --project experiments/policy-simulation -c Release
 ```
 
 If only a newer runtime is installed, prefix check runs with
@@ -54,10 +55,13 @@ Recorded counts (branch-specific, not additive): Phase 1 `54` config/scenario +
 `9` Python; Phase 2 `126`; age fix `150`; low-latency `150` + `1358`; Phase 3
 `4449` policy + `153` telemetry. INT-001 reproduced `150` telemetry + `1358`
 delivery on `integration/telemetry-controller` and built/published the frontend,
-probe, telemetry-latency and telemetry-perf projects. The reconciliation review
-re-ran `150` (age), `153` (Phase 3), `150 + 1358` (low-latency), and
-`153 + 1358 + 4449` on a trial merge, after adding the missing policy-check
-reference. Reproduce with SDK 10.0.404/runtime 10.0.15 where possible; later hosts
+probe, telemetry-latency and telemetry-perf projects. INT-002 merged Phase 3 onto
+that branch and reconciled the contracts: `153` telemetry, `1370` delivery
+(three R-6 assertions plus R-7 drain/clock-fault regressions), `4532` policy and
+`34` combined checks pass; the frontend, probe, policy/integration checks,
+telemetry-latency, telemetry-perf and simulation build; Windows x64 publish
+succeeds. The combined project and the simulation are new INT-002 artifacts. The
+reconciliation review's trial-merge counts remain historical evidence. Reproduce with SDK 10.0.404/runtime 10.0.15 where possible; later hosts
 used SDK 11.0.100 with roll-forward and are not a reproduction. Offline builds
 need cached reference packs; cross-publish needs the Windows x64 apphost pack.
 
@@ -112,6 +116,16 @@ Agree numeric response/pacing/overhead/latency budgets from measured baselines
 before accepting defaults. `<100 ms` delivery and ~250 ms protective observation
 are investigation targets, not obtained results. Do not claim seamless bypass or
 strict instantaneous caps without native evidence.
+
+## Simulation limits
+
+`experiments/policy-simulation` and the combined checks share a deterministic
+delivery model. They use a simulated monotonic clock, fixed 5 ms ticks, a modeled
+event-delivery delay and no thread scheduling, ETW buffering, GPU presentation or
+native call. They validate decision ordering and the protective/recovery contracts,
+not Windows response times. Re-run on the published commit; identical input yields
+identical rows. Record any changed parameters rather than treating one row as a
+budget.
 
 ## Documentation validation
 

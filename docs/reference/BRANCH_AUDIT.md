@@ -1,6 +1,6 @@
 # Remote branch audit and integration boundaries
 
-**Metadata** — Scope: ancestry, branch deltas, path overlaps, reconciliation boundaries. Status: current audit, 2026-12-02, plus INT-001 integration update. Load: integration/reconciliation or branch review. Related: [PROJECT_STATE](../PROJECT_STATE.md), [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md).
+**Metadata** — Scope: ancestry, branch deltas, path overlaps, reconciliation boundaries. Status: current audit, 2026-12-02, plus INT-001 and INT-002 integration updates. Load: integration/reconciliation or branch review. Related: [PROJECT_STATE](../PROJECT_STATE.md), [reconciliation review](./TELEMETRY_RECONCILIATION_REVIEW.md).
 
 Verified 2026-12-02 by `git fetch --all --no-prune`, local commit/source inspection,
 and authenticated GitHub branch/PR reads. No branch merge, production edit or
@@ -21,6 +21,20 @@ keeps the modular docs and moved the Phase 2/delivery runbooks to
 `docs/reference/`. Managed checks: `150` telemetry, `1358` delivery, frontend,
 probe, telemetry-latency and telemetry-perf builds, Windows x64 publish. Main
 remains `be23501`; the integration branch is not merged.
+
+## INT-002 reconciliation update: 2026-12-03
+
+On `integration/telemetry-controller` (base `dfd912d`, INT-001), `7fe1593` claims
+INT-002, `1d5f220` merges Phase 3 `728bd8b`, and `302a82c` reconciles the
+telemetry/policy contract; the documentation handoff follows. Phase 3's old-path
+docs (`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md`,
+`docs/PROGRESS.md`) and `docs/PHASE3_TESTING.md` were merged into the modular
+layout; the runbook now lives at [reference/PHASE3_TESTING](./PHASE3_TESTING.md).
+R-1 and R-3..R-7 are resolved and the protective-only provisional input is
+implemented (see [INTEGRATION](../subsystems/INTEGRATION.md)). Managed checks:
+`153` telemetry, `1370` delivery, `4532` policy, `34` combined, Windows x64
+publish. Main remains `be23501`; the branch is not merged. P and L are still not
+ancestors of main.
 
 ## Ref identity and common ancestors
 
@@ -132,6 +146,12 @@ trial was performed. Semantic conflicts also cross files unique to each branch.
 | Confirmation and ordering | Tests feed strict aggregator delayed/burst streams | Bounded reorder layer, equal-timestamp ambiguity, late-event fault and frozen drain endpoint | Keep strict aggregation behind reorder; retain advancing-clock, duplicate/ambiguity, generation, capacity and failure tests. No silent watermark shrinkage. |
 | Test runners/results | 153 telemetry assertions plus 4449 policy assertions | 150 original telemetry assertions, then 1358 separate delivery assertions | Preserve both runner edits and all cases; build/run combined projects and record new counts/results. Prior passes do not prove combined compatibility. Keep simulation scenarios distinct. |
 | Decision/document history | D-026..D-028 and Phase 3 handoffs | D-030..D-033; reserved D-026..D-029 text; stale Phase 3 “not started” status | Retain assigned IDs/history; D-029 is unused at audit. Replace stale summaries with scoped current status; preserve original run conditions and immutable branch links. |
+
+**Dated resolution (INT-002, 2026-12-03):** the boundary rows above describe the
+pre-merge state. Their resolutions are recorded in
+[INTEGRATION](../subsystems/INTEGRATION.md#reconciliation-items-r-1r-7-r-2-corrected)
+and [D-037](./DECISIONS.md#int-002-reconciliation-implementation-2026-12-03). The
+table is retained as historical audit evidence, not current instruction.
 
 Additional discrepancies: main's old telemetry defects are replaced only on T's
 descendants; the age fix reduces no delivery delay; P's response-time audit
