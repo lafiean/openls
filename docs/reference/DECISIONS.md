@@ -144,6 +144,39 @@ open.
   Native actuation, strict caps and Windows response budgets remain Phase 4/6
   gates.
 
+## INT-002 review corrections: 2026-12-03
+
+**D-038 (independent review follow-up; preserves D-036/D-037, no production
+wiring):**
+
+- **Automatic-only diagnostics.** Disabling explicit flushing (`--flush-ms 0`) is a
+  supported confirmed-only diagnostic condition, not a validation error. Automatic
+  delivery cannot meet the 100 ms provisional tolerance, so the collector publishes
+  `ProvisionalStatus.AutomaticOnly` with no rate and `Unavailable` confidence
+  instead of widening the tolerance or implying reliable fast telemetry. Confirmed
+  windows and the documented flush/buffer/confirmed-delay comparison matrix remain
+  valid. Neither a flush request nor automatic-only operation proves callback
+  completion.
+- **Validity-horizon compatibility.** `PolicySettings` requires
+  `Telemetry.StaleSeconds >= MeasurementDelaySeconds + SnapshotSeconds` and
+  `MaximumMeasurementAgeSeconds <= Telemetry.StaleSeconds`. The first rejects a
+  configuration whose confirmed measurements are always stale before they can be
+  read; the second rejects a decision budget the collector will never accept.
+  Explicit bypass-only settings (for example multiplier one) and documented
+  long-window diagnostics remain valid when the horizon covers the holdback.
+- **Evidence-time protection anchors.** A protective event anchors recovery at the
+  provisional publication's evidence time, not the evaluation/read time. Repeated
+  reads or evaluations of one protective publication cannot advance the anchor; a
+  new protective publication advances it monotonically. Recovery therefore needs
+  confirmed native activity after the latest *new* protective evidence, plus the
+  D-037 persistence, gap, dwell and endpoint rules. Overlapping pre/post windows,
+  long averaging windows, zero persistence, brief drops, repeated snapshots and
+  settings/target epochs are covered by deterministic regressions.
+- Managed results only: `153` telemetry, `1396` delivery, `4563` policy and `43`
+  combined checks pass, with builds and Windows x64 publishing. Simulations remain
+  distinct from Windows ETW/GPU/delivery/input-latency evidence; no native call,
+  capture-lifecycle change, production policy wiring or main merge is authorized.
+
 ## Delivery latency decisions
 
 Delivery decisions (2026-12-02, `development/low-latency-telemetry`):

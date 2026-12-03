@@ -281,8 +281,10 @@ and native flush/query overhead still require loaded Windows trials.
    CSV, `.summary.json`, and optional `.responses.json`; existing files are refused.
    Nonzero exit means failed collection/configuration, not a passed trial.
 4. Repeat each condition at least five times with fresh collectors and files.
-   Isolate changes: `--flush-ms 0` keeps automatic one-second delivery;
-   compare 10/20/50/100ms. Compare buffers with `--buffer-kb 4`, `16`, `32`, `64`.
+   Isolate changes: `--flush-ms 0` keeps automatic one-second delivery as a
+   confirmed-only comparison; the provisional columns are then explicitly
+   unavailable (`AutomaticOnly`) and must not be read as fast telemetry. Compare
+   10/20/50/100ms. Compare buffers with `--buffer-kb 4`, `16`, `32`, `64`.
    To also approximate prior owner cadence use `--drain-ms 100 --fast-ms 100`;
    this is an experimental control using the new adapter, not the exact old
    binary. Keep `--confirmed-delay-ms 1250`; smaller values are research trials

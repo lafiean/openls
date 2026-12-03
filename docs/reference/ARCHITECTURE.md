@@ -214,13 +214,17 @@ or a target. The old long-window selector and console remain confirmed. Neither 
 successful flush nor a recent QUERY acknowledges callback completeness.
 
 The integration branch validates flush ownership explicitly: the 20 ms explicit
-request is primary and `TelemetryOptions.EtwFlushSeconds` (default 1 s) is a
-fallback whose period must fit the delivery tolerance when the primary is
-disabled. `TelemetryFreshness.AtRead` requires both the confirmed and provisional
+request is primary and `TelemetryOptions.EtwFlushSeconds` (default 1 s) is the
+fallback. Disabling explicit flushing (`--flush-ms 0`) is a supported
+confirmed-only diagnostic condition; the provisional view reports
+`AutomaticOnly` with no rate rather than pretending the 100 ms tolerance was met
+(D-038). `TelemetryFreshness.AtRead` requires both the confirmed and provisional
 age budgets; the provisional default was removed (R-5). Health and loss reports
 freeze one endpoint, drain eligible pending records while the epoch is healthy,
 then latch and publish at that same endpoint, so a failure cannot advance the
-confirmed endpoint past undrained records (R-7).
+confirmed endpoint past undrained records (R-7). The policy anchors recovery at
+the provisional publication's evidence time, so repeated evaluation cannot
+advance protection without new provisional evidence (D-038).
 
 Native and output are **process present-start estimates**, aggregating all swap
 chains. The effective ratio exists only for two valid windows from the same
@@ -522,7 +526,7 @@ heads and path overlaps.
 | [Measurement-age correction](https://github.com/lafiean/openls/blob/789e254c5a269d0f39e8819710f5b0765c3f5888/telemetry/TelemetryFreshness.cs) | Extends Phase 2 consumption guards to endpoint age and advancing event age. Defaults include 1.25s delivery holdback inside the 2s freshness limit. New publication is not new evidence. Does not accelerate delivery or averaging. |
 | [Dual-path low-latency telemetry](./TELEMETRY_LATENCY.md) (from `bd7c4f4`) | Separate 20ms flush/query worker, dedicated 10ms measurement owner, bounded reorder layer, 25ms provisional delivered-count view, diagnostics/utility. Retains 100ms confirmed publication, 1.25s holdback and read-age guard. Actual Windows latency remains unverified. |
 | [Phase 3 pure policy](./PHASE3_TESTING.md) (from `728bd8b`, merged `1d5f220`) | Independently descends from age fix. Portable settings/state/intent plus confirmed snapshot produce desired bypass or `min(target, native estimate * cap)`. Independent age suitability, floor/saturation, separate recovery bands/persistence/gaps/dwell. |
-| INT-002 policy/telemetry reconciliation (`302a82c`) | Requires an explicit provisional protection budget (R-5), cross-validates the confirmed budget against holdback + cadence (R-4), accepts a separately aged provisional input for bypass only, and requires post-protection confirmed evidence for recovery (D-036/D-037). Health/loss publications drain before publishing (R-7); flush ownership is validated (R-6). No native calls or frontend wiring; section 4's legacy behavior remains. |
+| INT-002 policy/telemetry reconciliation (`302a82c`) | Requires an explicit provisional protection budget (R-5), cross-validates the confirmed budget against holdback + cadence (R-4), accepts a separately aged provisional input for bypass only, and requires post-protection confirmed evidence for recovery (D-036/D-037). Health/loss publications drain before publishing (R-7); flush ownership is validated with automatic-only confirmed-only diagnostics (R-6, D-038); validity-horizon and evidence-time anchor corrections are included (D-038). No native calls or frontend wiring; section 4's legacy behavior remains. |
 | Phase 4 native application | Still proposed. Must serialize state/settings/native submissions, preserve STA/OLE ownership, invalidate stale session operations and implement only verified native changes. No capture-preserving bypass is established by policy output. |
 
 The two future data/control paths are conceptually:

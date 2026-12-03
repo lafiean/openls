@@ -58,9 +58,11 @@ delivery on `integration/telemetry-controller` and built/published the frontend,
 probe, telemetry-latency and telemetry-perf projects. INT-002 merged Phase 3 onto
 that branch and reconciled the contracts: `153` telemetry, `1370` delivery
 (three R-6 assertions plus R-7 drain/clock-fault regressions), `4532` policy and
-`34` combined checks pass; the frontend, probe, policy/integration checks,
-telemetry-latency, telemetry-perf and simulation build; Windows x64 publish
-succeeds. The combined project and the simulation are new INT-002 artifacts. The
+`34` combined checks pass. The independent review follow-up adds the automatic-only
+diagnostic contract, policy/validity-horizon compatibility and recovery-anchor
+regressions: `153` telemetry, `1396` delivery, `4563` policy and `43` combined; the
+frontend, probe, policy/integration checks, telemetry-latency, telemetry-perf and
+simulation build; Windows x64 publish succeeds. The combined project and the simulation are new INT-002 artifacts. The
 reconciliation review's trial-merge counts remain historical evidence. Reproduce with SDK 10.0.404/runtime 10.0.15 where possible; later hosts
 used SDK 11.0.100 with roll-forward and are not a reproduction. Offline builds
 need cached reference packs; cross-publish needs the Windows x64 apphost pack.
@@ -105,7 +107,9 @@ Required gates:
    Treat the 100 ms provisional tolerance and 1.25 s confirmed holdback as
    independent contracts; validate each separately and do not widen the
    provisional tolerance to match the holdback. Validate or reject the 2 s
-   freshness, 25/100 ms publication, and policy age budget.
+   freshness, 25/100 ms publication, and policy age budget. Confirm that the
+   documented `--flush-ms 0` automatic-only condition is treated as confirmed-only
+   (provisional unavailable), not as a failed configuration.
 5. **Continuity and cost.** Test transitions, focus changes, target closure,
    permissions, shutdown, memory/CPU/GPU cost, and long runs. Preserve failed and
    unavailable trials.

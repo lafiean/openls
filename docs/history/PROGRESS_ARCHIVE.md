@@ -550,3 +550,48 @@ the behavior they describe.
 - Next action: independent review of `302a82c` and the documentation commit; then
   WIN-001 Windows capability/delivery acceptance. PHASE4-001 remains blocked on
   INT-002 review and WIN-001; it requires a new authorizing task.
+
+## INT-002 independent review corrections: 2026-12-03
+
+- Owner/role: Copilot SDK agent (INT-002 review follow-up), unmerged
+  `integration/telemetry-controller`.
+- Starting commit: `6fdda71` (published INT-002 delivery). Corrections:
+  `cb4b338`; documentation commit follows. No merge to main, no production
+  wiring, no native call, no capture-lifecycle change.
+- Finding 1 (automatic-only diagnostics rejected): `DeliveryOptions` no longer
+  requires the automatic flush period to fit the 100 ms provisional tolerance.
+  `--flush-ms 0` validates again as a confirmed-only condition; the provisional
+  view reports `ProvisionalStatus.AutomaticOnly`, no rate and `Unavailable`
+  confidence. The tolerance is unchanged. All documented flush (0/10/20/50/100),
+  buffer (4/16/32/64) and confirmed-delay 1250 ms comparison configurations are
+  accepted by tests.
+- Finding 2 (policy/validity horizon): `PolicySettings.Validate` now requires
+  `Telemetry.StaleSeconds >= MeasurementDelaySeconds + SnapshotSeconds` and
+  `MaximumMeasurementAgeSeconds <= Telemetry.StaleSeconds`. Always-stale
+  (structurally impossible generation) and unusable-budget configurations throw;
+  explicit bypass-only settings (multiplier one) and long-window diagnostics with
+  a covering horizon remain valid.
+- Finding 3 (anchor and recovery): the protection anchor is the provisional
+  publication's evidence time, not the evaluation time. Repeated reads/evaluations
+  of one publication no longer advance it; a new protective publication advances
+  it monotonically. Regressions added for overlapping pre/post-protection windows,
+  long averaging windows, zero recovery persistence, brief single-publication
+  drops, repeated identical protective snapshots, and settings/target epochs
+  during protection.
+- Checks (macOS ARM64, SDK 11.0.100, `DOTNET_ROLL_FORWARD=Major`): `PASS: 153`
+  telemetry; `PASS: 1396` delivery; `PASS: 4563` policy; `PASS: 43` combined;
+  builds for `openls`, `probe`, `policy`, both check runners, telemetry-latency,
+  telemetry-perf and policy-simulation; Windows x64 publish with no policy
+  assembly in the output. Simulation adds automatic-only rows: confirmed
+  protection ~200 ms with no holdback, ~1500 ms with a 1.25 s holdback; a 0 ms
+  holdback with 100 ms delivery fails closed.
+- Evidence limits: managed simulations, cross-compilation and packaging only. No
+  Windows ETW/GPU/delivery/input-latency evidence. The 1.25 s confirmed holdback
+  still dominates confirmed-only response; Q-024 remains open. SDK 10.0.404 was
+  not reproduced.
+- Remaining defects: controller unwired; no native actuation, strict cap or
+  capture-preserving bypass; process-aggregate attribution/non-DXGI blind spots;
+  legacy selector defects; branch unmerged.
+- Next action: WIN-001 Windows capability/delivery acceptance, including the
+  documented `--flush-ms 0` confirmed-only comparison. PHASE4-001 remains blocked
+  on WIN-001, native capability evidence and a new authorizing task.

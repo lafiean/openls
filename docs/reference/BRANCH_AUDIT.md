@@ -25,14 +25,15 @@ remains `be23501`; the integration branch is not merged.
 ## INT-002 reconciliation update: 2026-12-03
 
 On `integration/telemetry-controller` (base `dfd912d`, INT-001), `7fe1593` claims
-INT-002, `1d5f220` merges Phase 3 `728bd8b`, and `302a82c` reconciles the
-telemetry/policy contract; the documentation handoff follows. Phase 3's old-path
+INT-002, `1d5f220` merges Phase 3 `728bd8b`, `302a82c` reconciles the
+telemetry/policy contract and `cb4b338` applies the independent-review
+corrections; corresponding documentation commits follow. Phase 3's old-path
 docs (`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md`,
 `docs/PROGRESS.md`) and `docs/PHASE3_TESTING.md` were merged into the modular
 layout; the runbook now lives at [reference/PHASE3_TESTING](./PHASE3_TESTING.md).
 R-1 and R-3..R-7 are resolved and the protective-only provisional input is
 implemented (see [INTEGRATION](../subsystems/INTEGRATION.md)). Managed checks:
-`153` telemetry, `1370` delivery, `4532` policy, `34` combined, Windows x64
+`153` telemetry, `1396` delivery, `4563` policy, `43` combined, Windows x64
 publish. Main remains `be23501`; the branch is not merged. P and L are still not
 ancestors of main.
 

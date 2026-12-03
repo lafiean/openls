@@ -65,9 +65,11 @@ Collector configuration on the branch is a single `DeliveryOptions` contract:
 `MaximumDeliverySeconds = 0.1`, `BufferKilobytes = 64`, diagnostics off.
 `TelemetryOptions.EtwFlushSeconds` (integer 1..60 s, default 1) is the automatic
 ETW `FlushTimer`. `DeliveryOptions.Validate(TelemetryOptions)` validates both
-records together: explicit millisecond flushing is the primary path, the automatic
-timer is the fallback, and disabling the primary requires the automatic period to
-fit inside the delivery tolerance (R-6). Confirmed holdback
+records together: explicit millisecond flushing is the primary path and the
+automatic timer is the fallback. Disabling explicit flushing (`--flush-ms 0`) is a
+supported confirmed-only diagnostic mode: the provisional view reports
+`AutomaticOnly` with no number and `Unavailable` confidence, and its 100 ms
+tolerance is neither met nor widened (R-6 review correction). Confirmed holdback
 (`MeasurementDelaySeconds`, adapter default 1.25 s) and provisional delivery
 tolerance (`MaximumDeliverySeconds`, default 0.1 s) stay independent per
 [D-036](../reference/DECISIONS.md#reconciliation-corrections-2026-12-02); the
@@ -99,11 +101,13 @@ with the 2026-12-02 correction:
 - **R-5 resolved (INT-002).** `AtRead` no longer has a provisional-age default:
   `maximumProvisionalAgeSeconds` is required, the policy passes its validated
   separate budget, and zero/non-finite budgets are rejected.
-- **R-6 resolved (INT-002).** `EtwFlushSeconds` is merged into the collector and
-  validated with `DeliveryOptions`: explicit flushing is primary, the automatic
-  timer is the fallback, and a fallback period longer than the delivery tolerance
-  is rejected when explicit flushing is disabled. Neither value is evidence of
-  callback completion.
+- **R-6 resolved and corrected by review.** `EtwFlushSeconds` is merged into the
+  collector and validated with `DeliveryOptions`: explicit flushing is primary and
+  the automatic timer is the fallback. Automatic-only operation is accepted as a
+  confirmed-only diagnostic condition (the documented `--flush-ms 0` Windows
+  comparison); the collector publishes `ProvisionalStatus.AutomaticOnly` with no
+  rate, so it never claims the 100 ms provisional tolerance was met. The tolerance
+  is not widened. Neither value is evidence of callback completion.
 - **R-7 resolved (INT-002).** Health and loss publications now freeze one endpoint,
   drain the eligible pending records while the epoch is healthy, then latch and
   publish at that same endpoint. A regression test asserts no eligible record is
@@ -125,7 +129,10 @@ Managed assertion counts by branch: Phase 2 `126`; age fix `150`; low-latency
 reproduced `150` telemetry and `1358` delivery before Phase 3. After the INT-002
 merge, `integration/telemetry-controller` reproduces `153` telemetry, `1370`
 delivery (three R-6 assertions and R-7 regression checks added), `4532` policy, and
-`34` combined telemetry/policy checks. Counts are branch-specific, not additive
+`34` combined telemetry/policy checks. The INT-002 review follow-up adds the
+automatic-only diagnostic contract, the stale-horizon policy check and recovery
+anchor regressions: `153` telemetry, `1396` delivery, `4563` policy and `43`
+combined. Counts are branch-specific, not additive
 baselines. Commands and Windows acceptance gates are in [VALIDATION](./VALIDATION.md).
 Simulations and macOS benchmarks do not establish Windows delivery latency, ETW
 attribution, or input latency.

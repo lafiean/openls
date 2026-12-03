@@ -19,7 +19,8 @@ INT-001 delivered `integration/telemetry-controller` from main `be23501`, with
 merge commits `74ac748` (age fix `789e254`, containing Phase 2 `2e2ef97`) and
 `82399a1` (low-latency `bd7c4f4`), documentation `3423ea4`, and delivery record
 `dfd912d`. INT-002 continues on that branch: claim `7fe1593`, Phase 3 merge
-`1d5f220`, reconciled contract `302a82c`, followed by documentation `2e4c564` and this record commit.
+`1d5f220`, reconciled contract `302a82c`, followed by documentation `2e4c564`, the independent-review
+corrections `cb4b338`, their documentation commit and this record commit.
 The branch is published on origin and remains **not merged to main**. Upstream:
 `main` `a382695`, `openls-hdr` `ecb34f5` (not integrated). Local backup refs are
 provenance, not deliveries.
@@ -108,6 +109,32 @@ treat those numbers as budgets.
 
 INT-002 changed no production wiring, capture lifecycle or `Lossless.dll`; the
 legacy selector remains current application behavior.
+
+### Independent review follow-up: 2026-12-03
+
+An independent review accepted the reconciliation and required three corrections,
+implemented in `cb4b338` under
+[D-038](./reference/DECISIONS.md#int-002-review-corrections-2026-12-03):
+
+1. Automatic-only ETW delivery (`--flush-ms 0`) is accepted again as a
+   confirmed-only diagnostic condition; the provisional view reports
+   `AutomaticOnly` with no rate, and the 100 ms tolerance is neither met nor
+   widened. The documented flush/buffer/confirmed-delay comparison matrix
+   validates.
+2. `PolicySettings` now requires the validity horizon to cover
+   `MeasurementDelaySeconds + SnapshotSeconds` and the decision budget to fit
+   inside `Telemetry.StaleSeconds`; always-stale and unusable-budget configurations
+   are rejected while bypass-only and long-window diagnostics stay valid.
+3. The protection anchor is the provisional publication's evidence time; repeated
+   reads or evaluations cannot advance it, while a new protective publication does.
+   Recovery regressions cover overlapping windows, long averaging, zero
+   persistence, brief drops, repeated snapshots and settings/target epochs.
+
+Follow-up checks: `153` telemetry, `1396` delivery, `4563` policy, `43` combined;
+builds and Windows x64 publish. The simulation adds automatic-only rows (confirmed
+protection ~200 ms with no holdback, ~1500 ms with a 1.25 s holdback; a 0 ms
+holdback with 100 ms delivery fails closed). Managed simulations only. The branch
+remains unmerged and unwired; WIN-001 is the next authorized work.
 
 ## Evidence vocabulary
 

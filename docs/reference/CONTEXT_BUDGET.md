@@ -25,6 +25,8 @@ Baseline is the pre-refactor documentation at
 | Reading after AGENTS (index + state + ownership) | 124,388 | 31,097 | 13,219 | 3,305 |
 | Re-measured after INT-002 (2026-12-03) | — | — | 20,206 | 5,052 |
 | Re-measured reading after AGENTS (2026-12-03) | — | — | 14,460 | 3,615 |
+| After INT-002 review follow-up (2026-12-03) | — | — | 22,237 | 5,559 |
+| Reading after AGENTS at review follow-up (2026-12-03) | — | — | 16,355 | 4,089 |
 
 Baseline mandatory set: AGENTS, PROJECT_STATE, BRANCH_AUDIT, ARCHITECTURE,
 ROADMAP, DECISIONS, PROGRESS, README. After set: AGENTS, INDEX, PROJECT_STATE,

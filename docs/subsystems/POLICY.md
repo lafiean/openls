@@ -62,6 +62,13 @@ The settings contract now requires two independent freshness budgets:
   silent default (R-5). It is independent of the confirmed budget and of the
   confirmed holdback (D-036). It is applied by `TelemetryFreshness.AtRead` together
   with the collector's delivery/loss gates.
+- The decision budget must also be compatible with the measurement validity
+  horizon (`Telemetry.StaleSeconds`): `StaleSeconds >= MeasurementDelaySeconds +
+  SnapshotSeconds` and `MaximumMeasurementAgeSeconds <= StaleSeconds` (review
+  correction). Otherwise every confirmed window is already stale at read time, or
+  the policy declares an age the collector will never accept. Explicit bypass-only
+  settings (for example multiplier one) and documented long-window diagnostics stay
+  valid when their horizon covers the holdback.
 
 ### Desired precedence
 
@@ -69,7 +76,7 @@ The settings contract now requires two independent freshness budgets:
 |---|---|---|
 | 1 | User stopped/paused | Inactive state; clears recovery evidence and the protection anchor |
 | 2 | Clock domain fault/reversal | Bypass; no decision from unreadable time |
-| 3 | Fresh provisional native FPS below minimum | Protective bypass (`ProvisionalProtection`); may override still-valid confirmed generation; never requests output |
+| 3 | Fresh provisional native FPS below minimum (`Available` only) | Protective bypass (`ProvisionalProtection`); may override still-valid confirmed generation; never requests output |
 | 4 | Missing/invalid/mismatched confirmed telemetry | Bypass (`TelemetryUnavailable`), even when provisional looks healthy |
 | 5 | Confirmed measurement unsuitable by age | Bypass (`MeasurementTooOld`) |
 | 6 | Confirmed native FPS below minimum | Protective bypass (`BelowNativeFloor`) |
@@ -102,12 +109,20 @@ cannot rescue an unavailable confirmed window or a confirmed floor breach. Reads
 with a fault, delivery uncertainty, stale loss check, expired provisional budget,
 or a mismatched target are ignored.
 
-Each protective observation records the read instant and the then-visible confirmed
-endpoint. Recovery afterwards requires both:
+Each protective observation records the **provisional publication's evidence
+time** (not the evaluation time) and the then-visible confirmed endpoint. Repeated
+reads or evaluations of the same provisional publication therefore cannot advance
+the anchor; only a new protective publication does, monotonically. This mirrors
+the recovery rule that observation time is never evidence (D-038). Recovery afterwards
+requires all of:
 
 - an advancing confirmed endpoint strictly newer than the protection endpoint, and
-- a last observed native present event newer than the protection instant, and
+- a last observed native present event newer than the protection anchor, and
 - the normal advancing-evidence persistence, gap and dwell rules.
+
+Automatic-only delivery (`--flush-ms 0`) never supplies provisional evidence: the
+view is `AutomaticOnly` with no rate, so protection comes only from confirmed
+evidence.
 
 Pre-event confirmed endpoints and pre-event native activity can never complete
 recovery, even if they remain within the confirmed age budget. Repeated reads or
@@ -137,10 +152,12 @@ not a confirmed-holdback delay.
 
 ## Verification
 
-On `integration/telemetry-controller` after INT-002: `4532` policy checks and `34`
-combined telemetry/policy checks pass, alongside `153` telemetry and `1370`
-delivery checks. The Phase 3 branch's `4449` policy count is preserved and extended;
-the combined suite and the deterministic simulation are new. A reproducible timing
+On `integration/telemetry-controller` after the INT-002 review follow-up: `4563`
+policy checks and `43` combined telemetry/policy checks pass, alongside `153`
+telemetry and `1396` delivery checks. The Phase 3 branch's `4449` policy count is
+preserved and extended; the combined suite and the deterministic simulation are
+new. The follow-up adds automatic-only, stale-horizon and recovery-anchor
+regressions. A reproducible timing
 simulation (`experiments/policy-simulation`) reports simulated protective response
 and recovery under varying delivery delays. These are managed results and
 simulations, not Windows behavior. Commands and acceptance gates:
