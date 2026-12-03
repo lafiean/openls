@@ -120,10 +120,10 @@ scripts' actual Windows execution remain pending.
 
 Local build (ignored by Git):
 
-- delivery commit: `a430f02` (branch `testing/win001-toolkit`, clean tree)
+- delivery commit: `427f0ab` (branch `testing/win001-toolkit`, clean tree)
 - folder: `artifacts/win001-toolkit/` (272 files, 79.8 MiB uncompressed)
-- archive: `artifacts/win001-toolkit.zip` (36,903,333 bytes / 35.2 MiB,
-  SHA-256 `691c20ec2fec553e99776d9665325cdae10d8efa5bd2c156ef749037a0b78ff5`)
+- archive: `artifacts/win001-toolkit.zip` (36,903,729 bytes / 35.2 MiB,
+  SHA-256 `24609708fd5b828b42ff7f4feffa1299164670420d31ec1ee0a8bbaf16695124`)
 - manifest: `MANIFEST.sha256.json`; provenance: `PROVENANCE.json`
 
 The archive/folder name is a local delivery artifact; do not commit compiled

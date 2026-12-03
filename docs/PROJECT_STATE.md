@@ -160,7 +160,7 @@ change and no main merge.
   packaging. A passing native baseline gates settings-change trials.
 - All 13 tools publish self-contained for Windows x64 into a shared runtime folder
   (79.8 MiB uncompressed, 35.2 MiB ZIP). `PROVENANCE.json` and a SHA-256 manifest
-  are generated. Delivery commit `a430f02`; archive SHA-256 `691c20ec…8ff5`.
+  are generated. Delivery commit `427f0ab`; archive SHA-256 `24609708…95124`.
   Compiled artifacts and results stay ignored.
 - Build-host checks (macOS ARM64, SDK 11.0.100 with roll-forward): `153` telemetry,
   `1396` delivery, `4563` policy, `43` combined, `54` probe checks, `48` workload

@@ -646,12 +646,12 @@ the behavior they describe.
   on the Windows host: environment → engine → telemetry baseline → native baseline;
   then the capability/delivery matrices. Return sanitized evidence for review.
   PHASE4-001 remains blocked.
-- Publication: implementation/delivery commit `a430f02` on `testing/win001-toolkit`
-  (starting commit `d70a5aa`; initial toolkit commit `d78c20d`, then the
-  sanitizer/host-provenance fix `a430f02`). Package folder
+- Publication: package source commit `427f0ab` on `testing/win001-toolkit`
+  (starting commit `d70a5aa`; initial toolkit `d78c20d`; sanitizer/host-provenance
+  fix `a430f02`). Package folder
   `artifacts/win001-toolkit/`; archive
-  `artifacts/win001-toolkit.zip` = 36,903,333 bytes (35.2 MiB), SHA-256
-  `691c20ec2fec553e99776d9665325cdae10d8efa5bd2c156ef749037a0b78ff5`; 272 files,
-  79.8 MiB uncompressed. `PROVENANCE.json` records source commit `a430f02`, branch
+  `artifacts/win001-toolkit.zip` = 36,903,729 bytes (35.2 MiB), SHA-256
+  `24609708fd5b828b42ff7f4feffa1299164670420d31ec1ee0a8bbaf16695124`; 272 files,
+  79.8 MiB uncompressed. `PROVENANCE.json` records source commit `427f0ab`, branch
   `testing/win001-toolkit`, clean tree. Compiled artifacts and results are not
   committed. Not merged to main.
