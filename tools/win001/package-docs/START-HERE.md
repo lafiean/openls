@@ -79,13 +79,28 @@ engine discovery, ETW access, the workload configuration, and the PowerShell
 launcher contract. Fix every `FAIL` before continuing. Warnings are recorded but do
 not block.
 
-The launcher section runs 30 focused checks (no arguments, multiple/space/quote
-arguments, stdout/stderr capture, zero/nonzero exit codes, timeout and cleanup). To
-run it alone:
+The launcher section runs 37 focused checks (no arguments, multiple/space/quote
+arguments, stdout/stderr capture, zero/nonzero exit codes, timeout and cleanup, the
+Microsoft Store Python-alias filter, Steam path composition, and Python unittest
+progress on stderr). To run it alone:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Launcher.ps1
 ```
+
+### 1b. Graphics initialization and rendering smoke test
+
+Run this before any telemetry or native baseline. It needs no ETW, no
+`Lossless.dll` and no controller:
+
+```powershell
+.\tools\presentation-workload.exe --graphics-smoke --seconds 3
+```
+
+Require `GRAPHICS_SMOKE=PASS`. On failure it prints `GRAPHICS_SMOKE=FAIL` followed
+by the failing operation, HRESULT name/code, selected adapter, feature level,
+requested and actual swap-chain descriptors and window details. Keep that output.
+`Test-Environment.ps1 -RunGraphicsSmoke` also runs this check.
 
 ### 2. Engine identity
 
@@ -132,23 +147,27 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\First-Session.
 
 ## Replacing an earlier toolkit without losing results
 
-Extract the new ZIP into a **new** folder; do not extract it over the folder that
-holds your evidence.
+**Incremental update (preferred).** Extract the update ZIP over the existing
+package root. It contains only changed files plus updated manifest/provenance
+metadata, and it never includes or deletes `results\`.
 
-1. Copy (merge) the old package's `results\` folder into the new package root.
-   Keep every run directory, including failed and interrupted trials.
-2. From the new package root, run `.\scripts\Test-Launcher.ps1`, then
-   `.\scripts\Test-Environment.ps1`. Require both to pass before further work.
-3. Keep the old package folder until the new environment check passes. Delete it
-   manually only after you have reviewed the new results.
+1. Close every running script, probe, collector and workload.
+2. Back up the package folder (or at least `scripts\` and `tools\`).
+3. Extract the update ZIP into the package root.
+4. Keep every run directory under `results\`, including failed and interrupted
+   trials. The update does not touch them.
+5. Run `.\scripts\Test-Launcher.ps1`, then
+   `.\scripts\Test-Environment.ps1 -RunGraphicsSmoke`, then
+   `.\tools\presentation-workload.exe --graphics-smoke --seconds 3` and require
+   `GRAPHICS_SMOKE=PASS` before further work.
 
-If you only need the launcher correction and already have the verified `427f0ab`
-package, extract `win001-toolkit-scripts-correction.zip` into the package root. It
-replaces `scripts\` only, never touches `results\`, and carries its own
-`MANIFEST.sha256.json`. The older package-wide manifest will no longer match the
-corrected scripts; use the complete updated toolkit ZIP when a clean package-wide
-manifest is required. Run `Test-Launcher.ps1` and `Test-Environment.ps1` after
-applying either package.
+**Clean installation.** Extract the complete new ZIP into a new folder, copy the
+old `results\` folder into it, then run the same three checks. Keep the old folder
+until the new environment check passes.
+
+A scripts-only correction ZIP, when supplied, replaces `scripts\` only and never
+touches results. It does not give the older package a clean package-wide manifest;
+use the full or incremental update package when package-wide integrity matters.
 
 ## What to send back
 

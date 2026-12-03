@@ -145,6 +145,120 @@ compatibility; the checks recorded at build time are macOS/PowerShell 7 evidence
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def load_manifest(package):
+    path = Path(package) / "MANIFEST.sha256.json"
+    if not path.is_file():
+        raise SystemExit(f"base package has no MANIFEST.sha256.json: {package}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {entry["path"]: entry for entry in data.get("files", [])}
+
+
+def write_update_package(archive, package, base_package, commit, binary_commit, checks):
+    """Write a ZIP with only files changed relative to a delivered package.
+
+    The ZIP mirrors the package root so it can be extracted over an installation.
+    It never contains the results/ tree, so existing diagnostic evidence survives.
+    """
+    package = Path(package)
+    base = load_manifest(base_package)
+    current = load_manifest(package)
+    changed = []
+    for relative, entry in sorted(current.items()):
+        if relative.startswith("results/"):
+            continue
+        previous = base.get(relative)
+        if previous is None or previous.get("sha256") != entry.get("sha256"):
+            changed.append(relative)
+    metadata = ["MANIFEST.sha256.json", "MANIFEST.sha256.txt", "PROVENANCE.json",
+                "VALIDATION-BUILD-HOST.json"]
+    included = sorted(set(changed) | {name for name in metadata if (package / name).is_file()})
+    included = [name for name in included if not name.startswith("results/")]
+    if not included:
+        raise SystemExit("no package files changed; refusing to write an empty update")
+
+    base_provenance = {}
+    base_provenance_path = Path(base_package) / "PROVENANCE.json"
+    if base_provenance_path.is_file():
+        try:
+            base_provenance = json.loads(base_provenance_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            base_provenance = {}
+
+    staging = Path(tempfile.mkdtemp(prefix="win001-update-"))
+    try:
+        for relative in included:
+            source = package / relative
+            destination = staging / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+
+        readme = f"""# WIN-001 incremental update {checks}
+
+Extract this ZIP over an existing WIN-001 toolkit root. It contains only files
+that changed relative to the base package, plus updated manifest and provenance
+metadata. The `results\\` folder is never included or deleted.
+
+- Base package source commit: `{base_provenance.get('sourceCommit', 'unknown')}`
+- Update source commit: `{commit}`
+- Binary source commit: `{binary_commit or 'unknown'}`
+- Changed files: {len(changed)}
+- Included files (changed + metadata): {len(included)}
+
+## Apply
+
+1. Close every running WIN-001 script, probe, collector and workload.
+2. Back up the package folder (or at least `scripts\\` and `tools\\`).
+3. Extract this ZIP into the package root, replacing the listed files.
+4. Keep `results\\` exactly as it is; this ZIP contains no results paths.
+5. Run `scripts\\Test-Launcher.ps1`, then `scripts\\Test-Environment.ps1 -RunGraphicsSmoke`.
+6. Run `tools\\presentation-workload.exe --graphics-smoke --seconds 3` and require
+   `GRAPHICS_SMOKE=PASS` before starting telemetry or native baselines.
+
+After extraction the package-wide `MANIFEST.sha256.json` matches the updated
+toolkit. `UPDATE-MANIFEST.sha256.json` lists only the files in this ZIP.
+
+These are build-host package checks. Windows execution is still required before
+claiming runtime compatibility.
+"""
+        (staging / "UPDATE.md").write_text(readme, encoding="utf-8")
+        update_files = []
+        for path in sorted(staging.rglob("*")):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(staging).as_posix()
+            if relative.startswith("UPDATE-MANIFEST."):
+                continue
+            update_files.append({"path": relative, "sha256": sha256(path), "bytes": path.stat().st_size})
+        update_manifest = {
+            "schema": 1,
+            "algorithm": "sha256",
+            "generatedUtc": datetime.now(timezone.utc).isoformat(),
+            "baseSourceCommit": base_provenance.get("sourceCommit"),
+            "updateSourceCommit": commit,
+            "files": update_files,
+        }
+        (staging / "UPDATE-MANIFEST.sha256.json").write_text(
+            json.dumps(update_manifest, indent=2) + "\n", encoding="utf-8")
+        (staging / "UPDATE-MANIFEST.sha256.txt").write_text(
+            "\n".join(f"{entry['sha256']}  {entry['path']}" for entry in update_files) + "\n",
+            encoding="utf-8")
+
+        archive = Path(archive)
+        if archive.exists():
+            archive.unlink()
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+            for path in sorted(staging.rglob("*")):
+                if path.is_file():
+                    bundle.write(path, path.relative_to(staging).as_posix())
+        with zipfile.ZipFile(archive) as bundle:
+            names = bundle.namelist()
+            if any(name.startswith("results/") for name in names):
+                raise SystemExit("refusing to publish an update ZIP containing results/")
+        print(f"Update: {archive} ({archive.stat().st_size / 1024:.1f} KiB, {len(included)} files)")
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "win001-toolkit")
@@ -154,13 +268,27 @@ def main():
     parser.add_argument("--reuse-tools", type=Path, default=None,
                         help="reuse the verified tools/ folder and PROVENANCE.json from an existing package "
                              "instead of running dotnet publish (for script-only corrections)")
+    parser.add_argument("--republish", default="",
+                        help="comma-separated project names to rebuild when --reuse-tools is used; "
+                             "reused binaries keep their original identity")
     parser.add_argument("--correction-zip", type=Path, default=None,
                         help="also write a scripts-only correction ZIP for an existing package")
+    parser.add_argument("--update-zip", type=Path, default=None,
+                        help="also write an incremental ZIP containing only files changed since --base-package")
+    parser.add_argument("--base-package", type=Path, default=None,
+                        help="previously delivered package directory used to compute --update-zip changes")
     parser.add_argument("--force", action="store_true", help="replace an existing package directory")
     args = parser.parse_args()
 
     output = args.output.resolve()
     reuse_root = args.reuse_tools.resolve() if args.reuse_tools else None
+    republish_names = [name.strip() for name in (args.republish or "").split(",") if name.strip()]
+    if republish_names and not reuse_root:
+        raise SystemExit("--republish requires --reuse-tools")
+    project_lookup = dict(PROJECTS)
+    unknown = [name for name in republish_names if name not in project_lookup]
+    if unknown:
+        raise SystemExit("unknown --republish project(s): " + ", ".join(unknown))
     if reuse_root and reuse_root == output:
         raise SystemExit("--reuse-tools must point to a different package than --output")
     if output.exists():
@@ -174,7 +302,8 @@ def main():
     commit = git("rev-parse", "HEAD")
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     status = git("status", "--porcelain")
-    dotnet_info = "not queried (verified binaries reused)" if reuse_root else run(["dotnet", "--info"]).stdout
+    dotnet_info = ("not queried (verified binaries reused)" if reuse_root and not republish_names
+                   else run(["dotnet", "--info"]).stdout)
 
     binary_build = None
     if reuse_root:
@@ -192,6 +321,11 @@ def main():
         if missing:
             raise SystemExit(f"reused tools folder is incomplete; missing: {', '.join(missing)}")
         print(f"Reused verified tools from {source_tools}")
+        for name in republish_names:
+            print(f"\n=== republishing {name}")
+            run(["dotnet", "publish", project_lookup[name], "-c", "Release", "-r", "win-x64",
+                 "--self-contained", "true", "-p:DebugType=None", "-p:DebugSymbols=false",
+                 "--nologo", "-o", str(tools)])
     else:
         for name, project in PROJECTS:
             print(f"\n=== publishing {name}")
@@ -238,10 +372,19 @@ def main():
         "workingTreeDirty": bool(status),
         "workingTreeStatus": status.splitlines() if status else [],
         "builtUtc": built_at,
-        "publishPerformed": binary_build is None,
-        "binarySourceCommit": (binary_build or {}).get("sourceCommit", commit if binary_build is None else None),
-        "binaryBuiltUtc": (binary_build or {}).get("builtUtc", built_at if binary_build is None else None),
+        "publishPerformed": binary_build is None or bool(republish_names),
+        "binarySourceCommit": (commit if republish_names else (binary_build or {}).get("sourceCommit", commit)),
+        "binaryBuiltUtc": (built_at if republish_names or binary_build is None
+                           else (binary_build or {}).get("builtUtc")),
         "binaryProvenance": binary_build,
+        "reusedBinarySourceCommit": (binary_build or {}).get("sourceCommit"),
+        "republishedProjects": republish_names,
+        "republishedBinaryCommit": commit if republish_names else None,
+        "binarySourceCommits": {
+            name: (commit if binary_build is None or name in republish_names
+                   else binary_build.get("sourceCommit"))
+            for name, _ in PROJECTS
+        },
         "buildHost": {
             "platform": platform.platform(),
             "machine": platform.machine(),
@@ -275,9 +418,24 @@ def main():
             archive=args.correction_zip.resolve(),
             commit=commit,
             binary_commit=(binary_build or {}).get("sourceCommit", commit),
-            version="WIN-001-C1",
+            version="WIN-001-C2",
             checks="PowerShell 5.1 syntax/command/type analysis, launcher self-test on the build host, "
                    "manifest verification and ZIP integrity",
+        )
+
+    if args.update_zip:
+        if not args.base_package:
+            raise SystemExit("--update-zip requires --base-package")
+        reused_commit = (binary_build or {}).get("sourceCommit", commit)
+        binary_identity = (f"mixed; republished {', '.join(republish_names)} at {commit}; "
+                           f"reused base {reused_commit}") if republish_names else reused_commit
+        write_update_package(
+            archive=args.update_zip.resolve(),
+            package=output,
+            base_package=args.base_package.resolve(),
+            commit=commit,
+            binary_commit=binary_identity,
+            checks="WIN-001-C2",
         )
 
     total = sum(entry["bytes"] for entry in manifest["files"])

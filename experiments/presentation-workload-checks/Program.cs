@@ -1,4 +1,5 @@
 using PresentationWorkload;
+using System.Runtime.InteropServices;
 
 // Portable validation of workload timeline configs. D3D presentation itself is
 // Windows-only and is not exercised here.
@@ -74,6 +75,79 @@ try
     Rejects("{\"segments\":[{\"seconds\":90000,\"fps\":60}]}", "duration above range");
 }
 finally { Directory.Delete(temp, recursive: true); }
+
+// ---- DXGI/D3D11 contract regressions (pure, no graphics call) ----
+var desc = D3DContract.CreateSwapChainDescription(1280, 720);
+Check(D3DContract.Validate(desc).Count == 0, "default swap-chain descriptor must be valid");
+Check(desc.BufferCount == 2, "flip chain must request two buffers");
+Check(desc.SwapEffect == D3DContract.SwapEffectFlipDiscard, "swap effect must be FLIP_DISCARD");
+Check(desc.Format == D3DContract.FormatRgba8Unorm, "format must be a documented flip-model format");
+Check(desc.BufferUsage == D3DContract.UsageRenderTargetOutput, "buffer usage must be render-target output");
+Check(desc.SampleDesc.Count == 1 && desc.SampleDesc.Quality == 0, "flip model must be single-sampled");
+Check(desc.Scaling == D3DContract.ScalingStretch, "scaling must be STRETCH");
+Check(D3DContract.WritableBufferIndex(D3DContract.SwapEffectFlipDiscard) == 0,
+    "FLIP_DISCARD exposes only buffer 0 for render-target access");
+Check(D3DContract.WritableBufferIndex(D3DContract.SwapEffectFlipSequential) == 0,
+    "FLIP_SEQUENTIAL exposes only buffer 0 for render-target access");
+Check(Marshal.SizeOf<D3DContract.DxgiSwapChainDescription1>() == 48, "DXGI_SWAP_CHAIN_DESC1 must be 48 bytes");
+Check(Marshal.OffsetOf<D3DContract.DxgiSwapChainDescription1>(nameof(D3DContract.DxgiSwapChainDescription1.BufferCount)) == 28,
+    "BufferCount must be at offset 28");
+Check(Marshal.OffsetOf<D3DContract.DxgiSwapChainDescription1>(nameof(D3DContract.DxgiSwapChainDescription1.SampleDesc)) == 16,
+    "SampleDesc must be at offset 16");
+if (Environment.Is64BitProcess)
+    Check(Marshal.SizeOf<D3DContract.DxgiAdapterDescription>() == 312, "DXGI_ADAPTER_DESC must be 312 bytes on x64");
+
+void RejectsDescriptor(D3DContract.DxgiSwapChainDescription1 candidate, string message)
+{
+    Check(D3DContract.Validate(candidate).Count > 0, "invalid descriptor accepted: " + message);
+}
+var invalid = desc; invalid.BufferCount = 1; RejectsDescriptor(invalid, "one-buffer flip chain");
+invalid = desc; invalid.BufferCount = 17; RejectsDescriptor(invalid, "buffer count above the DXGI maximum");
+invalid = desc; invalid.SwapEffect = 0; RejectsDescriptor(invalid, "bitblt swap effect");
+invalid = desc; invalid.SampleDesc.Count = 2; RejectsDescriptor(invalid, "multisampled flip chain");
+invalid = desc; invalid.BufferUsage = 0; RejectsDescriptor(invalid, "missing render-target usage");
+invalid = desc; invalid.Width = 0; RejectsDescriptor(invalid, "zero width");
+invalid = desc; invalid.Height = 0; RejectsDescriptor(invalid, "zero height");
+invalid = desc; invalid.Stereo = 1; RejectsDescriptor(invalid, "stereo chain");
+var bgra = desc;
+bgra.Format = D3DContract.FormatBgra8Unorm;
+Check(D3DContract.Validate(bgra).Count == 0, "BGRA8 flip descriptor must be valid");
+
+Check(D3DContract.FormatName(D3DContract.FormatRgba8Unorm) == "R8G8B8A8_UNORM", "format name");
+Check(D3DContract.SwapEffectName(4) == "FLIP_DISCARD", "swap-effect name");
+Check(D3DContract.ScalingName(0) == "STRETCH", "scaling name");
+Check(D3DContract.FeatureLevelName(D3DContract.FeatureLevel11_1) == "11_1", "feature level 11_1 name");
+Check(D3DContract.FeatureLevelName(D3DContract.FeatureLevel10_0) == "10_0", "feature level 10_0 name");
+Check(D3DContract.HResultName(unchecked((int)0x887A0001)) == "DXGI_ERROR_INVALID_CALL", "INVALID_CALL name");
+Check(D3DContract.HResultName(unchecked((int)0x887A0005)) == "DXGI_ERROR_DEVICE_REMOVED", "DEVICE_REMOVED name");
+Check(D3DContract.HResultName(unchecked((int)0x80070057)) == "E_INVALIDARG", "E_INVALIDARG name");
+Check(D3DContract.HResultName(1) == "0x00000001", "unknown HRESULT format");
+Check(D3DContract.FormatHResult(unchecked((int)0x887A0001)).Contains("0x887A0001"), "formatted HRESULT includes the code");
+Check(D3DContract.Describe(desc).Contains("FLIP_DISCARD") && D3DContract.Describe(desc).Contains("bufferCount=2"),
+    "descriptor description carries the contract");
+
+// Verified vtable slots: a wrong index silently calls another method.
+Check(D3DContract.Vtbl.SwapChainPresent == 8, "IDXGISwapChain::Present slot");
+Check(D3DContract.Vtbl.SwapChainGetBuffer == 9, "IDXGISwapChain::GetBuffer slot");
+Check(D3DContract.Vtbl.SwapChain1GetDesc1 == 18, "IDXGISwapChain1::GetDesc1 slot");
+Check(D3DContract.Vtbl.SwapChain3GetCurrentBackBufferIndex == 36, "IDXGISwapChain3::GetCurrentBackBufferIndex slot");
+Check(D3DContract.Vtbl.FactoryCreateSwapChainForHwnd == 15, "IDXGIFactory2::CreateSwapChainForHwnd slot");
+Check(D3DContract.Vtbl.DeviceCreateBuffer == 3, "ID3D11Device::CreateBuffer slot");
+Check(D3DContract.Vtbl.DeviceCreateTexture2D == 5, "ID3D11Device::CreateTexture2D slot");
+Check(D3DContract.Vtbl.DeviceCreateRenderTargetView == 9, "ID3D11Device::CreateRenderTargetView slot");
+Check(D3DContract.Vtbl.DeviceCreateVertexShader == 12, "ID3D11Device::CreateVertexShader slot");
+Check(D3DContract.Vtbl.DeviceCreatePixelShader == 15, "ID3D11Device::CreatePixelShader slot");
+Check(D3DContract.Vtbl.ContextVSSetShader == 11, "ID3D11DeviceContext::VSSetShader slot");
+Check(D3DContract.Vtbl.ContextPSSetShader == 9, "ID3D11DeviceContext::PSSetShader slot");
+Check(D3DContract.Vtbl.ContextPSSetConstantBuffers == 16, "ID3D11DeviceContext::PSSetConstantBuffers slot");
+Check(D3DContract.Vtbl.ContextIASetPrimitiveTopology == 24, "ID3D11DeviceContext::IASetPrimitiveTopology slot");
+Check(D3DContract.Vtbl.ContextOMSetRenderTargets == 33, "ID3D11DeviceContext::OMSetRenderTargets slot");
+Check(D3DContract.Vtbl.ContextRSSetViewports == 44, "ID3D11DeviceContext::RSSetViewports slot");
+Check(D3DContract.Vtbl.ContextUpdateSubresource == 48, "ID3D11DeviceContext::UpdateSubresource slot");
+Check(D3DContract.Vtbl.ContextDraw == 13, "ID3D11DeviceContext::Draw slot");
+Check(D3DContract.Vtbl.ContextClearRenderTargetView == 50, "ID3D11DeviceContext::ClearRenderTargetView slot");
+Check(D3DContract.Vtbl.DeviceGetAdapter == 7, "IDXGIDevice::GetAdapter slot");
+Check(D3DContract.Vtbl.AdapterGetDesc == 8, "IDXGIAdapter::GetDesc slot");
 
 Console.WriteLine($"PASS: {passed}");
 return 0;

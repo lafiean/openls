@@ -12,9 +12,9 @@ instructions ship inside the package (`package-docs/START-HERE.md`), not here.
 | `python/` | Workload present-summary utility and tests |
 | `package-docs/` | START-HERE / QUICK-START / RUNBOOK templates rendered into the package |
 | `package.py` | Cross-platform package builder (publish + copy + provenance + manifest + ZIP) |
-| `../../experiments/presentation-workload/` | Controlled DXGI workload source |
+| `../../experiments/presentation-workload/` | Controlled DXGI workload source (`D3DContract.cs` holds verified contract/vtable constants) |
 | `../../experiments/policy-observer/` | Observational policy dry-run source |
-| `../../experiments/presentation-workload-checks/` | Portable timeline/config checks |
+| `../../experiments/presentation-workload-checks/` | Portable timeline/config and D3D contract checks |
 
 ## Build the package
 
@@ -27,7 +27,20 @@ python3 tools/win001/package.py --force
 python3 tools/win001/package.py --force --validation artifacts/win001-build-validation.json
 ```
 
-For a launcher-only correction that must preserve the already-verified binaries:
+For a binary + script update that preserves an existing installation's results:
+
+```sh
+python3 tools/win001/package.py --force \
+  --base-package artifacts/win001-toolkit-ca3ae2f \
+  --update-zip artifacts/win001-toolkit-update.zip \
+  --validation artifacts/win001-build-validation.json
+```
+
+`--update-zip` compares the new package manifest with `--base-package` and writes
+only new/changed files plus `MANIFEST.*`, `PROVENANCE.json`,
+`VALIDATION-BUILD-HOST.json`, `UPDATE.md` and `UPDATE-MANIFEST.*`. It refuses to
+include `results/`. A scripts-only correction that reuses verified binaries remains
+available:
 
 ```sh
 python3 tools/win001/package.py --reuse-tools artifacts/win001-toolkit \
@@ -63,11 +76,16 @@ download by roughly ten. There is no .NET runtime requirement on the gaming PC.
 
 ## Windows-pending validation
 
-The package was built and its managed/Python checks were run on macOS. The first
-physical Windows session verified the host and all 13 executables, but the
-pre-correction launcher failed in `Invoke-ToolProcess` (empty `-ArgumentList` and a
-blank `ExitCode`); direct executable runs returned 0. WIN-001-C1 corrects that
-launcher, adds `Test-Launcher.ps1`, and is packaged for a Windows rerun. D3D
-presentation, ETW delivery, native ABI/trials, adoption, capture continuity, GPU
-cost and the corrected scripts' Windows execution remain pending. See
-`docs/reference/WIN001_TOOLKIT.md` for the recorded evidence boundaries.
+The package is built and its managed/Python checks run on macOS. The corrected
+WIN-001-C1 launchers executed successfully on the physical Windows host (exit 0,
+30/30 checks at that time). WIN-001-C2 then found the controlled workload failing
+before collection: `IDXGISwapChain.GetBuffer(1)` returned
+`DXGI_ERROR_INVALID_CALL`. The D3D11 FLIP_DISCARD contract permits render-target
+access only to buffer 0, and the context vtable indices were also wrong. C2 switches
+to a single buffer-0 view re-bound after every Present, corrects the verified vtable
+slots, adds adapter/feature-level/swap-chain diagnostics, and adds the standalone
+`--graphics-smoke` mode. The portable workload checks now include 54 contract
+assertions; the launcher regression is 37 checks. Windows execution of the corrected
+build and graphics smoke, ETW delivery, native ABI/trials, adoption, capture
+continuity and GPU cost remain pending. See `docs/reference/WIN001_TOOLKIT.md` for
+the recorded evidence boundaries.

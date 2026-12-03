@@ -159,12 +159,64 @@ function Get-ToolPath([string]$Name) {
     return $path
 }
 
+function Test-WindowsAppsAliasPath([string]$Path) {
+    if (-not $Path) { return $false }
+    # App execution aliases live under ...\Microsoft\WindowsApps. Invoking the
+    # python.exe alias can open the Microsoft Store or fail rather than run Python.
+    return (($Path -replace '/', '\') -match '(?i)\\Microsoft\\WindowsApps\\')
+}
+
 function Get-PythonCommand {
-    $python = Get-Command python.exe -ErrorAction SilentlyContinue
-    if ($python) { return [pscustomobject]@{ File = $python.Source; Prefix = @() } }
-    $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+    foreach ($name in @('python.exe', 'python3.exe')) {
+        $candidate = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue
+        if ($candidate -and -not (Test-WindowsAppsAliasPath $candidate.Source)) {
+            return [pscustomobject]@{ File = $candidate.Source; Prefix = @() }
+        }
+    }
+    $launcher = Get-Command py.exe -CommandType Application -ErrorAction SilentlyContinue
     if ($launcher) { return [pscustomobject]@{ File = $launcher.Source; Prefix = @('-3') } }
     return $null
+}
+
+function Get-SteamInstallRoot {
+    $roots = New-Object System.Collections.Generic.List[string]
+    foreach ($key in @(
+            'HKCU:\Software\Valve\Steam',
+            'HKLM:\SOFTWARE\Valve\Steam',
+            'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam')) {
+        try {
+            $item = Get-ItemProperty -LiteralPath $key -ErrorAction Stop
+            foreach ($name in @('SteamPath', 'InstallPath')) {
+                $property = $item.PSObject.Properties[$name]
+                if ($property -and $property.Value) { $roots.Add([string]$property.Value) }
+            }
+        } catch { continue }
+    }
+    # steamapps\libraryfolders.vdf lists additional library roots. Parse only the
+    # "path" entries and never modify the file.
+    foreach ($root in @($roots)) {
+        $vdf = Join-Path $root 'steamapps\libraryfolders.vdf'
+        if (-not (Test-Path -LiteralPath $vdf -PathType Leaf)) { continue }
+        try {
+            foreach ($line in Get-Content -LiteralPath $vdf) {
+                if ($line -match '"path"\s+"([^"]+)"') {
+                    $roots.Add(($Matches[1] -replace '\\\\', '\'))
+                }
+            }
+        } catch { continue }
+    }
+    return @($roots | Where-Object { $_ } | Sort-Object -Unique)
+}
+
+function Get-SteamEngineCandidate([string[]]$Roots) {
+    $candidates = New-Object System.Collections.Generic.List[string]
+    foreach ($root in @($Roots)) {
+        if (-not $root) { continue }
+        # Compose the path textually so a drive letter does not require that drive
+        # to be mounted in the current PowerShell provider (keeps checks portable).
+        $candidates.Add($root.TrimEnd('\', '/') + '\steamapps\common\Lossless Scaling\Lossless.dll')
+    }
+    return @($candidates)
 }
 
 function Invoke-PythonScript {
@@ -182,6 +234,29 @@ function Invoke-PythonScript {
     }
     $result = Invoke-ToolProcess -FilePath $python.File -Arguments $all -LogBase $LogBase
     return $result.ExitCode
+}
+
+function Invoke-PythonUnittest {
+    param(
+        [Parameter(Mandatory = $true)]$Python,
+        [Parameter(Mandatory = $true)][string]$ScriptRoot,
+        [Parameter(Mandatory = $true)][string]$LogBase,
+        [string]$Pattern = 'test_*.py',
+        [switch]$VerboseOutput
+    )
+    $arguments = @($Python.Prefix) + @('-m', 'unittest', 'discover', '-s', $ScriptRoot, '-p', $Pattern)
+    if ($VerboseOutput) { $arguments += '-v' }
+    $result = Invoke-ToolProcess -FilePath $Python.File -Arguments $arguments -LogBase $LogBase `
+        -WorkingDirectory $ScriptRoot
+    # Python unittest writes progress and the OK/FAILED summary to stderr. Surface
+    # both captured streams as notes; a native stderr line must never become a
+    # terminating PowerShell error.
+    foreach ($path in @($result.StdOut, $result.StdErr)) {
+        if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
+            foreach ($line in Get-Content -LiteralPath $path) { Write-Note $line }
+        }
+    }
+    return $result
 }
 
 function Quote-Argument([string]$Value) {
@@ -329,6 +404,9 @@ function Find-EnginePath {
             (Join-Path $env:ProgramFiles 'Lossless Scaling\Lossless.dll'),
             (Join-Path ${env:ProgramFiles(x86)} 'Lossless Scaling\Lossless.dll'))) {
         if ($file) { $candidates.Add($file) }
+    }
+    foreach ($file in (Get-SteamEngineCandidate (Get-SteamInstallRoot))) {
+        $candidates.Add($file)
     }
     Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like '*Lossless*' } | ForEach-Object {
         try { if ($_.Path) { $candidates.Add((Join-Path (Split-Path -Parent $_.Path) 'Lossless.dll')) } } catch { }

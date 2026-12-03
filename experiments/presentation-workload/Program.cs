@@ -55,6 +55,8 @@ internal static class Program
             return 2;
         }
 
+        if (options.GraphicsSmoke) return RunGraphicsSmoke(options);
+
         try { return Run(options, timeline); }
         catch (Exception ex)
         {
@@ -81,40 +83,16 @@ internal static class Program
         try
         {
             TryDpi();
-            wndProc = WindowProc;
-            IntPtr instance = GetModuleHandleW(null);
             string title = options.Title ?? $"OpenLS WIN-001 Workload [{Environment.ProcessId}]";
-            className = Marshal.StringToHGlobalUni("OpenLS-WIN001-Workload-" + Environment.ProcessId);
-            var windowClass = new WndClassEx
-            {
-                cbSize = (uint)Marshal.SizeOf<WndClassEx>(),
-                style = 0x0002 /* CS_HREDRAW */ | 0x0001 /* CS_VREDRAW */,
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(wndProc),
-                hInstance = instance,
-                hCursor = LoadCursorW(IntPtr.Zero, new IntPtr(32512) /* IDC_ARROW */),
-                lpszClassName = className
-            };
-            if (RegisterClassExW(ref windowClass) == 0)
-                throw new InvalidOperationException($"RegisterClassExW failed ({Marshal.GetLastWin32Error()}).");
-
-            // Fixed-size frame: resizing would leave the swap chain at the old size.
-            uint style = options.Borderless ? 0x80000000u /* WS_POPUP */ : 0x00CA0000u /* caption+sysmenu+minimize */;
-            var rect = new Rect { Left = 0, Top = 0, Right = options.Width, Bottom = options.Height };
-            if (!options.Borderless) AdjustWindowRect(ref rect, style, false);
-            int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
-            _window = CreateWindowExW(0, className, title, style | 0x10000000u /* WS_VISIBLE */,
-                options.X, options.Y, width, height, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
-            if (_window == IntPtr.Zero)
-                throw new InvalidOperationException($"CreateWindowExW failed ({Marshal.GetLastWin32Error()}).");
-
-            ShowWindow(_window, 5 /* SW_SHOW */);
-            UpdateWindow(_window);
-            if (options.Foreground) SetForegroundWindow(_window);
-            string actualTitle = $"{title} HWND {_window.ToInt64()}";
-            SetWindowTextW(_window, actualTitle);
+            string actualTitle;
+            _window = CreateWorkloadWindow(options, title, out wndProc, out className, out actualTitle);
 
             renderer = new D3D.Renderer();
             renderer.Create(_window, options.Width, options.Height, options.GpuLoad);
+            foreach (string line in renderer.Diagnostics.Split('\n'))
+            {
+                if (line.Trim().Length > 0) Console.WriteLine("RENDERER=" + line.TrimEnd());
+            }
 
             long frequency = Stopwatch.Frequency;
             var info = new
@@ -144,6 +122,8 @@ internal static class Program
                     journal = evidence.JournalPath
                 },
                 rendererWarning = renderer.Warning,
+                swapChain = renderer.SwapChainDescription,
+                rendererDiagnostics = renderer.Diagnostics.Split('\n'),
                 note = "Present QPC is sampled immediately before IDXGISwapChain::Present; steps.csv marks deliberate rate transitions only. No engine settings are read or changed."
             };
             evidence.WriteInfo(info);
@@ -195,11 +175,131 @@ internal static class Program
         finally
         {
             renderer?.Dispose();
-            if (_window != IntPtr.Zero) DestroyWindow(_window);
-            if (className != IntPtr.Zero) { UnregisterClassW(className, GetModuleHandleW(null)); Marshal.FreeHGlobal(className); }
-            GC.KeepAlive(wndProc);
+            DestroyWorkloadWindow(_window, className, wndProc);
+            _window = IntPtr.Zero;
             evidence.Dispose();
         }
+    }
+
+    private static IntPtr CreateWorkloadWindow(Options options, string title, out WndProc wndProc,
+        out IntPtr className, out string actualTitle)
+    {
+        wndProc = WindowProc;
+        IntPtr instance = GetModuleHandleW(null);
+        className = Marshal.StringToHGlobalUni("OpenLS-WIN001-Workload-" + Environment.ProcessId);
+        var windowClass = new WndClassEx
+        {
+            cbSize = (uint)Marshal.SizeOf<WndClassEx>(),
+            style = 0x0002 /* CS_HREDRAW */ | 0x0001 /* CS_VREDRAW */,
+            lpfnWndProc = Marshal.GetFunctionPointerForDelegate(wndProc),
+            hInstance = instance,
+            hCursor = LoadCursorW(IntPtr.Zero, new IntPtr(32512) /* IDC_ARROW */),
+            lpszClassName = className
+        };
+        if (RegisterClassExW(ref windowClass) == 0)
+            throw new InvalidOperationException($"RegisterClassExW failed ({Marshal.GetLastWin32Error()}).");
+
+        // Fixed-size frame: resizing would leave the swap chain at the old size.
+        uint style = options.Borderless ? 0x80000000u /* WS_POPUP */ : 0x00CA0000u /* caption+sysmenu+minimize */;
+        var rect = new Rect { Left = 0, Top = 0, Right = options.Width, Bottom = options.Height };
+        if (!options.Borderless) AdjustWindowRect(ref rect, style, false);
+        int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
+        IntPtr window = CreateWindowExW(0, className, title, style | 0x10000000u /* WS_VISIBLE */,
+            options.X, options.Y, width, height, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
+        if (window == IntPtr.Zero)
+            throw new InvalidOperationException($"CreateWindowExW failed ({Marshal.GetLastWin32Error()}).");
+
+        ShowWindow(window, 5 /* SW_SHOW */);
+        UpdateWindow(window);
+        if (options.Foreground) SetForegroundWindow(window);
+        actualTitle = $"{title} HWND {window.ToInt64()}";
+        SetWindowTextW(window, actualTitle);
+        return window;
+    }
+
+    private static void DestroyWorkloadWindow(IntPtr window, IntPtr className, WndProc? wndProc)
+    {
+        if (window != IntPtr.Zero) DestroyWindow(window);
+        if (className != IntPtr.Zero)
+        {
+            UnregisterClassW(className, GetModuleHandleW(null));
+            Marshal.FreeHGlobal(className);
+        }
+        GC.KeepAlive(wndProc);
+    }
+
+    /// <summary>
+    /// Standalone graphics smoke test: initializes D3D11/DXGI, renders paced frames
+    /// and prints the selected adapter, feature level, swap-chain descriptor and
+    /// result. It never loads the engine, uses ETW or writes evidence files.
+    /// </summary>
+    private static int RunGraphicsSmoke(Options options)
+    {
+        int exitCode = 3;
+        D3D.Renderer? renderer = null;
+        IntPtr className = IntPtr.Zero;
+        IntPtr window = IntPtr.Zero;
+        WndProc? wndProc = null;
+        try
+        {
+            TryDpi();
+            Console.WriteLine("GRAPHICS_SMOKE=START");
+            window = CreateWorkloadWindow(options,
+                options.Title ?? $"OpenLS WIN-001 graphics smoke [{Environment.ProcessId}]",
+                out wndProc, out className, out string title);
+            Console.WriteLine($"WINDOW={title}");
+
+            renderer = new D3D.Renderer();
+            renderer.Create(window, options.Width, options.Height, options.GpuLoad);
+            foreach (string line in renderer.Diagnostics.Split('\n'))
+            {
+                if (line.Trim().Length > 0) Console.WriteLine("DIAG " + line.TrimEnd());
+            }
+            if (renderer.Warning is not null) Console.WriteLine("WARNING=" + renderer.Warning);
+
+            long frequency = Stopwatch.Frequency;
+            long started = Stopwatch.GetTimestamp();
+            double seconds = Math.Max(0.25, options.Seconds);
+            long deadline = started + (long)(seconds * frequency);
+            long interval = Math.Max(1, (long)Math.Round(frequency / Math.Max(1.0, options.Fps)));
+            long next = started;
+            int frames = 0;
+            _cancel = false;
+            while (!_cancel)
+            {
+                Pump();
+                long now = Stopwatch.GetTimestamp();
+                if (now >= deadline) break;
+                if (now < next) { WaitUntil(next); continue; }
+                renderer.Render((now - started) / (double)frequency);
+                frames++;
+                next += interval;
+                long after = Stopwatch.GetTimestamp();
+                if (next < after) next = after + interval / 2;
+            }
+            double elapsed = (Stopwatch.GetTimestamp() - started) / (double)frequency;
+            if (frames == 0)
+                throw new InvalidOperationException("No frames were presented before the smoke-test deadline.");
+
+            Console.WriteLine($"FRAMES={frames}");
+            Console.WriteLine($"ELAPSED_SECONDS={elapsed.ToString("0.###", CultureInfo.InvariantCulture)}");
+            Console.WriteLine($"AVERAGE_FPS={(frames / elapsed).ToString("0.##", CultureInfo.InvariantCulture)}");
+            Console.WriteLine($"OCCLUDED={renderer.Occluded}");
+            Console.WriteLine("GRAPHICS_SMOKE=PASS");
+            exitCode = 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("GRAPHICS_SMOKE=FAIL");
+            Console.Error.WriteLine(ex.Message);
+            exitCode = 3;
+        }
+        finally
+        {
+            renderer?.Dispose();
+            DestroyWorkloadWindow(window, className, wndProc);
+        }
+        return exitCode;
     }
 
     private static void RunFrames(Options options, Timeline timeline, Evidence evidence, D3D.Renderer renderer)
@@ -335,22 +435,28 @@ internal static class Program
         "  --gpu-load <n>       3840x2160 render-target clears per frame (0..64)\n" +
         "  --no-foreground      do not call SetForegroundWindow at startup\n" +
         "  --validate-config    parse and validate --config without creating a window\n" +
+        "  --graphics-smoke     initialize D3D11/DXGI, render paced frames, print adapter,\n" +
+        "                       feature level, swap-chain and result; no ETW, engine or\n" +
+        "                       evidence files. Uses --seconds (default 3) and --fps.\n" +
         "  --help               this text\n" +
         "\n" +
         "A segment with fps 0 is a complete presentation pause. A segment marker writes\n" +
         "one row to steps.csv (qpc,direction,threshold_fps) for the telemetry utility.\n" +
-        "This workload never loads or changes Lossless.dll or system graphics settings.");
+        "This workload never loads or changes Lossless.dll or system graphics settings.\n" +
+        "Smoke test: presentation-workload.exe --graphics-smoke --seconds 3");
 
     private sealed record Options(
         string Output, string? Config, double Fps, double Seconds, int Width, int Height, int X, int Y,
-        string? Title, bool Borderless, int CpuLoad, int GpuLoad, bool Foreground, bool ValidateOnly, bool Help)
+        string? Title, bool Borderless, int CpuLoad, int GpuLoad, bool Foreground, bool ValidateOnly,
+        bool GraphicsSmoke, bool Help)
     {
         public static Options Parse(string[] args)
         {
             string? output = null, config = null, title = null;
             double fps = 60, seconds = 60;
             int width = 1280, height = 720, x = 120, y = 120, cpu = 0, gpu = 0;
-            bool borderless = false, foreground = true, validate = false, help = false;
+            bool borderless = false, foreground = true, validate = false, help = false, smoke = false;
+            bool secondsSpecified = false;
             for (int i = 0; i < args.Length; i++)
             {
                 string Argument()
@@ -377,7 +483,7 @@ internal static class Program
                     case "--output": output = Argument(); break;
                     case "--config": config = Argument(); break;
                     case "--fps": fps = Number("--fps", 0, 1000); break;
-                    case "--seconds": seconds = Number("--seconds", 0.1, 86400); break;
+                    case "--seconds": seconds = Number("--seconds", 0.1, 86400); secondsSpecified = true; break;
                     case "--width": width = Integer("--width", 64, 16384); break;
                     case "--height": height = Integer("--height", 64, 16384); break;
                     case "--x": x = Integer("--x", -10000, 10000); break;
@@ -388,16 +494,24 @@ internal static class Program
                     case "--borderless": borderless = true; break;
                     case "--no-foreground": foreground = false; break;
                     case "--validate-config": validate = true; break;
+                    case "--graphics-smoke": smoke = true; break;
                     case "--help": case "-h": help = true; break;
                     default: throw new ArgumentException("Unknown argument: " + args[i]);
                 }
             }
-            if (help) return new Options("", null, fps, seconds, width, height, x, y, title, borderless, cpu, gpu, foreground, validate, help);
+            if (help) return new Options("", null, fps, seconds, width, height, x, y, title, borderless, cpu, gpu, foreground, validate, smoke, help);
+            if (smoke && config is not null) throw new ArgumentException("Use either --graphics-smoke or --config, not both.");
+            if (smoke && validate) throw new ArgumentException("Use either --graphics-smoke or --validate-config, not both.");
+            if (smoke)
+            {
+                if (fps <= 0) throw new ArgumentException("--graphics-smoke requires a positive --fps.");
+                if (!secondsSpecified) seconds = 3;
+            }
             if (config is not null && (args.Contains("--fps") || args.Contains("--seconds")))
                 throw new ArgumentException("Use either --config or --fps/--seconds, not both.");
             if (validate && config is null) throw new ArgumentException("--validate-config requires --config.");
             output ??= Path.Combine("results", "workload-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
-            return new Options(output, config, fps, seconds, width, height, x, y, title, borderless, cpu, gpu, foreground, validate, help);
+            return new Options(output, config, fps, seconds, width, height, x, y, title, borderless, cpu, gpu, foreground, validate, smoke, help);
         }
     }
 

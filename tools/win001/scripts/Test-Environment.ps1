@@ -2,7 +2,8 @@
 param(
     [string]$EnginePath,
     [switch]$RunFullChecks,
-    [switch]$SkipPython
+    [switch]$SkipPython,
+    [switch]$RunGraphicsSmoke
 )
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -123,6 +124,19 @@ $workloadChecks = Invoke-ToolProcess -FilePath (Join-Path $script:Win001Tools 'p
 if ($workloadChecks.ExitCode -eq 0) { Write-Pass 'Workload timeline checks passed.' }
 else { Add-Failure "presentation-workload-checks.exe failed (exit $($workloadChecks.ExitCode))." }
 
+if ($RunGraphicsSmoke) {
+    Write-Section 'Graphics initialization smoke test'
+    $smokeLog = Join-Path $run 'graphics-smoke'
+    $smoke = Invoke-ToolProcess -FilePath $workloadExe -Arguments @('--graphics-smoke', '--seconds', '3') `
+        -LogBase $smokeLog -TimeoutSeconds 30
+    $smokeOut = if (Test-Path -LiteralPath $smoke.StdOut -PathType Leaf) { Get-Content -Raw -LiteralPath $smoke.StdOut } else { '' }
+    if ($smoke.ExitCode -eq 0 -and $smokeOut -match 'GRAPHICS_SMOKE=PASS') {
+        Write-Pass 'Graphics smoke test passed (D3D11/DXGI initialization and paced rendering).'
+    } else {
+        Add-Failure "Graphics smoke test failed (exit $($smoke.ExitCode)); see graphics-smoke.stderr.txt."
+    }
+}
+
 if ($RunFullChecks) {
     Write-Section 'Managed regression suites'
     foreach ($name in @('telemetry-checks', 'policy-checks', 'integration-checks')) {
@@ -154,14 +168,13 @@ if ($SkipPython) {
 } else {
     $python = Get-PythonCommand
     if (-not $python) {
-        Add-Warning 'Python 3.9+ was not found. Offline trace/present analysis will be unavailable on this PC.'
+        Add-Warning 'Python 3.9+ was not found (or only the Microsoft Store WindowsApps alias exists). Offline trace/present analysis will be unavailable on this PC.'
     } else {
-        $arguments = @($python.Prefix) + @('-m', 'unittest', 'discover', '-s', $script:Win001Python, '-p', 'test_*.py')
-        Push-Location $script:Win001Python
-        try { & $python.File @arguments 2>&1 | ForEach-Object { Write-Note $_ }; $code = $LASTEXITCODE }
-        finally { Pop-Location }
-        if ($code -eq 0) { Write-Pass "Python analysis tests passed ($($python.File))." }
-        else { Add-Warning "Python analysis tests failed (exit $code)." }
+        Write-Note "Python: $($python.File) $($python.Prefix -join ' ')"
+        $result = Invoke-PythonUnittest -Python $python -ScriptRoot $script:Win001Python `
+            -LogBase (Join-Path $run 'python-tests') -VerboseOutput
+        if ($result.ExitCode -eq 0) { Write-Pass "Python analysis tests passed ($($python.File))." }
+        else { Add-Warning "Python analysis tests failed (exit $($result.ExitCode)); see python-tests.stderr.txt." }
     }
 }
 
@@ -175,6 +188,7 @@ $summary = [pscustomobject]@{
     windowsBuild = $build.Build
     etwAccess = $environment.Access.EtwAccess
     engineDiscovered = [bool]$EnginePath
+    graphicsSmokeRequested = [bool]$RunGraphicsSmoke
     runDirectory = $run
     note = 'This verifies packaging/dependencies only. It is not Windows native capability or telemetry evidence.'
 }

@@ -70,6 +70,25 @@ paces Present calls against QPC, and writes:
 - `workload.jsonl` — session, segment transitions, pauses, markers;
 - `workload-info.json` — PID, HWND, QPC frequency, paths.
 
+Before any experiment, run the standalone graphics smoke test. It needs no ETW, no
+`Lossless.dll` and no policy/controller:
+
+```powershell
+.\tools\presentation-workload.exe --graphics-smoke --seconds 3
+```
+
+Require `GRAPHICS_SMOKE=PASS`. The output records the selected adapter, feature
+level, requested and actual swap-chain descriptor, frame count and average submitted
+rate. A failure prints `GRAPHICS_SMOKE=FAIL` plus the failing operation and HRESULT.
+
+Corrected rendering contract: `DXGI_SWAP_EFFECT_FLIP_DISCARD` with a two-buffer
+chain, and render-target access **only to buffer 0**. DXGI documents buffer 0 as the
+sole read/write buffer for the D3D11 flip models; the runtime rotates the presented
+surface. Do not pre-create render-target views for buffers 1..N-1, and do not use
+`GetBuffer(1)` as a rendering target. The context vtable slots are also verified in
+`experiments/presentation-workload/D3DContract.cs` and covered by
+`presentation-workload-checks.exe`.
+
 Configurations in `configs\`:
 
 | File | Purpose |
@@ -352,27 +371,41 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Launcher.
 
 It covers no arguments, explicit empty and null arrays, multiple arguments, spaces,
 quotes, trailing backslashes, an executable path with spaces, stdout/stderr capture,
-zero/nonzero exit, owned-process exit code, timeout and process cleanup. A failure
-here blocks every experiment. `Test-Environment.ps1` runs the same checks.
+zero/nonzero exit, owned-process exit code, timeout and process cleanup, the
+Microsoft Store Python-alias filter, Steam path composition, and Python unittest
+progress on stderr. A failure here blocks every experiment.
+`Test-Environment.ps1` runs the same checks.
+
+### Graphics smoke gate
+
+```powershell
+.\tools\presentation-workload.exe --graphics-smoke --seconds 3
+```
+
+Require `GRAPHICS_SMOKE=PASS` before telemetry or native work. Add
+`-RunGraphicsSmoke` to `Test-Environment.ps1` to run it as part of environment
+verification. A `GetBuffer(1)`/`DXGI_ERROR_INVALID_CALL` failure means an old
+workload build that pre-created views for every flip-chain buffer; use this package.
 
 To replace an earlier toolkit without losing evidence:
 
-1. Extract the new ZIP into a new folder; do not overwrite the old folder.
-2. Copy or merge the old `results\` folder into the new package root.
-3. Run `Test-Launcher.ps1` and `Test-Environment.ps1` from the new root; require both
-   to pass before experiments.
-4. Keep the old folder until the new environment check passes.
-
-The optional scripts-only correction ZIP replaces `scripts\` only, never touches
-`results\`, and has its own manifest. It does not give the older package a clean
-package-wide manifest; use the complete updated ZIP for that.
+- **Incremental update (preferred):** extract the update ZIP over the package root.
+  It contains only changed files and metadata, and never includes `results\`.
+- **Clean installation:** extract the complete ZIP into a new folder and copy the
+  old `results\` folder into it.
+- Run the launcher regression, `Test-Environment.ps1 -RunGraphicsSmoke`, and the
+  graphics smoke command above; require all three before experiments.
+- Keep the old folder until the new environment check passes.
 
 ## 13. Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| `Cannot validate argument on parameter 'ArgumentList'` | Old launcher; use the WIN-001-C1 scripts or updated package |
+| `Cannot validate argument on parameter 'ArgumentList'` | Old launcher; use the WIN-001-C1+ scripts or updated package |
 | Tool reported failed with a blank exit code | Old launcher; run `Test-Launcher.ps1` and use the corrected scripts |
+| `IDXGISwapChain.GetBuffer(1)` / `DXGI_ERROR_INVALID_CALL` | Old workload; FLIP_DISCARD only exposes buffer 0 for writes. Use this build and run `--graphics-smoke` |
+| Graphics smoke fails before rendering | Read `GRAPHICS_SMOKE=FAIL` diagnostics: adapter, feature level, requested/actual swap chain and HRESULT |
+| Python tests skipped | Microsoft Store `WindowsApps` alias only; install Python or use `py.exe -3` |
 | Workload fails to start | D3D11/DXGI/d3dcompiler_47 present; visible desktop; GPU driver |
 | Probe aborts "not foreground" | Do not click the console; rerun and keep the workload focused |
 | Probe aborts "HWND/PID ownership changed" | Window closed or PID reused; start a fresh workload |

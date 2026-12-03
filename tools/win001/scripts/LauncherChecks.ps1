@@ -82,6 +82,16 @@ switch ($mode) {
     Assert-Equal 'Quote: backslash not before quote' '"a\b c"' (Quote-Argument 'a\b c')
     Assert-Equal 'Argument line: mixed' 'a "b c"' (ConvertTo-ArgumentLine -Arguments @('a', 'b c'))
 
+    Assert-True 'Python: WindowsApps alias detected' `
+        (Test-WindowsAppsAliasPath 'C:\Users\me\AppData\Local\Microsoft\WindowsApps\python.exe')
+    Assert-True 'Python: real install is not an alias' `
+        (-not (Test-WindowsAppsAliasPath 'C:\Python39\python.exe'))
+    Assert-True 'Python: empty path is not an alias' (-not (Test-WindowsAppsAliasPath ''))
+    $steamCandidates = @(Get-SteamEngineCandidate @('D:\SteamLibrary'))
+    $steamNormalized = if ($steamCandidates.Count -gt 0) { $steamCandidates[0] -replace '\\', '/' } else { '' }
+    Assert-Equal 'Steam: Lossless candidate composed' `
+        'D:/SteamLibrary/steamapps/common/Lossless Scaling/Lossless.dll' $steamNormalized
+
     $noArgumentTool = Get-Command whoami.exe -CommandType Application -ErrorAction SilentlyContinue
     if (-not $noArgumentTool) { $noArgumentTool = Get-Command whoami -CommandType Application -ErrorAction SilentlyContinue }
     if ($noArgumentTool) {
@@ -179,6 +189,39 @@ switch ($mode) {
         try { [void](Get-Process -Id ([int]$timeout.ProcessId) -ErrorAction Stop); $stillRunning = $true } catch { }
     }
     Assert-True 'Timeout: owned process cleaned up' (-not $stillRunning) "pid=$($timeout.ProcessId)"
+
+    $python3 = Get-Command python3 -CommandType Application -ErrorAction SilentlyContinue
+    if ($python3) {
+        $pythonTests = Join-Path $WorkDirectory 'python tests'
+        New-Item -ItemType Directory -Path $pythonTests -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $pythonTests 'test_stderr.py') -Encoding UTF8 -Value @'
+import sys
+import unittest
+
+class StderrCase(unittest.TestCase):
+    def test_ok(self):
+        print("PY-STDOUT-MARKER")
+        print("PY-STDERR-MARKER", file=sys.stderr)
+        self.assertTrue(True)
+'@
+        $pythonLog = Join-Path $WorkDirectory 'python-unittest'
+        $pythonResult = Invoke-PythonUnittest -Python ([pscustomobject]@{ File = $python3.Source; Prefix = @() }) `
+            -ScriptRoot $pythonTests -LogBase $pythonLog
+        $pythonStdout = if (Test-Path -LiteralPath $pythonResult.StdOut -PathType Leaf) {
+            Get-Content -Raw -LiteralPath $pythonResult.StdOut
+        } else { '' }
+        $pythonStderr = if (Test-Path -LiteralPath $pythonResult.StdErr -PathType Leaf) {
+            Get-Content -Raw -LiteralPath $pythonResult.StdErr
+        } else { '' }
+        Assert-True 'Python unittest: success exit code with stderr progress' ($pythonResult.ExitCode -eq 0) `
+            "exit=$($pythonResult.ExitCode)"
+        Assert-True 'Python unittest: unittest summary captured on stderr' ($pythonStderr -match '\bOK\b') `
+            'expected the unittest OK summary in stderr'
+        Assert-True 'Python unittest: program stdout captured separately' ($pythonStdout -match 'PY-STDOUT-MARKER' -and
+            $pythonStdout -notmatch 'PY-STDERR-MARKER')
+    } else {
+        Add-Check 'Python unittest stderr regression' $false 'python3 was not available'
+    }
 
     $result = [pscustomobject]@{
         schema = 1

@@ -4,9 +4,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Portable schema checks for the Windows-only workload; no graphics is initialized. -->
+    <!-- Portable schema/contract checks for the Windows-only workload; no graphics is initialized. -->
     <Compile Include="../presentation-workload/Timeline.cs" Link="Timeline.cs" />
+    <Compile Include="../presentation-workload/D3DContract.cs" Link="D3DContract.cs" />
   </ItemGroup>
 </Project>

@@ -8,8 +8,13 @@ $Bypass = @('-NoProfile','-ExecutionPolicy','Bypass','-File')
 
 # 1. Verify the environment, package and PowerShell launcher
 & $PS @Bypass .\scripts\Test-Environment.ps1
-# optional focused launcher regression:
+# optional focused launcher regression and graphics smoke:
 # & $PS @Bypass .\scripts\Test-Launcher.ps1
+# & $PS @Bypass .\scripts\Test-Environment.ps1 -RunGraphicsSmoke
+
+# 1b. Standalone graphics initialization and rendering smoke test
+#     (no ETW, no Lossless.dll, no controller). Require GRAPHICS_SMOKE=PASS.
+.\tools\presentation-workload.exe --graphics-smoke --seconds 3
 
 # 2. Record the installed engine identity
 & $PS @Bypass .\scripts\Find-Engine.ps1
@@ -50,7 +55,14 @@ Menu form:
 & $PS @Bypass .\scripts\win001.ps1
 ```
 
-Replacing an earlier package: extract the new ZIP to a new folder, copy the old
-`results\` folder into it, then run `Test-Launcher.ps1` and `Test-Environment.ps1`.
+Replacing an earlier package:
+
+- **Incremental update ZIP (preferred):** extract it over an existing package root.
+  It contains only changed files plus updated manifest/provenance metadata and never
+  includes or deletes `results\`. Run `Test-Launcher.ps1`, then
+  `Test-Environment.ps1 -RunGraphicsSmoke`, then the graphics smoke command above.
+- **Clean installation:** extract the complete new ZIP to a new folder, copy the old
+  `results\` folder into it, then run the same checks.
+
 A scripts-only correction ZIP, when supplied, replaces `scripts\` only and never
 touches results. See [START-HERE.md](./START-HERE.md).

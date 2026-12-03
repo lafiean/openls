@@ -54,18 +54,15 @@ if (-not $SkipPython) {
     Write-Section 'Python analysis tests'
     $python = Get-PythonCommand
     if (-not $python) {
-        Write-Warn 'Python 3.9+ not found; analysis tests skipped.'
+        Write-Warn 'Python 3.9+ not found (or only the Microsoft Store WindowsApps alias exists); analysis tests skipped.'
         $pythonOk = $false
     } else {
-        $arguments = @($python.Prefix) + @('-m', 'unittest', 'discover', '-s', $script:Win001Python, '-p', 'test_*.py', '-v')
-        Push-Location $script:Win001Python
-        $log = Join-Path $run 'python-tests.txt'
-        try {
-            & $python.File @arguments 2>&1 | Tee-Object -FilePath $log | ForEach-Object { Write-Note $_ }
-            $code = $LASTEXITCODE
-        } finally { Pop-Location }
-        $pythonOk = ($code -eq 0)
-        if ($pythonOk) { Write-Pass 'Python analysis tests passed.' } else { Write-Fail "Python analysis tests failed (exit $code)."; $failures++ }
+        Write-Note "Python: $($python.File) $($python.Prefix -join ' ')"
+        $result = Invoke-PythonUnittest -Python $python -ScriptRoot $script:Win001Python `
+            -LogBase (Join-Path $run 'python-tests') -VerboseOutput
+        $pythonOk = ($result.ExitCode -eq 0)
+        if ($pythonOk) { Write-Pass 'Python analysis tests passed.' }
+        else { Write-Fail "Python analysis tests failed (exit $($result.ExitCode))."; $failures++ }
     }
 }
 
