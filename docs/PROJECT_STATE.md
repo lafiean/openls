@@ -1,9 +1,9 @@
 # Project state
 
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
-2026-12-03 (INT-002 policy contract reconciliation). Load: always (Tier 0).
-Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md), [ACTIVE_TASKS](./ACTIVE_TASKS.md),
-[branch audit](./reference/BRANCH_AUDIT.md).
+2026-12-03 (WIN-001-C1 launcher correction; INT-002 policy contract reconciled).
+Load: always (Tier 0). Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
+[ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
 Dated snapshot, not a claim that all described code is on main. Re-fetch before
 work. Detailed ancestry/evidence: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md),
@@ -45,10 +45,27 @@ measurement-age fix and the low-latency collector are integrated on
 contract is reconciled (INT-002): explicit confirmed/provisional freshness
 budgets, protective-only provisional input, post-protection confirmed recovery.
 The collector/policy are **not merged to main** and are not wired to production
-native actuation. Phases 4–6 are not started. The WIN-001 toolkit (controlled workload, launchers,
-self-contained Windows package) is prepared on `testing/win001-toolkit`; no Windows
-runtime result has been produced. Counts are branch-specific, not combined results;
-see [VALIDATION](./subsystems/VALIDATION.md). No Windows runtime result is claimed.
+native actuation. Phases 4–6 are not started. The WIN-001 toolkit (controlled
+workload, launchers, self-contained Windows package) is prepared on
+`testing/win001-toolkit`. The first physical Windows session verified the host and
+executables but failed in the pre-correction launcher; WIN-001-C1 corrects it. The
+corrected scripts have not yet run on Windows. Counts are branch-specific, not
+combined results; see [VALIDATION](./subsystems/VALIDATION.md).
+
+### WIN-001 initial Windows evidence: 2026-12-03
+
+Actual operator execution on the physical Windows PC (build 26300, Radeon RX 6700
+XT, driver 32.0.21045.29003) verified ETW permissions, all 13 x64 executables and
+all 272 original package-manifest entries. `Test-Environment.ps1` at toolkit commit
+`427f0ab` then failed in `Invoke-ToolProcess`: Windows PowerShell 5.1 rejected an
+empty `-ArgumentList`, and the same launcher reported two tools with blank exit
+codes. Direct execution of the four smoke commands returned 0 (54 native-probe
+checks and 48 workload checks). WIN-001-C1 replaces the captured-process launcher
+with an owned `System.Diagnostics.Process`, fixes Windows argument quoting and
+cleanup, and adds a 30-check launcher regression. The binaries are unchanged and
+retain their `427f0ab` identity. Rerunning `Test-Environment.ps1` on Windows is the
+next gate; no corrected-script Windows success is claimed. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
 
 ### Development phases and reported checks
 

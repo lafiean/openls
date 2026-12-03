@@ -43,7 +43,8 @@ try {
     if ($Wait) {
         Write-Note 'Waiting for the workload to finish. Press Ctrl+C to request a clean stop.'
         $workload.Process.WaitForExit()
-        Write-Note "Workload exit code: $($workload.Process.ExitCode)"
+        try { Write-Note "Workload exit code: $(Get-ProcessExitCode -Process $workload.Process)" }
+        catch { Write-Warn "Workload exit code unavailable: $($_.Exception.Message)" }
     } else {
         $keepRunning = $true
         Write-Note "Leave it running for the next test script. Stop it with: Stop-Process -Id $($workload.Pid)"

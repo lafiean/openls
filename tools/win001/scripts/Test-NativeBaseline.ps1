@@ -3,7 +3,7 @@ param(
     [ValidateSet('wgc', 'dxgi')][string]$Capture = 'wgc',
     [string]$EnginePath,
     [int64]$Hwnd = 0,
-    [int]$Pid = 0,
+    [Alias('Pid')][int]$TargetPid = 0,
     [int]$Repeat = 1,
     [double]$BaselineSeconds = 10,
     [double]$HoldSeconds = 10,
@@ -26,9 +26,9 @@ $engine = Get-EngineReport $EnginePath
 Write-Note "Engine SHA-256: $($engine.Sha256)  version $($engine.FileVersion)"
 Write-Note 'This is the unchanged-profile baseline. It is required before any settings-change trial.'
 
-$externalTarget = ($Hwnd -gt 0 -and $Pid -gt 0)
-if ($externalTarget -and -not (Test-WindowOwnership -Hwnd $Hwnd -ProcessId $Pid)) {
-    Write-Fail "HWND $Hwnd is not owned by PID $Pid."
+$externalTarget = ($Hwnd -gt 0 -and $TargetPid -gt 0)
+if ($externalTarget -and -not (Test-WindowOwnership -Hwnd $Hwnd -ProcessId $TargetPid)) {
+    Write-Fail "HWND $Hwnd is not owned by PID $TargetPid."
     exit 1
 }
 
@@ -40,7 +40,7 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
     $run = New-RunDirectory "native-baseline-$Capture-r$rep"
     $workload = $null
     $targetHwnd = $Hwnd
-    $targetPid = $Pid
+    $probeTargetPid = $TargetPid
     $probe = $null
     $probeOutput = Join-Path $run 'probe.jsonl'
     $focused = $false
@@ -49,8 +49,8 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         if (-not $externalTarget) {
             $workload = Start-WorkloadProcess -RunDirectory $run -Config (Get-WorkloadConfig 'native-session.json')
             $targetHwnd = $workload.Hwnd
-            $targetPid = $workload.Pid
-            Write-Note "Workload PID $targetPid HWND $targetHwnd"
+            $probeTargetPid = $workload.Pid
+            Write-Note "Workload PID $probeTargetPid HWND $targetHwnd"
             Set-WorkloadForeground $targetHwnd
         } else {
             Set-WorkloadForeground $targetHwnd
@@ -62,7 +62,7 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         $arguments = @(
             '--dll', (Resolve-Path -LiteralPath $EnginePath).Path,
             '--hwnd', [string]$targetHwnd,
-            '--pid', [string]$targetPid,
+            '--pid', [string]$probeTargetPid,
             '--capture', $Capture,
             '--trial', 'baseline',
             '--output', $probeOutput,
@@ -142,7 +142,7 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         atUtc = (Get-Date).ToUniversalTime().ToString('o')
         engine = $engine
         workload = [pscustomobject]@{
-            pid = $targetPid
+            pid = $probeTargetPid
             hwnd = $targetHwnd
             launchedByScript = [bool]$workload
             presentationEvidence = $presentationEvidence

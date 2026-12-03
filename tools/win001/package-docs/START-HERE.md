@@ -75,8 +75,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Environme
 ```
 
 This checks the Windows build, x64 executables, package manifest, D3D dependencies,
-engine discovery, ETW access, and the workload configuration. Fix every `FAIL`
-before continuing. Warnings are recorded but do not block.
+engine discovery, ETW access, the workload configuration, and the PowerShell
+launcher contract. Fix every `FAIL` before continuing. Warnings are recorded but do
+not block.
+
+The launcher section runs 30 focused checks (no arguments, multiple/space/quote
+arguments, stdout/stderr capture, zero/nonzero exit codes, timeout and cleanup). To
+run it alone:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Launcher.ps1
+```
 
 ### 2. Engine identity
 
@@ -120,6 +129,26 @@ Or run all four automatically:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\First-Session.ps1
 ```
+
+## Replacing an earlier toolkit without losing results
+
+Extract the new ZIP into a **new** folder; do not extract it over the folder that
+holds your evidence.
+
+1. Copy (merge) the old package's `results\` folder into the new package root.
+   Keep every run directory, including failed and interrupted trials.
+2. From the new package root, run `.\scripts\Test-Launcher.ps1`, then
+   `.\scripts\Test-Environment.ps1`. Require both to pass before further work.
+3. Keep the old package folder until the new environment check passes. Delete it
+   manually only after you have reviewed the new results.
+
+If you only need the launcher correction and already have the verified `427f0ab`
+package, extract `win001-toolkit-scripts-correction.zip` into the package root. It
+replaces `scripts\` only, never touches `results\`, and carries its own
+`MANIFEST.sha256.json`. The older package-wide manifest will no longer match the
+corrected scripts; use the complete updated toolkit ZIP when a clean package-wide
+manifest is required. Run `Test-Launcher.ps1` and `Test-Environment.ps1` after
+applying either package.
 
 ## What to send back
 

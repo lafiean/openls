@@ -6,8 +6,10 @@ Run from the extracted package root in Windows PowerShell 5.1 or PowerShell 7.
 $PS = 'powershell.exe'
 $Bypass = @('-NoProfile','-ExecutionPolicy','Bypass','-File')
 
-# 1. Verify the environment and package
+# 1. Verify the environment, package and PowerShell launcher
 & $PS @Bypass .\scripts\Test-Environment.ps1
+# optional focused launcher regression:
+# & $PS @Bypass .\scripts\Test-Launcher.ps1
 
 # 2. Record the installed engine identity
 & $PS @Bypass .\scripts\Find-Engine.ps1
@@ -47,3 +49,8 @@ Menu form:
 ```powershell
 & $PS @Bypass .\scripts\win001.ps1
 ```
+
+Replacing an earlier package: extract the new ZIP to a new folder, copy the old
+`results\` folder into it, then run `Test-Launcher.ps1` and `Test-Environment.ps1`.
+A scripts-only correction ZIP, when supplied, replaces `scripts\` only and never
+touches results. See [START-HERE.md](./START-HERE.md).

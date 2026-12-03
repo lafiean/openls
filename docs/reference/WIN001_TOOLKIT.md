@@ -1,9 +1,11 @@
 # WIN-001 Windows testing toolkit
 
 **Metadata** — Scope: transferable Windows test workload, launchers, native and
-telemetry runbook packaging. Status: toolkit prepared; Windows execution pending.
-Load: WIN-001 / Windows acceptance / packaging tasks. Verified: starting commit
-`d70a5aa` (INT-002 head), branch `testing/win001-toolkit`. Related:
+telemetry runbook packaging. Status: toolkit prepared; initial Windows environment
+attempt recorded; WIN-001-C1 launcher correction delivered; corrected scripts have
+not yet run on Windows. Load: WIN-001 / Windows acceptance / packaging tasks.
+Verified: starting commit `d2fbf54` (WIN-001 toolkit head), branch
+`testing/win001-toolkit`. Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
 [ACTIVE_TASKS](../ACTIVE_TASKS.md), [PROJECT_STATE](../PROJECT_STATE.md).
@@ -18,6 +20,97 @@ or claiming that Windows validation has run.
 It does **not** add native calls, production actuation, capture API changes, or a
 main merge. It reuses the reviewed INT-002 branch unchanged plus new diagnostic
 and launcher sources.
+
+## Initial Windows evidence and WIN-001-C1 correction (2026-12-03)
+
+This is actual operator execution on the physical Windows gaming PC, not a macOS
+simulation. It covers environment verification only. The corrected scripts had not
+executed on Windows when this record and package were produced.
+
+### Verified host
+
+- Windows build 26300; AMD Radeon RX 6700 XT; AMD driver 32.0.21045.29003.
+- ETW permissions verified.
+- All 13 packaged executables verified x64; all 272 original package-manifest
+  entries verified.
+- Required D3D11 and DXGI dependencies present; no proprietary engine binary is
+  packaged.
+
+### Confirmed failure at toolkit commit `427f0ab`
+
+`Test-Environment.ps1` failed in `scripts/Common.ps1`, `Invoke-ToolProcess`
+(approximately lines 457–478), before the native probe assertion runner launched:
+
+```
+Cannot validate argument on parameter 'ArgumentList'.
+The argument is null, empty, or an element of the argument collection contains a null value.
+```
+
+The same launcher reported `presentation-workload.exe --validate-config` and
+`openls.exe --help` as failed with blank exit codes. Direct execution on that host,
+bypassing the launcher, returned exit code 0 for all four smoke commands:
+
+- `presentation-workload.exe --validate-config --config .\configs\session-baseline.json`
+  → workload configuration valid.
+- `openls.exe --help` → OpenLS startup successful.
+- `native-fg-probe-checks.exe` → 54 checks passed.
+- `presentation-workload-checks.exe` → 48 checks passed.
+
+The compiled executables are not implicated. The failure is in the PowerShell
+launcher contract.
+
+### Root causes and correction
+
+1. **Empty `-ArgumentList`.** `Invoke-ToolProcess` always passed
+   `-ArgumentList $quoted`, even when the executable needed no arguments. Windows
+   PowerShell 5.1 rejects an empty collection for that parameter. The launcher now
+   sets `ProcessStartInfo.Arguments` only when at least one argument exists.
+2. **Unusable exit code.** On Windows PowerShell 5.1, `Start-Process -PassThru`
+   combined with `-NoNewWindow` and output redirection returns a `Process` object
+   that .NET did not create; waiting for termination alone does not populate
+   `ExitCode`, which remains null. `Invoke-ToolProcess` now creates and starts its
+   own `System.Diagnostics.Process`, copies both redirected byte streams to the log
+   files asynchronously, waits for exit, drains the streams and reads `ExitCode`
+   from that owned object. The workload launcher must outlive the script, so it
+   keeps `Start-Process` but reads `.Handle` immediately; callers use
+   `Get-ProcessExitCode` instead of assuming `WaitForExit()` is sufficient.
+3. **Argument quoting.** The old helper escaped embedded quotes as `\"` and did not
+   double a trailing backslash. That is not Windows `CommandLineToArgvW` quoting.
+   `Quote-Argument` now implements the Windows rules for empty arguments, spaces,
+   embedded quotes and trailing backslashes.
+4. **Cleanup and ownership.** A timeout now terminates only the owned process tree
+   (`taskkill /T /F` on Windows, `Kill()` fallback), then drains and closes both
+   log streams. The launcher never stops the engine or an unowned PID.
+5. **Automatic-variable collision.** `Test-NativeBaseline.ps1` declared `-Pid`,
+   which collides with PowerShell's read-only `$PID` automatic variable. It is now
+   `-TargetPid` with a `-Pid` alias; the local probe PID was renamed so it cannot
+   overwrite the parameter.
+
+Affected scripts: [Common.ps1](../../tools/win001/scripts/Common.ps1) (shared
+helpers), [Test-Environment.ps1](../../tools/win001/scripts/Test-Environment.ps1)
+(launcher self-test), [Start-Workload.ps1](../../tools/win001/scripts/Start-Workload.ps1)
+(exit-code helper), [Test-NativeBaseline.ps1](../../tools/win001/scripts/Test-NativeBaseline.ps1)
+(`-Pid`/`-TargetPid` collision), plus new
+[LauncherChecks.ps1](../../tools/win001/scripts/LauncherChecks.ps1) and
+[Test-Launcher.ps1](../../tools/win001/scripts/Test-Launcher.ps1). The builder
+[package.py](../../tools/win001/package.py) gained `--reuse-tools` and
+`--correction-zip` for binary-preserving refreshes.
+
+### Checks performed for the correction
+
+- Launcher self-test on macOS ARM64 PowerShell 7.7: 30/30 checks pass. Coverage:
+  no arguments, explicit empty and null arrays, multiple arguments, arguments with
+  spaces, embedded quote, trailing backslash, executable path with spaces, stdout
+  and stderr separation, zero/nonzero exit, `Start-OwnedProcess` exit code, timeout
+  and owned-process cleanup.
+- PSScriptAnalyzer 1.25.0 against the Windows PowerShell 5.1 syntax, command and
+  type profiles: no findings; all 17 scripts parse.
+- Package manifest and ZIP integrity, regenerated by the package builder.
+
+These are macOS/PowerShell 7 runtime checks plus static Windows PowerShell 5.1
+compatibility analysis. They do **not** prove the corrected scripts work on
+Windows. The next physical step is rerunning `Test-Environment.ps1`, which now runs
+the launcher self-test and must show the four tool invocations returning 0.
 
 ## Source layout
 
@@ -65,7 +158,8 @@ chosen default; document any deviation.
 
 | Script | Purpose |
 |---|---|
-| `Test-Environment.ps1` | OS/build/arch, package manifest, x64 apphosts, D3D dependencies, engine discovery, ETW access, tool smoke tests, Python tests |
+| `Test-Environment.ps1` | OS/build/arch, package manifest, x64 apphosts, D3D dependencies, engine discovery, ETW access, launcher regression checks, tool smoke tests, Python tests |
+| `Test-Launcher.ps1` | Standalone `Invoke-ToolProcess` regression: arguments, quoting, stdout/stderr, exit codes, timeout and cleanup |
 | `Find-Engine.ps1` | Discovery and SHA-256/version identity; never copies or modifies the engine |
 | `Start-Workload.ps1` | Launch/park the controlled workload and identify PID/HWND |
 | `Test-NativeBaseline.ps1` | Unchanged-profile baseline; writes the settings-change gate |
@@ -107,14 +201,17 @@ of SDK 10.0.404/runtime 10.0.15):
 - `4563` policy and `43` combined assertions pass.
 - `54` probe configuration/scenario and `48` workload timeline/config assertions pass.
 - Python: `9` `test_analyze.py` cases and `6` present-summary cases pass.
-- All 15 PowerShell scripts parse (PowerShell 7.7 parser; 5.1 compatibility is
-  by construction, not executed here).
+- Launcher regression: `30/30` checks pass on PowerShell 7.7; all 17 scripts parse.
+- PSScriptAnalyzer 1.25.0 with the Windows PowerShell 5.1 syntax, command and type
+  compatibility profiles reports no findings.
 - All 13 published apphosts are PE32+ x86-64; package manifest verifies; ZIP
   integrity verifies; no `Lossless.dll`/PDB is included.
 
-None of this is Windows runtime evidence. D3D presentation, ETW delivery, native
-ABI/trials, engine adoption, capture continuity, GPU cost, input latency and the
-scripts' actual Windows execution remain pending.
+None of this is Windows runtime evidence for the corrected scripts. The separate
+initial Windows environment attempt above is actual Windows evidence, but it ran
+the pre-correction launchers. D3D presentation, ETW delivery, native ABI/trials,
+engine adoption, capture continuity, GPU cost, input latency and the corrected
+scripts' Windows execution remain pending.
 
 ## Package
 
@@ -132,7 +229,10 @@ binaries or private results. Exact delivery commit/package metadata are recorded
 
 ## Remaining limitations
 
-- Windows execution and engine-scoped capability results are not yet available.
+- The pre-correction toolkit's initial Windows environment attempt is recorded;
+  the corrected launchers have not yet run on Windows. D3D presentation, ETW
+  delivery, native ABI/trials and engine-scoped capability results are still
+  unavailable.
 - The workload requires D3D11/DXGI and `d3dcompiler_47.dll`; it is windowed and
   uses `Present(0,0)`, so display refresh/VRR and DWM can affect observed cadence.
 - The observer's desired response includes telemetry delivery, window coverage and

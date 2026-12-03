@@ -14,6 +14,8 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
+import tempfile
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -96,16 +98,71 @@ def write_manifest(root, exclude):
     return manifest
 
 
+def write_correction_package(archive, commit, binary_commit, version, checks):
+    """Write a scripts-only correction ZIP that can be extracted over a package root."""
+    staging = Path(tempfile.mkdtemp(prefix="win001-correction-"))
+    try:
+        scripts = staging / "scripts"
+        scripts.mkdir(parents=True)
+        for path in sorted((TOOLKIT / "scripts").glob("*.ps1")):
+            shutil.copy2(path, scripts / path.name)
+        readme = f"""# WIN-001 script correction {version}
+
+This package contains only the PowerShell launchers. It is for operators who
+already have the verified WIN-001 toolkit and do not want to re-download the
+~35 MiB binary package. The compiled tools are unchanged.
+
+- Script source commit: `{commit}`
+- Binary package source commit: `{binary_commit or "unknown"}`
+- Correction checks: {checks}
+
+## Apply
+
+1. Close every running WIN-001 script, probe and workload.
+2. Back up the package's `scripts` folder.
+3. Extract this ZIP into the package root, replacing `scripts\\*.ps1`.
+4. Keep the package's `results` folder. This ZIP never contains or deletes results.
+5. Run `Test-Launcher.ps1`, then `Test-Environment.ps1`.
+
+The root `MANIFEST.sha256.json` of an older package will no longer match the
+corrected scripts. This correction ZIP has its own `MANIFEST.sha256.json`. For a
+clean package-wide manifest, use the complete updated toolkit ZIP instead.
+
+Windows execution of this correction remains required before claiming Windows
+compatibility; the checks recorded at build time are macOS/PowerShell 7 evidence.
+"""
+        (staging / "CORRECTION.md").write_text(readme, encoding="utf-8")
+        write_manifest(staging, exclude=set())
+        archive = Path(archive)
+        if archive.exists():
+            archive.unlink()
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+            for path in sorted(staging.rglob("*")):
+                if path.is_file():
+                    bundle.write(path, path.relative_to(staging).as_posix())
+        print(f"Correction: {archive} ({archive.stat().st_size / 1024:.1f} KiB)")
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "win001-toolkit")
     parser.add_argument("--no-zip", action="store_true")
     parser.add_argument("--validation", type=Path, default=None,
                         help="optional JSON file with checks performed on the build host")
+    parser.add_argument("--reuse-tools", type=Path, default=None,
+                        help="reuse the verified tools/ folder and PROVENANCE.json from an existing package "
+                             "instead of running dotnet publish (for script-only corrections)")
+    parser.add_argument("--correction-zip", type=Path, default=None,
+                        help="also write a scripts-only correction ZIP for an existing package")
     parser.add_argument("--force", action="store_true", help="replace an existing package directory")
     args = parser.parse_args()
 
     output = args.output.resolve()
+    reuse_root = args.reuse_tools.resolve() if args.reuse_tools else None
+    if reuse_root and reuse_root == output:
+        raise SystemExit("--reuse-tools must point to a different package than --output")
     if output.exists():
         if not args.force:
             raise SystemExit(f"refusing to replace existing package: {output} (use --force)")
@@ -117,12 +174,29 @@ def main():
     commit = git("rev-parse", "HEAD")
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     status = git("status", "--porcelain")
-    dotnet_info = run(["dotnet", "--info"]).stdout
+    dotnet_info = "not queried (verified binaries reused)" if reuse_root else run(["dotnet", "--info"]).stdout
 
-    for name, project in PROJECTS:
-        print(f"\n=== publishing {name}")
-        run(["dotnet", "publish", project, "-c", "Release", "-r", "win-x64", "--self-contained", "true",
-             "-p:DebugType=None", "-p:DebugSymbols=false", "--nologo", "-o", str(tools)])
+    binary_build = None
+    if reuse_root:
+        source_tools = reuse_root / "tools"
+        if not source_tools.is_dir():
+            raise SystemExit(f"reused tools folder not found: {source_tools}")
+        provenance_path = reuse_root / "PROVENANCE.json"
+        if not provenance_path.is_file():
+            raise SystemExit(f"reused package has no PROVENANCE.json: {provenance_path}")
+        binary_build = json.loads(provenance_path.read_text(encoding="utf-8"))
+        if not binary_build.get("sourceCommit"):
+            raise SystemExit("reused package provenance has no sourceCommit; refusing to lose binary identity")
+        shutil.copytree(source_tools, tools, dirs_exist_ok=True)
+        missing = [name for name, _ in PROJECTS if not (tools / f"{name}.exe").is_file()]
+        if missing:
+            raise SystemExit(f"reused tools folder is incomplete; missing: {', '.join(missing)}")
+        print(f"Reused verified tools from {source_tools}")
+    else:
+        for name, project in PROJECTS:
+            print(f"\n=== publishing {name}")
+            run(["dotnet", "publish", project, "-c", "Release", "-r", "win-x64", "--self-contained", "true",
+                 "-p:DebugType=None", "-p:DebugSymbols=false", "--nologo", "-o", str(tools)])
 
     if any(path.name.lower() == "lossless.dll" for path in tools.rglob("*")):
         raise SystemExit("refusing to package: Lossless.dll was found in the tools folder")
@@ -164,6 +238,10 @@ def main():
         "workingTreeDirty": bool(status),
         "workingTreeStatus": status.splitlines() if status else [],
         "builtUtc": built_at,
+        "publishPerformed": binary_build is None,
+        "binarySourceCommit": (binary_build or {}).get("sourceCommit", commit if binary_build is None else None),
+        "binaryBuiltUtc": (binary_build or {}).get("builtUtc", built_at if binary_build is None else None),
+        "binaryProvenance": binary_build,
         "buildHost": {
             "platform": platform.platform(),
             "machine": platform.machine(),
@@ -191,6 +269,16 @@ def main():
                     bundle.write(path, path.relative_to(output.parent).as_posix())
         print(f"\nPackage: {output}")
         print(f"Archive: {archive} ({archive.stat().st_size / (1024 * 1024):.1f} MiB)")
+
+    if args.correction_zip:
+        write_correction_package(
+            archive=args.correction_zip.resolve(),
+            commit=commit,
+            binary_commit=(binary_build or {}).get("sourceCommit", commit),
+            version="WIN-001-C1",
+            checks="PowerShell 5.1 syntax/command/type analysis, launcher self-test on the build host, "
+                   "manifest verification and ZIP integrity",
+        )
 
     total = sum(entry["bytes"] for entry in manifest["files"])
     print(f"Files: {len(manifest['files'])}  uncompressed: {total / (1024 * 1024):.1f} MiB")

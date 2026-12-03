@@ -175,26 +175,137 @@ function Invoke-PythonScript {
     )
     $python = Get-PythonCommand
     if (-not $python) { throw 'Python 3.9+ is required for analysis. Install Python or run the analysis on another machine.' }
-    $all = @($python.Prefix) + @($Script) + $Arguments
+    $all = @($python.Prefix) + @($Script) + @($Arguments)
     if (-not $LogBase) {
         & $python.File @all
         return $LASTEXITCODE
     }
-    $stdout = $LogBase + '.stdout.txt'
-    $stderr = $LogBase + '.stderr.txt'
-    $quoted = @($all | ForEach-Object { Quote-Argument $_ })
-    $process = Start-Process -FilePath $python.File -ArgumentList $quoted -PassThru -NoNewWindow `
-        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-    $process.WaitForExit()
-    return $process.ExitCode
+    $result = Invoke-ToolProcess -FilePath $python.File -Arguments $all -LogBase $LogBase
+    return $result.ExitCode
 }
 
 function Quote-Argument([string]$Value) {
-    if ($null -eq $Value) { return '""' }
-    if ($Value -match '[\s"]' -or $Value -eq '') {
-        return '"' + ($Value -replace '"', '\"') + '"'
+    # Windows CommandLineToArgvW/MSVCRT rules: double the backslashes that precede
+    # a literal quote or the closing quote; quote only when needed.
+    if ($null -eq $Value -or $Value.Length -eq 0) { return '""' }
+    if ($Value -notmatch '[\s"]') { return $Value }
+    $builder = New-Object System.Text.StringBuilder
+    [void]$builder.Append('"')
+    $backslashes = 0
+    foreach ($character in $Value.ToCharArray()) {
+        if ($character -eq [char]'\') {
+            $backslashes++
+            continue
+        }
+        if ($character -eq [char]'"') {
+            if ($backslashes -gt 0) { [void]$builder.Append(('\' * ($backslashes * 2 + 1))) }
+            else { [void]$builder.Append('\') }
+            [void]$builder.Append('"')
+            $backslashes = 0
+            continue
+        }
+        if ($backslashes -gt 0) {
+            [void]$builder.Append(('\' * $backslashes))
+            $backslashes = 0
+        }
+        [void]$builder.Append($character)
     }
-    return $Value
+    if ($backslashes -gt 0) { [void]$builder.Append(('\' * ($backslashes * 2))) }
+    [void]$builder.Append('"')
+    return $builder.ToString()
+}
+
+function ConvertTo-ArgumentLine {
+    param([string[]]$Arguments = @())
+    $parts = New-Object System.Collections.Generic.List[string]
+    if ($null -ne $Arguments) {
+        foreach ($argument in $Arguments) { $parts.Add((Quote-Argument $argument)) }
+    }
+    return ($parts -join ' ')
+}
+
+function Wait-StreamCopy($Task, [int]$Milliseconds = 15000) {
+    if ($null -eq $Task) { return }
+    try { [void]$Task.Wait($Milliseconds) }
+    catch { Write-Warn "Redirected output capture did not finish cleanly: $($_.Exception.GetBaseException().Message)" }
+}
+
+function Stop-ProcessTree($Process, [int]$GraceSeconds = 5) {
+    if ($null -eq $Process) { return }
+    $processId = $Process.Id
+    try {
+        if (-not $Process.HasExited) {
+            $taskkill = Get-Command taskkill.exe -CommandType Application -ErrorAction SilentlyContinue
+            if ($taskkill) {
+                $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+                $startInfo.FileName = $taskkill.Source
+                $startInfo.Arguments = "/PID $processId /T /F"
+                $startInfo.UseShellExecute = $false
+                $startInfo.CreateNoWindow = $true
+                $startInfo.RedirectStandardOutput = $true
+                $startInfo.RedirectStandardError = $true
+                $killer = $null
+                try {
+                    $killer = [System.Diagnostics.Process]::Start($startInfo)
+                    [void]$killer.StandardOutput.ReadToEnd()
+                    [void]$killer.StandardError.ReadToEnd()
+                    [void]$killer.WaitForExit(10000)
+                } finally {
+                    if ($killer) { $killer.Dispose() }
+                }
+            }
+        }
+    } catch {
+        Write-Warn "Process-tree cleanup for PID $processId failed: $($_.Exception.Message)"
+    }
+    try {
+        if (-not $Process.HasExited) {
+            if (-not $Process.WaitForExit($GraceSeconds * 1000)) { $Process.Kill() }
+        }
+        [void]$Process.WaitForExit(5000)
+    } catch {
+        Write-Warn "Could not confirm exit for PID ${processId}: $($_.Exception.Message)"
+    }
+}
+
+function Get-ProcessExitCode($Process, [int]$WaitMilliseconds = 5000) {
+    if ($null -eq $Process) { throw 'No process object was supplied.' }
+    try { [void]$Process.Handle } catch { }
+    if (-not $Process.HasExited) {
+        if (-not $Process.WaitForExit($WaitMilliseconds)) {
+            throw "Process $($Process.Id) has not exited; the exit code is unavailable."
+        }
+    }
+    return $Process.ExitCode
+}
+
+function Start-OwnedProcess {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [Parameter(Mandatory = $true)][string]$StdOut,
+        [Parameter(Mandatory = $true)][string]$StdErr,
+        [string]$WorkingDirectory = $null,
+        [switch]$Hidden
+    )
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { throw "Executable not found: $FilePath" }
+    $parameters = @{
+        FilePath = (Resolve-Path -LiteralPath $FilePath).Path
+        PassThru = $true
+        RedirectStandardOutput = $StdOut
+        RedirectStandardError = $StdErr
+    }
+    if ($Hidden) { $parameters.WindowStyle = 'Hidden' }
+    if ($WorkingDirectory) { $parameters.WorkingDirectory = $WorkingDirectory }
+    if ($null -ne $Arguments -and $Arguments.Length -gt 0) {
+        $parameters.ArgumentList = ConvertTo-ArgumentLine -Arguments $Arguments
+    }
+    $process = Start-Process @parameters
+    # Windows PowerShell 5.1 (and affected PowerShell 7 builds) leave ExitCode null
+    # for a Start-Process -PassThru object that .NET did not create itself. Reading
+    # .Handle makes .NET acquire the native handle, so ExitCode survives exit.
+    try { [void]$process.Handle } catch { }
+    return $process
 }
 
 function Wait-ForFile([string]$Path, [int]$TimeoutSeconds = 30) {
@@ -374,15 +485,14 @@ function Start-WorkloadProcess {
     if ($NoForeground) { $arguments += '--no-foreground' }
     $stdout = Join-Path $RunDirectory 'workload.stdout.txt'
     $stderr = Join-Path $RunDirectory 'workload.stderr.txt'
-    $quoted = @($arguments | ForEach-Object { Quote-Argument $_ })
-    $process = Start-Process -FilePath $exe -ArgumentList $quoted -PassThru -WindowStyle Hidden `
-        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $process = Start-OwnedProcess -FilePath $exe -Arguments $arguments -StdOut $stdout -StdErr $stderr -Hidden
     $infoPath = Join-Path $workloadDir 'workload-info.json'
     $deadline = (Get-Date).AddSeconds(45)
     while (-not (Test-Path -LiteralPath $infoPath -PathType Leaf)) {
         if ($process.HasExited) {
             $errorText = if (Test-Path -LiteralPath $stderr) { Get-Content -Raw -LiteralPath $stderr } else { '' }
-            throw "Workload exited before reporting its window (exit $($process.ExitCode)). $errorText"
+            $exitCode = Get-ProcessExitCode -Process $process
+            throw "Workload exited before reporting its window (exit $exitCode). $errorText"
         }
         if ((Get-Date) -gt $deadline) { throw 'Timed out waiting for workload-info.json.' }
         Start-Sleep -Milliseconds 250
@@ -445,12 +555,12 @@ function Stop-OwnedProcess($Process, [int]$GraceSeconds = 8) {
         if (-not $Process.HasExited) {
             [void]$Process.CloseMainWindow()
             if (-not $Process.WaitForExit($GraceSeconds * 1000)) {
-                Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
-                [void]$Process.WaitForExit(5000)
+                Stop-ProcessTree -Process $Process
             }
         }
     } catch {
         Write-Warn "Could not stop owned process $($Process.Id): $($_.Exception.Message)"
+        try { Stop-ProcessTree -Process $Process } catch { }
     }
 }
 
@@ -459,22 +569,80 @@ function Invoke-ToolProcess {
         [Parameter(Mandatory = $true)][string]$FilePath,
         [string[]]$Arguments = @(),
         [Parameter(Mandatory = $true)][string]$LogBase,
-        [int]$TimeoutSeconds = 0
+        [int]$TimeoutSeconds = 0,
+        [string]$WorkingDirectory = $null
     )
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { throw "Executable not found: $FilePath" }
     $stdout = $LogBase + '.stdout.txt'
     $stderr = $LogBase + '.stderr.txt'
-    $quoted = @($Arguments | ForEach-Object { Quote-Argument $_ })
-    $process = Start-Process -FilePath $FilePath -ArgumentList $quoted -PassThru -NoNewWindow `
-        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-    if ($TimeoutSeconds -gt 0) {
-        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-            return [pscustomobject]@{ ExitCode = -1; StdOut = $stdout; StdErr = $stderr; TimedOut = $true }
-        }
-    } else {
-        $process.WaitForExit()
+    $parent = Split-Path -Parent $stdout
+    if ($parent -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
     }
-    return [pscustomobject]@{ ExitCode = $process.ExitCode; StdOut = $stdout; StdErr = $stderr; TimedOut = $false }
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = (Resolve-Path -LiteralPath $FilePath).Path
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    if ($WorkingDirectory) { $startInfo.WorkingDirectory = $WorkingDirectory }
+    if ($null -ne $Arguments -and $Arguments.Length -gt 0) {
+        $startInfo.Arguments = ConvertTo-ArgumentLine -Arguments $Arguments
+    }
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    $stdoutStream = $null
+    $stderrStream = $null
+    $stdoutCopy = $null
+    $stderrCopy = $null
+    $processId = $null
+    $timedOut = $false
+    $exitCode = $null
+    try {
+        $stdoutStream = [System.IO.File]::Open($stdout, [System.IO.FileMode]::Create,
+            [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        $stderrStream = [System.IO.File]::Open($stderr, [System.IO.FileMode]::Create,
+            [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        if (-not $process.Start()) { throw "Failed to start process: $FilePath" }
+        $processId = $process.Id
+        # Direct Process.Start already owns the handle; cache it explicitly so the
+        # exit code is deterministic on both Windows PowerShell 5.1 and PowerShell 7.
+        try { [void]$process.Handle } catch { }
+        $stdoutCopy = $process.StandardOutput.BaseStream.CopyToAsync($stdoutStream)
+        $stderrCopy = $process.StandardError.BaseStream.CopyToAsync($stderrStream)
+        if ($TimeoutSeconds -gt 0) {
+            if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+                $timedOut = $true
+                Stop-ProcessTree -Process $process
+            }
+        }
+        if ($timedOut) {
+            [void]$process.WaitForExit(5000)
+        } elseif (-not $process.HasExited) {
+            $process.WaitForExit()
+        }
+        if ($timedOut) { $exitCode = -1 } else { $exitCode = $process.ExitCode }
+    } finally {
+        try {
+            if ($null -ne $processId -and -not $process.HasExited) { Stop-ProcessTree -Process $process }
+        } catch { }
+        Wait-StreamCopy -Task $stdoutCopy
+        Wait-StreamCopy -Task $stderrCopy
+        foreach ($stream in @($stdoutStream, $stderrStream)) {
+            if ($null -ne $stream) {
+                try { $stream.Flush() } catch { }
+                try { $stream.Dispose() } catch { }
+            }
+        }
+        $process.Dispose()
+    }
+    return [pscustomobject]@{
+        ExitCode = $exitCode
+        StdOut = $stdout
+        StdErr = $stderr
+        TimedOut = $timedOut
+        ProcessId = $processId
+    }
 }
 
 function Get-PresentSummary {

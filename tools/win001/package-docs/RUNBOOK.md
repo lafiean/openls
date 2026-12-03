@@ -335,10 +335,44 @@ Explicit non-claims:
 - No production controller wiring or Phase 4 actuation.
 - No native settings adoption from a status callback or continuous presents.
 
-## 12. Troubleshooting
+## 12. Package replacement and launcher regression
+
+The launcher uses a directly owned `System.Diagnostics.Process` for captured tools,
+not `Start-Process` alone. This avoids two Windows PowerShell 5.1 defects recorded in
+the initial WIN-001 session: an empty `-ArgumentList` was rejected, and
+`Start-Process -PassThru` with `-NoNewWindow`/redirection left `ExitCode` null after
+`WaitForExit()`. The workload launcher still uses `Start-Process` because it must
+outlive the script; it caches the native handle so its exit code is readable.
+
+Run the focused regression on the Windows host:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Launcher.ps1
+```
+
+It covers no arguments, explicit empty and null arrays, multiple arguments, spaces,
+quotes, trailing backslashes, an executable path with spaces, stdout/stderr capture,
+zero/nonzero exit, owned-process exit code, timeout and process cleanup. A failure
+here blocks every experiment. `Test-Environment.ps1` runs the same checks.
+
+To replace an earlier toolkit without losing evidence:
+
+1. Extract the new ZIP into a new folder; do not overwrite the old folder.
+2. Copy or merge the old `results\` folder into the new package root.
+3. Run `Test-Launcher.ps1` and `Test-Environment.ps1` from the new root; require both
+   to pass before experiments.
+4. Keep the old folder until the new environment check passes.
+
+The optional scripts-only correction ZIP replaces `scripts\` only, never touches
+`results\`, and has its own manifest. It does not give the older package a clean
+package-wide manifest; use the complete updated ZIP for that.
+
+## 13. Troubleshooting
 
 | Symptom | Check |
 |---|---|
+| `Cannot validate argument on parameter 'ArgumentList'` | Old launcher; use the WIN-001-C1 scripts or updated package |
+| Tool reported failed with a blank exit code | Old launcher; run `Test-Launcher.ps1` and use the corrected scripts |
 | Workload fails to start | D3D11/DXGI/d3dcompiler_47 present; visible desktop; GPU driver |
 | Probe aborts "not foreground" | Do not click the console; rerun and keep the workload focused |
 | Probe aborts "HWND/PID ownership changed" | Window closed or PID reused; start a fresh workload |

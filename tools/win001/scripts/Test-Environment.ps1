@@ -84,6 +84,22 @@ foreach ($dll in @('d3d11.dll', 'dxgi.dll', 'd3dcompiler_47.dll')) {
     else { Add-Failure "$dll is missing; the controlled DXGI workload cannot start." }
 }
 
+Write-Section 'Launcher regression checks'
+. (Join-Path $PSScriptRoot 'LauncherChecks.ps1')
+try {
+    $launcher = Invoke-LauncherChecks -TimeoutSeconds 2
+    Write-JsonFile -Path (Join-Path $run 'launcher-checks.json') -Object $launcher
+    if ($launcher.failed -eq 0) {
+        Write-Pass "Launcher checks passed ($($launcher.passed) checks)."
+    } else {
+        foreach ($check in @($launcher.checks | Where-Object { -not $_.passed })) {
+            Add-Failure "Launcher check failed: $($check.name) $($check.detail)"
+        }
+    }
+} catch {
+    Add-Failure "Launcher regression checks could not run: $($_.Exception.Message)"
+}
+
 Write-Section 'Workload configuration and tool startup'
 $workloadExe = Join-Path $script:Win001Tools 'presentation-workload.exe'
 $config = Join-Path $script:Win001Configs 'session-baseline.json'
