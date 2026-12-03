@@ -38,8 +38,20 @@ public sealed record PolicySettings(
         // protective bypass. R-3: the holdback is structural; it is not derived from,
         // and cannot be shortened by, the provisional delivery tolerance.
         double minimumConfirmedBudget = Telemetry.MeasurementDelaySeconds + Telemetry.SnapshotSeconds;
+        // Review correction: AtRead marks a confirmed window Stale beyond
+        // Telemetry.StaleSeconds. If that validity horizon cannot cover the holdback
+        // plus one cadence, every measurement is stale before it can be read and
+        // generation is structurally impossible. A decision budget beyond the
+        // validity horizon is equally unusable: the policy would declare evidence
+        // ages the collector already calls invalid. Explicitly bypass-only settings
+        // (for example MaximumEffectiveMultiplier == 1) remain valid because they do
+        // not depend on generation, and documented diagnostic holdbacks remain valid
+        // when StaleSeconds covers them.
+        bool staleCoversHoldback = Telemetry.StaleSeconds >= minimumConfirmedBudget;
+        bool budgetWithinValidity = MaximumMeasurementAgeSeconds <= Telemetry.StaleSeconds;
         if (!Range(MaximumMeasurementAgeSeconds, .001, 60) ||
             !Range(MaximumProvisionalAgeSeconds, .001, 60) ||
+            !staleCoversHoldback || !budgetWithinValidity ||
             MaximumMeasurementAgeSeconds < minimumConfirmedBudget ||
             !Range(TargetFps, 1, 1000) || !Range(MaximumEffectiveMultiplier, 1, 10) ||
             !Range(MinimumNativeFps, 1, TargetFps) ||
@@ -165,13 +177,19 @@ public static class ResponsivenessPolicy
         }
         // A fresh protective observation latches the event and clears in-flight
         // recovery, but never clears an earlier protection anchor by itself: recovery
-        // must build from genuinely new confirmed evidence.
+        // must build from genuinely new confirmed evidence. The anchor is the
+        // provisional publication's evidence time, not the read time: re-reading the
+        // same publication (or repeating an evaluation) cannot advance it. A new
+        // protective publication advances it monotonically.
         PolicyDecision Protect()
         {
+            long evidenceAt = view.Provisional!.Timestamp;
+            long anchor = Math.Max(state.ProtectionAt ?? long.MinValue, evidenceAt);
+            long endpoint = Math.Max(state.ProtectionEndpoint ?? long.MinValue, snapshot.MeasurementTimestamp);
             var next = state with
             {
                 Mode = PolicyMode.Bypassed, RecoveryStart = null, LastEvidence = null, LastNativeEvent = null,
-                ProtectionAt = read.Timestamp, ProtectionEndpoint = snapshot.MeasurementTimestamp,
+                ProtectionAt = anchor, ProtectionEndpoint = endpoint,
                 LastTransition = state.Mode != PolicyMode.Bypassed ? read.Timestamp : state.LastTransition
             };
             return new(next, PolicyReason.ProvisionalProtection, null, assessment);

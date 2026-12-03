@@ -6,14 +6,22 @@ public sealed record DeliveryOptions(
     int BufferKilobytes = 64, bool Diagnostics = false)
 {
     /// <summary>
+    /// False when explicit flushing is disabled (<c>--flush-ms 0</c>). The automatic
+    /// timer then owns delivery, so the collector must not publish an "available"
+    /// provisional estimate: its 100 ms delivery tolerance cannot be met by a
+    /// one-second-or-slower flush. This preserves confirmed-only diagnostic runs
+    /// without widening the provisional tolerance or implying fast telemetry.
+    /// </summary>
+    public bool ExplicitFlushingEnabled => ExplicitFlushMilliseconds != 0;
+
+    /// <summary>
     /// Validates the delivery contract together with the measurement options it
-    /// depends on. Explicit flushing is the primary path. The integer automatic
-    /// <c>EtwFlushSeconds</c> timer is only a fallback: when explicit flushing is
-    /// enabled it must not be faster than the primary request, and when explicit
-    /// flushing is disabled it becomes the only flush path, so its period must fit
-    /// inside the delivery tolerance (R-6). Flush ownership is separate from the
-    /// confirmed holdback: <c>MeasurementDelaySeconds</c> is structural and is not
-    /// derived from, or widened by, this tolerance (R-3/D-036).
+    /// depends on. Explicit flushing is the primary path; the integer automatic
+    /// <c>EtwFlushSeconds</c> timer is the fallback. Automatic-only operation is a
+    /// supported confirmed-only diagnostic mode: the provisional view is marked
+    /// unavailable instead of having its tolerance silently widened. Flush ownership
+    /// is separate from the confirmed holdback: <c>MeasurementDelaySeconds</c> is
+    /// structural and is not derived from, or widened by, this tolerance (R-3/D-036).
     /// </summary>
     public void Validate(TelemetryOptions measurement)
     {
@@ -26,23 +34,17 @@ public sealed record DeliveryOptions(
             MaximumDeliverySeconds < ProvisionalPublishMilliseconds / 1000.0 ||
             BufferKilobytes is < 4 or > 64)
             throw new ArgumentOutOfRangeException(nameof(DeliveryOptions));
-        double automaticFlushSeconds = measurement.EtwFlushSeconds;
-        if (ExplicitFlushMilliseconds == 0)
-        {
-            // The automatic timer is primary here. A tolerance shorter than one flush
-            // period would leave the provisional view permanently DeliveryUncertain.
-            if (automaticFlushSeconds > MaximumDeliverySeconds)
-                throw new ArgumentOutOfRangeException(nameof(DeliveryOptions),
-                    "Explicit flushing is disabled but the automatic flush period exceeds the delivery tolerance.");
-        }
-        else if (automaticFlushSeconds * 1000 < ExplicitFlushMilliseconds)
+        // With explicit flushing enabled the automatic timer is only a fallback and
+        // must not be faster than the primary request. Automatic-only mode keeps the
+        // provisional tolerance independent and marks the fast view unavailable.
+        if (ExplicitFlushingEnabled && measurement.EtwFlushSeconds * 1000 < ExplicitFlushMilliseconds)
             throw new ArgumentOutOfRangeException(nameof(DeliveryOptions),
                 "The automatic fallback flush must not be faster than the explicit primary request.");
     }
 }
 
 public enum MeasurementConfidence { Unavailable, Provisional }
-public enum ProvisionalStatus { Warmup, Available, Unsupported, DeliveryUncertain, Stopped, Fault }
+public enum ProvisionalStatus { Warmup, Available, Unsupported, DeliveryUncertain, Stopped, Fault, AutomaticOnly }
 public sealed record ProvisionalStream(double? PresentsPerSecond, int Samples, Attribution Attribution,
     double? LastEventAgeSeconds, ProvisionalStatus Status);
 public sealed record ProvisionalMeasurement(long Timestamp, long MeasurementTimestamp, double Seconds,

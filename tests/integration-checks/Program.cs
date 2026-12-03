@@ -133,15 +133,38 @@ Check(failedDecision.Reason == PolicyReason.TelemetryUnavailable, "trace failure
 Check(failed.Flow.Latest.Provisional!.Native.Status == ProvisionalStatus.Fault,
     "trace failure left the provisional view available");
 
-// G. Configuration contracts: structural holdback (R-3/R-4), flush ownership (R-6)
-// and the explicit provisional budget (R-5).
+// G. Configuration contracts: structural holdback (R-3/R-4), flush ownership (R-6),
+// stale/validity compatibility (review) and the explicit provisional budget (R-5).
 Throws(() => new PolicySettings(measurement, 1.34, .1).Validate(), "R-4 structurally bypassed budget accepted");
 new PolicySettings(measurement, 1.35, .1).Validate(); passed++;
-Throws(() => new DeliveryOptions(ExplicitFlushMilliseconds: 0).Validate(measurement),
-    "R-6 disabled primary flush accepted with a short tolerance");
+new DeliveryOptions(ExplicitFlushMilliseconds: 0).Validate(measurement); passed++;
 new DeliveryOptions(ExplicitFlushMilliseconds: 0, MaximumDeliverySeconds: 1).Validate(measurement); passed++;
 new DeliveryOptions(MaximumDeliverySeconds: .1).Validate(measurement); passed++;
 Throws(() => TelemetryFreshness.AtRead(frozen, new SimulationClock { Now = frozen.Timestamp }, 2, 0),
     "R-5 silent provisional budget accepted");
+// The validity horizon must cover holdback + cadence, and the decision budget must
+// fit inside that horizon; an explicit bypass-only configuration stays valid.
+Throws(() => new PolicySettings(measurement with { StaleSeconds = 1.34 }, 1.5, .1).Validate(),
+    "always-stale confirmed configuration accepted");
+new PolicySettings(measurement with { StaleSeconds = 1.35 }, 1.35, .1).Validate(); passed++;
+Throws(() => new PolicySettings(measurement, 2.1, .1).Validate(), "decision budget beyond validity horizon accepted");
+new PolicySettings(measurement, 2, .1).Validate(); passed++;
+new PolicySettings(quickMeasurement, .2, .075, MaximumEffectiveMultiplier: 1).Validate(); passed++;
+
+// H. Automatic-only delivery is accepted and stays confirmed-only end to end.
+var automatic = new DeliverySimulation(measurement, new DeliveryOptions(ExplicitFlushMilliseconds: 0));
+var automaticSamples = automatic.Run(settings, new[]
+{
+    new SimulationPhase(3000, 60, 60, 0),
+    new SimulationPhase(2000, 20, 20, 0),
+    new SimulationPhase(3000, 60, 60, 0)
+});
+Check(automatic.Flow.Latest.Provisional!.Native.Status == ProvisionalStatus.AutomaticOnly,
+    "automatic-only simulation claimed a provisional mode");
+Check(automaticSamples.All(s => s.ProvisionalNativeFps is null), "automatic-only simulation exposed a fast rate");
+Check(automaticSamples.All(s => s.Reason != PolicyReason.ProvisionalProtection),
+    "automatic-only simulation used provisional protection");
+Check(automaticSamples.Any(s => s.Reason == PolicyReason.BelowNativeFloor),
+    "automatic-only confirmed protection never fired");
 
 Console.WriteLine($"PASS: {passed} combined telemetry/policy checks (deterministic simulation; no Windows/native calls).");

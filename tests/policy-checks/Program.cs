@@ -291,6 +291,117 @@ foreach (double bad in new[] { double.NaN, double.PositiveInfinity, double.Negat
 try { TelemetryFreshness.AtRead(Snapshot(60), clock, 2, 0); throw new Exception("zero provisional budget accepted"); }
 catch (ArgumentOutOfRangeException) { passed++; }
 
+// Review correction: the policy budget must be compatible with the measurement
+// validity horizon. A horizon that cannot cover holdback + cadence makes every
+// measurement stale before it can be read; a decision budget beyond the horizon can
+// never apply. Both are rejected. Explicit bypass-only settings and documented
+// long-window diagnostics remain valid.
+var tooStale = structural with { StaleSeconds = 1.3 };
+Throws(new PolicySettings(tooStale, 1.5, .1));
+new PolicySettings(tooStale with { StaleSeconds = 1.35 }, 1.35, .1).Validate(); passed++;
+Throws(settings with { MaximumMeasurementAgeSeconds = 2.1 });
+new PolicySettings(telemetry, 2, .075).Validate(); passed++;
+new PolicySettings(telemetry, .2, .075, MaximumEffectiveMultiplier: 1).Validate(); passed++;
+Check(Evaluate(Snapshot(60), options: instant with { MaximumEffectiveMultiplier = 1 }).Reason ==
+    PolicyReason.MultiplierOne, "explicit bypass-only configuration was not honored");
+new PolicySettings(new TelemetryOptions(ShortSeconds: .25, MediumSeconds: 1, LongSeconds: 5,
+    SnapshotSeconds: .1, StaleSeconds: 5, MeasurementDelaySeconds: 1.25), 1.5, .1,
+    Window: AveragingWindow.Long).Validate(); passed++;
+
+// Review correction: the protection anchor is the provisional publication's evidence
+// time, not the evaluation time. Repeated reads of one publication cannot advance it,
+// while a new protective publication does.
+var anchorProtection = Evaluate(WithFast(Snapshot(60), 20), active);
+Check(anchorProtection.Reason == PolicyReason.ProvisionalProtection, "anchor setup did not protect");
+var repeatedAnchor = anchorProtection.State;
+for (int i = 1; i <= 20; i++)
+    repeatedAnchor = Evaluate(WithFast(Snapshot(60), 20), repeatedAnchor, readDelay: i * .002).State;
+var postEvidence = Snapshot(60, 10.05) with
+{
+    Short = Snapshot(60, 10.05).Short with
+    { Native = Snapshot(60, 10.05).Short.Native with { LastEventAgeSeconds = .04 } }
+};
+Check(Evaluate(postEvidence, repeatedAnchor).Reason == PolicyReason.RecoveryPending,
+    "repeated evaluation advanced the protection anchor without new provisional evidence");
+var newProtection = Evaluate(WithFast(Snapshot(60) with
+{ Timestamp = (long)(10.05 * clock.Frequency) }, 20), anchorProtection.State);
+Check(newProtection.Reason == PolicyReason.ProvisionalProtection, "new protective publication not accepted");
+Check(Evaluate(postEvidence, newProtection.State).Reason == PolicyReason.ProtectionRecoveryPending,
+    "new protective publication did not advance the protection anchor");
+
+// Overlapping pre/post-protection windows: the last native activity must post-date
+// the anchor even when the window itself straddles it.
+var mixedWindow = Snapshot(60, 10.1) with
+{
+    Short = Snapshot(60, 10.1).Short with
+    { Native = Snapshot(60, 10.1).Short.Native with { LastEventAgeSeconds = .05 } }
+};
+Check(Evaluate(mixedWindow, anchorProtection.State).Reason == PolicyReason.RecoveryPending,
+    "post-anchor activity in an overlapping window was ignored");
+var staleTail = Snapshot(60, 10.1) with
+{
+    Short = Snapshot(60, 10.1).Short with
+    { Native = Snapshot(60, 10.1).Short.Native with { LastEventAgeSeconds = .11 } }
+};
+Check(Evaluate(staleTail, anchorProtection.State).Reason == PolicyReason.ProtectionRecoveryPending,
+    "pre-anchor activity in an overlapping window completed recovery");
+
+// Long averaging windows keep the same evidence rule: a long lookback cannot
+// resurrect pre-protection activity, and post-anchor activity still recovers.
+var longSettings = settings with { Window = AveragingWindow.Long, MaximumMeasurementAgeSeconds = 1 };
+var longProtection = Evaluate(WithFast(Snapshot(60), 20), active, longSettings);
+Check(longProtection.Reason == PolicyReason.ProvisionalProtection, "long-window protection not latched");
+var longStaleTail = Snapshot(60, 10.4) with
+{
+    Long = Snapshot(60, 10.4).Long with
+    { Native = Snapshot(60, 10.4).Long.Native with { LastEventAgeSeconds = .5 } }
+};
+Check(Evaluate(longStaleTail, longProtection.State, longSettings).Reason ==
+    PolicyReason.ProtectionRecoveryPending, "long window resurrected pre-anchor activity");
+var longRecovered = longProtection.State;
+foreach (double end in new[] { 10.4, 10.5, 10.7 })
+    longRecovered = Evaluate(Snapshot(60, end), longRecovered, longSettings).State;
+Check(longRecovered.Mode == PolicyMode.Generating, "long-window post-anchor recovery failed");
+
+// Zero persistence recovers on the first post-anchor evidence but never on older
+// evidence.
+var zeroPersistence = settings with { RecoverySeconds = 0, MinimumDwellSeconds = 0 };
+var zeroProtection = Evaluate(WithFast(Snapshot(60), 20), active, zeroPersistence);
+var zeroOld = Snapshot(60, 10.02) with
+{
+    Short = Snapshot(60, 10.02).Short with
+    { Native = Snapshot(60, 10.02).Short.Native with { LastEventAgeSeconds = .03 } }
+};
+Check(Evaluate(zeroOld, zeroProtection.State, zeroPersistence).Reason ==
+    PolicyReason.ProtectionRecoveryPending, "zero persistence accepted pre-anchor evidence");
+Check(Evaluate(Snapshot(60, 10.02), zeroProtection.State, zeroPersistence).State.Mode ==
+    PolicyMode.Generating, "zero persistence did not recover on post-anchor evidence");
+
+// A brief single-publication drop latches protection: healthy provisional
+// publications on the same confirmed endpoint cannot resume generation.
+var brief = Evaluate(WithFast(Snapshot(60), 20), active);
+var briefState = brief.State;
+for (int i = 1; i <= 10; i++)
+{
+    var healthy = WithFast(Snapshot(60) with
+    { Timestamp = (long)((10 + i * .02) * clock.Frequency) }, 60);
+    briefState = Evaluate(healthy, briefState).State;
+    Check(briefState.Mode == PolicyMode.Bypassed, "brief drop resumed generation without new confirmed evidence");
+}
+var briefRecovered = briefState;
+foreach (double end in new[] { 10.3, 10.4, 10.5, 10.6 })
+    briefRecovered = Evaluate(Snapshot(60, end), briefRecovered).State;
+Check(briefRecovered.Mode == PolicyMode.Generating, "brief drop never recovered");
+
+// Settings and target epochs clear the anchor without new confirmed evidence.
+var settingsDuringProtection = anchorProtection.State;
+Check(Evaluate(Snapshot(60, 10.2), settingsDuringProtection,
+    instant with { LowRecoveryMarginFps = 4 }).State.Mode == PolicyMode.Generating,
+    "band change retained a protection anchor");
+var replaced = Snapshot(60, 10.2) with { Target = target with { Generation = 2 } };
+Check(Evaluate(replaced, anchorProtection.State, instant, expected: target with { Generation = 2 }).State.Mode ==
+    PolicyMode.Generating, "target replacement retained a protection anchor");
+
 // Simulate raw ETW event timestamps, callback delay, burst delivery, publication and
 // faster repeated controller reads through the real aggregator and read guard.
 foreach (var scenario in new[] { (Delay: 0, Burst: 10, Allowance: 0),

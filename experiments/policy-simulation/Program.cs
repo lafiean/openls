@@ -66,6 +66,31 @@ foreach (int holdback in new[] { 0, 1250 })
 }
 
 Console.WriteLine();
+Console.WriteLine("Automatic-only diagnostic condition (--flush-ms 0, documented Windows comparison):");
+Console.WriteLine("the provisional view is explicitly unavailable; only confirmed evidence decides.");
+Console.WriteLine("holdback  delivery  provisional  protection  recovery  note");
+Console.WriteLine("   (ms)      (ms)     protected      (ms)       (ms)");
+foreach (int holdback in new[] { 0, 1250 })
+{
+    foreach (int delay in new[] { 0, 100 })
+    {
+        var delayed = phases.Select(p => p with { DeliveryDelayMilliseconds = delay }).ToArray();
+        var measurement = new TelemetryOptions(ShortSeconds: .25, MediumSeconds: .5, LongSeconds: 1,
+            SnapshotSeconds: .1, StaleSeconds: 2, MeasurementDelaySeconds: holdback / 1000.0);
+        var settings = new PolicySettings(measurement, Math.Max(.5, holdback / 1000.0 + .1), .1,
+            RecoverySeconds: .3, MinimumDwellSeconds: 0, MaximumRecoveryGapSeconds: .2);
+        var simulation = new DeliverySimulation(measurement, new DeliveryOptions(ExplicitFlushMilliseconds: 0));
+        var samples = simulation.Run(settings, delayed);
+        var provisional = samples.FirstOrDefault(s => s.Reason == PolicyReason.ProvisionalProtection);
+        var confirmed = samples.FirstOrDefault(s => s.Milliseconds > DropAt && s.Reason == PolicyReason.BelowNativeFloor);
+        var recovery = samples.FirstOrDefault(s => s.Milliseconds > RestoreAt && s.Mode == PolicyMode.Generating);
+        string protectionText = provisional is null && confirmed is null ? "none"
+            : confirmed is not null ? $"{(confirmed.Milliseconds - DropAt)} (conf)" : "provisional";
+        string recoveryText = recovery is not null ? (recovery.Milliseconds - RestoreAt).ToString() : "none";
+        Console.WriteLine($"{holdback,8}  {delay,8}  {(provisional is null ? "no" : "unexpected"),11}  {protectionText,10}  {recoveryText,8}  confirmed-only");
+    }
+}
+Console.WriteLine();
 Console.WriteLine("Reading: a delivery delay beyond the 100 ms provisional tolerance suppresses the");
 Console.WriteLine("provisional view (no fast protection), while a delay beyond the confirmed holdback");
 Console.WriteLine("fails closed instead of reporting low FPS. Recovery always includes the confirmed");

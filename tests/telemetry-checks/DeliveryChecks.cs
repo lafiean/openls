@@ -17,14 +17,24 @@ static class DeliveryChecks
         Throws(() => new DeliveryOptions(DrainMilliseconds: 0).Validate(options));
         Throws(() => new DeliveryOptions(ProvisionalPublishMilliseconds: 101).Validate(options));
         Throws(() => new DeliveryOptions(BufferKilobytes: 65).Validate(options));
-        // R-6: explicit flushing is primary; the automatic timer is a fallback and both
-        // are validated together. Disabling the primary requires a tolerance that can
-        // cover the automatic period.
-        Throws(() => new DeliveryOptions(ExplicitFlushMilliseconds: 0).Validate(options));
-        new DeliveryOptions(ExplicitFlushMilliseconds: 0, BufferKilobytes: 4, MaximumDeliverySeconds: 1).Validate(options); passed++;
+        // R-6: explicit flushing is primary; the automatic timer is a fallback. The
+        // documented Windows comparison runs automatic-only (`--flush-ms 0`); that is
+        // a supported confirmed-only diagnostic configuration and must not require the
+        // provisional tolerance to cover the one-second automatic period.
+        new DeliveryOptions(ExplicitFlushMilliseconds: 0).Validate(options); passed++;
+        new DeliveryOptions(ExplicitFlushMilliseconds: 0, BufferKilobytes: 4).Validate(options); passed++;
+        new DeliveryOptions(ExplicitFlushMilliseconds: 0, DrainMilliseconds: 100, ProvisionalPublishMilliseconds: 100)
+            .Validate(options); passed++;
         new DeliveryOptions(ExplicitFlushMilliseconds: 1000).Validate(options); passed++;
         // R-3/D-036: the 100 ms provisional tolerance is independent of the 1.25 s holdback.
         new DeliveryOptions(MaximumDeliverySeconds: .1).Validate(options); passed++;
+        // Every documented flush/buffer/confirmed-delay comparison is accepted.
+        foreach (int flush in new[] { 0, 10, 20, 50, 100 })
+            foreach (int buffer in new[] { 4, 16, 32, 64 })
+            {
+                new DeliveryOptions(ExplicitFlushMilliseconds: flush, BufferKilobytes: buffer)
+                    .Validate(new TelemetryOptions(MeasurementDelaySeconds: 1.25)); passed++;
+            }
 
         var clock = new DeliveryClock();
         TargetIdentity Target(long gen) => new(gen, gen, new(10, 100), new(20, 200));
@@ -209,6 +219,33 @@ static class DeliveryChecks
         p.Add(new(2, PresentStream.Native, 1000, clock.Now));
         Check(p.Publish().Provisional!.PendingEvents == 0, "pre-binding event accepted");
         p.Stop(); Check(p.Latest.Target == null && p.Latest.Provisional!.Native.PresentsPerSecond == null, "stop fast invalidation");
+
+        // Review correction: automatic-only delivery is a confirmed-only diagnostic mode.
+        // It is accepted, but the fast view never claims a rate (the 100 ms tolerance
+        // cannot be met by a one-second automatic flush) and its tolerance is not widened.
+        clock.Now = 0;
+        var automatic = new DeliveryMeasurements(clock, new TelemetryOptions(),
+            new DeliveryOptions(ExplicitFlushMilliseconds: 0));
+        automatic.Begin(Target(1));
+        for (int t = 1; t <= 2000; t++)
+        {
+            clock.Now = t * 1000L;
+            automatic.LossChecked(clock.Now);
+            if (t % 10 == 0) automatic.Add(new(1, PresentStream.Native, clock.Now, clock.Now));
+            if (t % 100 == 0) automatic.Publish();
+        }
+        var automaticSnapshot = automatic.Latest;
+        Check(!new DeliveryOptions(ExplicitFlushMilliseconds: 0).ExplicitFlushingEnabled &&
+            new DeliveryOptions().ExplicitFlushingEnabled, "flush ownership flag wrong");
+        Check(automaticSnapshot.Provisional!.Native.Status == ProvisionalStatus.AutomaticOnly,
+            "automatic-only delivery claimed a provisional mode");
+        Check(automaticSnapshot.Provisional.Confidence == MeasurementConfidence.Unavailable &&
+            automaticSnapshot.Provisional.Native.PresentsPerSecond == null, "automatic-only delivery published a fast rate");
+        Check(TelemetryFreshness.AtRead(automaticSnapshot, clock, 2, ProvisionalAge)
+            .Provisional!.Native.PresentsPerSecond == null, "automatic-only read exposed a fast rate");
+        Check(automaticSnapshot.Short.Native.PresentsPerSecond == 100 &&
+            automaticSnapshot.Short.Native.Validity == MeasurementValidity.Valid,
+            "automatic-only confirmed measurement unavailable");
 
         // Simulated 1000 seconds: steady retained/pending storage and zero normal event allocations.
         p = Make(); Feed(p, 0, 2000);

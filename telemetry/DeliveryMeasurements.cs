@@ -136,6 +136,9 @@ public sealed class DeliveryMeasurements
             var health = Confirmed.Health;
             var status = health == TelemetryHealth.Stopped ? ProvisionalStatus.Stopped
                 : health != TelemetryHealth.Running ? ProvisionalStatus.Fault
+                // Automatic-only delivery (`--flush-ms 0`) is a confirmed-only mode:
+                // never present a fast estimate whose tolerance the flush cannot meet.
+                : !_delivery.ExplicitFlushingEnabled ? ProvisionalStatus.AutomaticOnly
                 : (now - _start) / (double)_clock.Frequency < Confirmed.Options.ShortSeconds ? ProvisionalStatus.Warmup
                 : age == null ? ProvisionalStatus.Unsupported
                 : queueBacklog || now < _uncertainUntil[i] || lossAge == null || lossAge < 0 ||
