@@ -15,7 +15,9 @@ void Throws(PolicySettings settings)
     throw new Exception("Invalid settings accepted: " + settings);
 }
 var telemetry = new TelemetryOptions(.25, .5, 1, .1, 2);
-var settings = new PolicySettings(telemetry, .2, RecoverySeconds: .3, MinimumDwellSeconds: 0,
+// The provisional protection budget is explicit and independent of the confirmed
+// age budget and of the (here zero) confirmed holdback (D-036/R-5).
+var settings = new PolicySettings(telemetry, .2, .075, RecoverySeconds: .3, MinimumDwellSeconds: 0,
     MaximumRecoveryGapSeconds: .2);
 var clock = new FakeClock();
 var target = new TargetIdentity(1, 10, new(10, 100), new(20, 200));
@@ -34,6 +36,22 @@ PolicyDecision Evaluate(TelemetrySnapshot s, PolicyState? state = null, PolicySe
 {
     clock.Now = s.Timestamp + (long)(readDelay * clock.Frequency);
     return ResponsivenessPolicy.Evaluate(options ?? settings, state ?? new(), s, clock, intent, expected ?? target);
+}
+// Provisional input is separately aged and can only ever protect. Publication age is
+// measured from the snapshot instant so the read guard sees exactly that age.
+TelemetrySnapshot WithFast(TelemetrySnapshot s, double? rate,
+    ProvisionalStatus status = ProvisionalStatus.Available, double publicationAge = 0, double lossAge = .01)
+{
+    long ts = s.Timestamp - (long)(publicationAge * clock.Frequency);
+    var stream = new ProvisionalStream(rate, rate is null ? 0 : (int)(rate.Value * .25),
+        Attribution.ProcessAggregate, .01, status);
+    return s with
+    {
+        Provisional = new(ts, ts, .25,
+            rate is null ? MeasurementConfidence.Unavailable : MeasurementConfidence.Provisional,
+            stream, stream with { PresentsPerSecond = null, Status = ProvisionalStatus.Unsupported },
+            .01, lossAge, 0, 0, 0, 0)
+    };
 }
 var instant = settings with { RecoverySeconds = 0 };
 
@@ -182,6 +200,97 @@ Check(Evaluate(Snapshot(60), active, instant, expected: target with { Generation
 var replacement = Snapshot(60, 11.1) with { Target = target with { Generation = 2 } };
 Check(Evaluate(replacement, waiting.State, settings, expected: replacement.Target).Reason == PolicyReason.RecoveryPending, "replacement retained evidence");
 
+// D-036 protective precedence: a fresh provisional observation may protect even
+// over older valid confirmed evidence, but it never generates, recovers or raises a
+// target. Recovery after a protective event needs genuinely new confirmed evidence.
+var fastDrop = Evaluate(WithFast(Snapshot(60), 20), active, instant);
+Check(fastDrop.State.Mode == PolicyMode.Bypassed && fastDrop.Reason == PolicyReason.ProvisionalProtection,
+    "fresh provisional drop did not protect over valid confirmed generation");
+Check(fastDrop.RequestedOutputFps == null, "provisional protection requested an output target");
+Check(fastDrop.Measurement.ProvisionalFresh && fastDrop.Measurement.ProvisionalProtective &&
+    fastDrop.Measurement.ProvisionalNativeFps == 20, "provisional assessment not reported");
+var severe = Evaluate(WithFast(Snapshot(60), 5), active, instant);
+Check(severe.Reason == PolicyReason.ProvisionalProtection && severe.State.Mode == PolicyMode.Bypassed,
+    "severe provisional drop during generation did not protect");
+// Provisional evidence cannot rescue an unavailable or genuinely low confirmed state.
+Check(Evaluate(WithFast(Snapshot(20), 100), active, instant).Reason == PolicyReason.BelowNativeFloor,
+    "provisional data overrode a confirmed native-floor breach");
+var unavailable = Snapshot(60) with
+{
+    Short = Snapshot(60).Short with
+    { Native = Snapshot(60).Short.Native with { Validity = MeasurementValidity.EventLoss, PresentsPerSecond = null } }
+};
+Check(Evaluate(WithFast(unavailable, 100), active, instant).Reason == PolicyReason.TelemetryUnavailable,
+    "provisional data authorized generation on unavailable telemetry");
+Near(Evaluate(WithFast(Snapshot(60), 100), active, instant).RequestedOutputFps, 120,
+    "provisional rate changed the confirmed target");
+// Freshness is explicit: stale or uncertain provisional evidence is ignored.
+var staleFast = Evaluate(WithFast(Snapshot(60), 20, publicationAge: .1), active, instant);
+Check(staleFast.State.Mode == PolicyMode.Generating && !staleFast.Measurement.ProvisionalFresh,
+    "stale provisional observation protected");
+Check(Evaluate(WithFast(Snapshot(60), 20, lossAge: .5), active, instant).State.Mode == PolicyMode.Generating,
+    "stale loss check left provisional protection active");
+Check(Evaluate(WithFast(Snapshot(60), 20, ProvisionalStatus.DeliveryUncertain), active, instant).State.Mode ==
+    PolicyMode.Generating, "delivery-uncertain provisional observation protected");
+Check(Evaluate(WithFast(Snapshot(60), 20) with { Health = TelemetryHealth.TraceFailure }, active, instant).State.Mode ==
+    PolicyMode.Bypassed, "trace failure became provisional protection");
+// Protection anchors recovery to post-event confirmed evidence.
+var protectedDecision = Evaluate(WithFast(Snapshot(60), 20), active);
+Check(protectedDecision.Reason == PolicyReason.ProvisionalProtection, "protection did not latch");
+Check(Evaluate(Snapshot(60, 10.05), protectedDecision.State).Reason == PolicyReason.RecoveryPending,
+    "post-event confirmed evidence was ignored");
+var preEvent = Snapshot(60, 10.05) with
+{
+    Short = Snapshot(60, 10.05).Short with
+    { Native = Snapshot(60, 10.05).Short.Native with { LastEventAgeSeconds = .06 } }
+};
+Check(Evaluate(preEvent, protectedDecision.State).Reason == PolicyReason.ProtectionRecoveryPending,
+    "pre-event native activity completed recovery");
+Check(Evaluate(Snapshot(60, 10), protectedDecision.State).Reason == PolicyReason.ProtectionRecoveryPending,
+    "unadvanced endpoint completed recovery");
+var anchored = protectedDecision.State;
+for (int i = 1; i <= 20; i++)
+{
+    var repeatedRead = Evaluate(WithFast(Snapshot(60), 60), anchored, readDelay: i * .002);
+    Check(repeatedRead.State.Mode == PolicyMode.Bypassed, "repeated post-protection read recovered");
+    Check(repeatedRead.Reason is PolicyReason.ProtectionRecoveryPending or PolicyReason.TelemetryUnavailable,
+        "repeated post-protection read changed evidence: " + repeatedRead.Reason);
+}
+var recoveredAfterProtection = anchored;
+foreach (double end in new[] { 10.05, 10.15, 10.25, 10.35 })
+    recoveredAfterProtection = Evaluate(Snapshot(60, end), recoveredAfterProtection).State;
+Check(recoveredAfterProtection.Mode == PolicyMode.Generating,
+    "new confirmed evidence after protection did not recover");
+// Oscillating provisional evidence may re-anchor protection but never generates; the
+// latch moves only forward, so recovery still needs confirmed evidence after the last
+// protective observation.
+var oscillation = protectedDecision.State;
+for (int i = 1; i <= 12; i++)
+{
+    oscillation = Evaluate(WithFast(Snapshot(60), i % 2 == 0 ? 20 : 60), oscillation, readDelay: i * .005).State;
+    Check(oscillation.Mode == PolicyMode.Bypassed, "provisional oscillation generated");
+}
+var oscillationRecovered = oscillation;
+foreach (double end in new[] { 10.1, 10.2, 10.3, 10.4 })
+    oscillationRecovered = Evaluate(Snapshot(60, end), oscillationRecovered).State;
+Check(oscillationRecovered.Mode == PolicyMode.Generating, "oscillation recovery never completed");
+// Manual stop and settings epochs invalidate the protection anchor (D-006).
+var stoppedProtection = Evaluate(WithFast(Snapshot(60), 20), protectedDecision.State, instant, UserIntent.Stopped);
+Check(stoppedProtection.State.Mode == PolicyMode.Stopped, "stop lost precedence over protection");
+Check(Evaluate(Snapshot(60, 10.1), stoppedProtection.State, instant).State.Mode == PolicyMode.Generating,
+    "manual stop retained a protection anchor");
+Check(Evaluate(Snapshot(60, 10.2), protectedDecision.State, instant with { TargetFps = 165 }).State.Mode ==
+    PolicyMode.Generating, "settings change retained a protection anchor");
+// R-4: a confirmed budget that cannot cover holdback + cadence is rejected; the
+// minimum legal budget is accepted. R-5: the provisional budget is explicit.
+var structural = new TelemetryOptions(MeasurementDelaySeconds: 1.25);
+Throws(new PolicySettings(structural, 1.34, .1));
+new PolicySettings(structural, 1.35, .1).Validate(); passed++;
+foreach (double bad in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0, -1, 61 })
+    Throws(settings with { MaximumProvisionalAgeSeconds = bad });
+try { TelemetryFreshness.AtRead(Snapshot(60), clock, 2, 0); throw new Exception("zero provisional budget accepted"); }
+catch (ArgumentOutOfRangeException) { passed++; }
+
 // Simulate raw ETW event timestamps, callback delay, burst delivery, publication and
 // faster repeated controller reads through the real aggregator and read guard.
 foreach (var scenario in new[] { (Delay: 0, Burst: 10, Allowance: 0),
@@ -193,10 +302,19 @@ foreach (var scenario in new[] { (Delay: 0, Burst: 10, Allowance: 0),
     var aggregate = new FrameAggregator(clock, timing);
     aggregate.Begin(target, Attribution.ProcessAggregate, Attribution.ProcessAggregate);
     var opt = settings with { Telemetry = timing, MaximumMeasurementAgeSeconds = .5 };
+    if (scenario.Allowance >= 500)
+    {
+        // R-4: a confirmed budget below holdback + cadence can never leave bypass, so
+        // the configuration itself is rejected instead of silently doing nothing.
+        Throws(opt);
+        // R-3: the holdback is structural. A legal budget still works, just slowly; the
+        // confirmed path cannot be made faster by delivery improvements.
+        opt = opt with { MaximumMeasurementAgeSeconds = timing.MeasurementDelaySeconds + timing.SnapshotSeconds };
+    }
     var pending = new Queue<(long Event, int Delivery)>();
     PolicyState state = new();
     double? firstDrop = null;
-    bool generated = false, recovered = false, sawTooOld = false;
+    bool generated = false, recovered = false;
     for (int ms = 10; ms <= 8500; ms += 10)
     {
         clock.Now = ms * 1000L;
@@ -218,15 +336,10 @@ foreach (var scenario in new[] { (Delay: 0, Burst: 10, Allowance: 0),
         if (state.Mode == PolicyMode.Generating && ms < 3000) generated = true;
         if (generated && ms > 3000 && result.Reason == PolicyReason.BelowNativeFloor && firstDrop == null) firstDrop = ms;
         if (state.Mode == PolicyMode.Generating && ms > 6000) recovered = true;
-        sawTooOld |= result.Reason == PolicyReason.MeasurementTooOld;
     }
-    if (scenario.Allowance < 500)
-    {
-        Check(generated && recovered && firstDrop != null, "delayed drop/recovery missing");
-        Check(firstDrop <= 3000 + scenario.Allowance + 400, "simulated response exceeded window/cadence bound");
-    }
-    else Check(!generated && !recovered && sawTooOld, "1.25s ETW delay assumed suitable for protection");
-    Console.WriteLine($"SIM delay={scenario.Delay}ms burst={scenario.Burst}ms allowance={scenario.Allowance}ms first protective decision={firstDrop?.ToString() ?? "unsuitable"}ms");
+    Check(generated && recovered && firstDrop != null, "delayed drop/recovery missing");
+    Check(firstDrop <= 3000 + scenario.Allowance + 400, "simulated response exceeded window/cadence bound");
+    Console.WriteLine($"SIM delay={scenario.Delay}ms burst={scenario.Burst}ms allowance={scenario.Allowance}ms first protective decision={firstDrop}ms");
 }
 
 // A burst arriving behind the published endpoint is a measurement failure, never low FPS.

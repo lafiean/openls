@@ -88,6 +88,7 @@ public sealed class FrameAggregator
 
     public TelemetrySnapshot Latest => Volatile.Read(ref _latest);
     public TelemetryOptions Options => _options;
+    public TelemetryHealth Health => _health;
     public long StartTimestamp => _start;
 
     public void Begin(TargetIdentity target, Attribution native = Attribution.Unsupported, Attribution output = Attribution.Unsupported)
@@ -108,13 +109,13 @@ public sealed class FrameAggregator
         Publish();
     }
 
-    public void SetHealth(TelemetryHealth health)
+    public void SetHealth(TelemetryHealth health, bool publish = true)
     {
         // Failure is latched for this measurement epoch. Begin starts a fresh epoch.
         if (_health == health) return;
         if (_health != TelemetryHealth.Running && health == TelemetryHealth.Running) return;
         _health = health;
-        Publish();
+        if (publish) Publish();
     }
 
     public void Stop()
@@ -126,11 +127,11 @@ public sealed class FrameAggregator
         Publish();
     }
 
-    public void ReportLoss(long count, long lostBuffers = 0)
+    public void ReportLoss(long count, long lostBuffers = 0, bool publish = true)
     {
         _dropped += Math.Max(0, count);
         _lostBuffers += Math.Max(0, lostBuffers);
-        SetHealth(TelemetryHealth.EventLoss);
+        SetHealth(TelemetryHealth.EventLoss, publish);
     }
 
     public void Add(long generation, PresentStream stream, long timestamp, long? retentionEndpoint = null)

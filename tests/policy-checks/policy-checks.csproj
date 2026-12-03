@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- R-1: the checks use telemetry snapshots directly and need the project reference. -->
     <ProjectReference Include="../../policy/OpenLs.Policy.csproj" />
+    <ProjectReference Include="../../telemetry/OpenLs.Telemetry.csproj" />
   </ItemGroup>
 </Project>

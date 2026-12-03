@@ -50,23 +50,45 @@ public sealed class DeliveryMeasurements
     public void Stop()
     {
         Confirmed.Stop();
+        // Stop published its own final endpoint; keep the delivery view's drained
+        // endpoint in step so the following publication cannot regress it.
+        _confirmedThrough = Confirmed.Latest.MeasurementTimestamp;
         foreach (var h in _pending) h.Clear();
         foreach (var h in _fast) h.Clear();
         Publish();
     }
-    public void SetHealth(TelemetryHealth health)
+    public void SetHealth(TelemetryHealth health) => ApplyHealth(health, 0, 0, reportLoss: false);
+    public void ReportLoss(long events, long buffers = 0) =>
+        ApplyHealth(TelemetryHealth.EventLoss, events, buffers, reportLoss: true);
+
+    /// <summary>
+    /// R-7 invariant: every publication that advances the confirmed endpoint must
+    /// first drain the records that are already eligible for that frozen endpoint.
+    /// Health and loss reports therefore freeze the endpoint, drain while the epoch
+    /// is still healthy, then latch and publish at that same endpoint.
+    /// </summary>
+    private void ApplyHealth(TelemetryHealth health, long events, long buffers, bool reportLoss)
     {
-        if (Confirmed.Latest.Health == health) return;
-        Confirmed.SetHealth(health); Publish();
+        if (!reportLoss && Confirmed.Health == health) return;
+        bool healthy = Confirmed.Health == TelemetryHealth.Running;
+        long end = _confirmedThrough;
+        if (healthy)
+        {
+            end = Endpoint(Now());
+            Drain(end);
+        }
+        if (reportLoss) Confirmed.ReportLoss(events, buffers, publish: false);
+        else Confirmed.SetHealth(health, publish: false);
+        PublishConfirmed(end, healthy);
+        Publish(confirmed: false);
     }
-    public void ReportLoss(long events, long buffers = 0) { Confirmed.ReportLoss(events, buffers); Publish(); }
     // A successful QUERY, not a flush-completion/consumer-progress barrier.
     public void LossChecked(long timestamp) { _lossChecked = timestamp; _hasLossCheck = true; }
 
     public void Add(PresentEvent e)
     {
         long now = Now();
-        if (Confirmed.Latest.Health != TelemetryHealth.Running || e.Generation != _generation || e.Timestamp <= _start)
+        if (Confirmed.Health != TelemetryHealth.Running || e.Generation != _generation || e.Timestamp <= _start)
             return;
         if (e.Stream is not (PresentStream.Native or PresentStream.Output) || e.Timestamp > e.CallbackTimestamp ||
             e.CallbackTimestamp > now)
@@ -99,27 +121,19 @@ public sealed class DeliveryMeasurements
         _lastPublish = now;
         if (confirmed)
         {
-            long end = Math.Max(_start, now - (long)(Confirmed.Options.MeasurementDelaySeconds * _clock.Frequency));
-            for (int i = 0; i < 2; i++)
-                while (Confirmed.Latest.Health == TelemetryHealth.Running && _pending[i].Count > 0 && _pending[i].At(0).Timestamp <= end)
-                {
-                    var e = _pending[i].RemoveFirst();
-                    Confirmed.Add(_generation, (PresentStream)i, e.Timestamp, retentionEndpoint: end);
-                    _diagnostics?.ConfirmedConsumed(e.ConsumedAt);
-                }
+            long end = Endpoint(now);
+            bool healthy = Confirmed.Health == TelemetryHealth.Running;
+            if (healthy) Drain(end);
             // Freeze the endpoint used for draining. The real clock can advance while
             // this loop runs; publishing a later endpoint would strand pending records.
-            Confirmed.Publish(Confirmed.Latest.Health == TelemetryHealth.Running ? end : null);
-            _confirmedThrough = Confirmed.Latest.MeasurementTimestamp;
-            _confirmedPublication = _clock.Timestamp;
-            _diagnostics?.ConfirmedPublished(_confirmedPublication);
+            PublishConfirmed(healthy ? end : _confirmedThrough, healthy);
         }
         double? lossAge = _hasLossCheck ? (now - _lossChecked) / (double)_clock.Frequency : null;
         ProvisionalStream Stream(int i)
         {
             _fast[i].Prune(now - (long)(Confirmed.Options.ShortSeconds * _clock.Frequency));
             double? age = _lastEvent[i] > 0 ? (now - _lastEvent[i]) / (double)_clock.Frequency : null;
-            var health = Confirmed.Latest.Health;
+            var health = Confirmed.Health;
             var status = health == TelemetryHealth.Stopped ? ProvisionalStatus.Stopped
                 : health != TelemetryHealth.Running ? ProvisionalStatus.Fault
                 : (now - _start) / (double)_clock.Frequency < Confirmed.Options.ShortSeconds ? ProvisionalStatus.Warmup
@@ -146,9 +160,36 @@ public sealed class DeliveryMeasurements
     private long Now()
     {
         long now = _clock.Timestamp;
-        if (now < _lastNow) { Confirmed.SetHealth(TelemetryHealth.ClockError); return _lastNow; }
+        // Latch without publishing: the caller publishes at the drained endpoint, so a
+        // clock fault must not advance the confirmed endpoint ahead of pending records.
+        if (now < _lastNow) { Confirmed.SetHealth(TelemetryHealth.ClockError, publish: false); return _lastNow; }
         _lastNow = now;
         return now;
+    }
+
+    private long Endpoint(long now) =>
+        Math.Max(_start, now - (long)(Confirmed.Options.MeasurementDelaySeconds * _clock.Frequency));
+
+    private void Drain(long end)
+    {
+        for (int i = 0; i < 2; i++)
+            while (Confirmed.Health == TelemetryHealth.Running && _pending[i].Count > 0 &&
+                _pending[i].At(0).Timestamp <= end)
+            {
+                var e = _pending[i].RemoveFirst();
+                Confirmed.Add(_generation, (PresentStream)i, e.Timestamp, retentionEndpoint: end);
+                _diagnostics?.ConfirmedConsumed(e.ConsumedAt);
+            }
+    }
+
+    private void PublishConfirmed(long end, bool drained)
+    {
+        // Only advance the confirmed endpoint past records this call actually drained.
+        // A failed epoch cannot drain, so it keeps its last published endpoint.
+        Confirmed.Publish(drained ? end : _confirmedThrough);
+        _confirmedThrough = Confirmed.Latest.MeasurementTimestamp;
+        _confirmedPublication = _clock.Timestamp;
+        _diagnostics?.ConfirmedPublished(_confirmedPublication);
     }
 
     private readonly record struct TimedPresent(long Timestamp, long ConsumedAt);

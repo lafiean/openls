@@ -2,6 +2,9 @@ using OpenLs.Telemetry;
 
 static class DeliveryChecks
 {
+    // Explicit provisional budget; AtRead has no silent default (R-5).
+    private const double ProvisionalAge = .1;
+
     public static int Run()
     {
         int passed = 0;
@@ -14,7 +17,14 @@ static class DeliveryChecks
         Throws(() => new DeliveryOptions(DrainMilliseconds: 0).Validate(options));
         Throws(() => new DeliveryOptions(ProvisionalPublishMilliseconds: 101).Validate(options));
         Throws(() => new DeliveryOptions(BufferKilobytes: 65).Validate(options));
-        new DeliveryOptions(ExplicitFlushMilliseconds: 0, BufferKilobytes: 4).Validate(options); passed++;
+        // R-6: explicit flushing is primary; the automatic timer is a fallback and both
+        // are validated together. Disabling the primary requires a tolerance that can
+        // cover the automatic period.
+        Throws(() => new DeliveryOptions(ExplicitFlushMilliseconds: 0).Validate(options));
+        new DeliveryOptions(ExplicitFlushMilliseconds: 0, BufferKilobytes: 4, MaximumDeliverySeconds: 1).Validate(options); passed++;
+        new DeliveryOptions(ExplicitFlushMilliseconds: 1000).Validate(options); passed++;
+        // R-3/D-036: the 100 ms provisional tolerance is independent of the 1.25 s holdback.
+        new DeliveryOptions(MaximumDeliverySeconds: .1).Validate(options); passed++;
 
         var clock = new DeliveryClock();
         TargetIdentity Target(long gen) => new(gen, gen, new(10, 100), new(20, 200));
@@ -42,15 +52,15 @@ static class DeliveryChecks
         Check(s.Provisional.Output.Status == ProvisionalStatus.Unsupported, "missing output attributed");
         var retained = s;
         clock.Now = 2_100_001;
-        var read = TelemetryFreshness.AtRead(s, clock, 2);
+        var read = TelemetryFreshness.AtRead(s, clock, 2, ProvisionalAge);
         Check(read.Provisional!.Native.PresentsPerSecond == null, "fast publication stall accepted");
         Check(retained.Provisional.Native.PresentsPerSecond == 100, "fast read mutated snapshot");
         Check(read.Short.Native.PresentsPerSecond == 100, "fast expiry changed confirmed freshness");
         clock.Now = 2_020_000;
         var oldQuery = s with { Provisional = s.Provisional with { LossCheckAgeSeconds = .09 } };
-        Check(TelemetryFreshness.AtRead(oldQuery, clock, 2).Provisional!.Native.PresentsPerSecond == null,
+        Check(TelemetryFreshness.AtRead(oldQuery, clock, 2, ProvisionalAge).Provisional!.Native.PresentsPerSecond == null,
             "loss-check age frozen at read");
-        Check(TelemetryFreshness.AtRead(s with { MeasurementTimestamp = s.Timestamp + 1 }, clock, 2)
+        Check(TelemetryFreshness.AtRead(s with { MeasurementTimestamp = s.Timestamp + 1 }, clock, 2, ProvisionalAge)
             .Provisional!.Native.Status == ProvisionalStatus.Fault, "confirmed clock fault left fast rate available");
 
         foreach (int deliveryMs in new[] { 0, 20, 80, 250, 1000 })
@@ -145,6 +155,54 @@ static class DeliveryChecks
         Check(p.Latest.Provisional!.Native.Status == ProvisionalStatus.Fault && p.Latest.Short.Native.PresentsPerSecond == null, "trace failure became zero");
         p.SetHealth(TelemetryHealth.Running);
         Check(p.Latest.Health == TelemetryHealth.TraceFailure, "trace failure recovered in same epoch");
+
+        // R-7: health/loss publications must drain eligible records to one frozen
+        // endpoint before publishing. Latching first would strand them behind the
+        // advanced endpoint and later count them as loss.
+        void FeedFast(DeliveryMeasurements target, int toMs)
+        {
+            for (int t = 1; t <= toMs; t++)
+            {
+                clock.Now = t * 1000L;
+                target.LossChecked(clock.Now);
+                if (t % 10 == 0) target.Add(new(1, PresentStream.Native, clock.Now, clock.Now));
+                if (t % 100 == 0) target.Publish();
+            }
+        }
+        clock.Now = 0;
+        var health = new DeliveryMeasurements(clock, new TelemetryOptions());
+        health.Begin(Target(1));
+        FeedFast(health, 1900);
+        clock.Now = 2_000_000;
+        health.Add(new(1, PresentStream.Native, 1_950_000, clock.Now));
+        Check(health.Publish(confirmed: false).Provisional!.PendingEvents == 1,
+            "eligible record not pending before health publication");
+        health.SetHealth(TelemetryHealth.TraceFailure);
+        Check(health.Latest.Health == TelemetryHealth.TraceFailure, "health latch lost");
+        Check(health.Latest.Provisional!.PendingEvents == 0, "health publication stranded a pending record");
+        Check(health.Latest.Provisional.LateEvents == 0, "health publication converted a pending record into loss");
+        Check(health.Latest.MeasurementTimestamp == 2_000_000 && health.Latest.Short.Native.Samples == 16,
+            "health publication did not publish its drained endpoint");
+        clock.Now = 0;
+        var reversal = new DeliveryMeasurements(clock, new TelemetryOptions());
+        reversal.Begin(Target(1));
+        FeedFast(reversal, 1500);
+        clock.Now = 1_000_000;
+        reversal.Add(new(1, PresentStream.Native, 1_400_000, 1_500_000));
+        Check(reversal.Publish().Health == TelemetryHealth.ClockError, "clock reversal not latched");
+        Check(reversal.Latest.MeasurementTimestamp == 1_500_000, "clock fault advanced the confirmed endpoint");
+        clock.Now = 0;
+        var lossReport = new DeliveryMeasurements(clock, new TelemetryOptions());
+        lossReport.Begin(Target(1));
+        FeedFast(lossReport, 1900);
+        clock.Now = 2_000_000;
+        lossReport.Add(new(1, PresentStream.Native, 1_950_000, clock.Now));
+        Check(lossReport.Publish(confirmed: false).Provisional!.PendingEvents == 1,
+            "eligible record not pending before loss publication");
+        lossReport.ReportLoss(3, 1);
+        Check(lossReport.Latest.Health == TelemetryHealth.EventLoss &&
+            lossReport.Latest.Provisional!.PendingEvents == 0 && lossReport.Latest.Provisional.LateEvents == 0,
+            "loss report stranded a pending record");
         p.Begin(Target(2)); clock.Now += 1000;
         p.Add(new(1, PresentStream.Native, clock.Now, clock.Now));
         Check(p.Publish().Provisional!.PendingEvents == 0, "old generation accepted");

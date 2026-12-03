@@ -1,5 +1,8 @@
 using OpenLs.Telemetry;
 
+// Explicit provisional budget; AtRead has no silent default (R-5).
+const double ProvisionalAge = .1;
+
 int passed = 0;
 void Check(bool condition, string message)
 {
@@ -185,12 +188,12 @@ var delayed = a.Publish();
 Near(delayed.Long.Native.PresentsPerSecond, 100, "delayed event-time rate");
 Check(delayed.MeasurementTimestamp == 5_000_000 && delayed.Long.Native.Samples == 500, "measurement endpoint");
 // The controller's rate facade uses this same read guard. Publication is not event time.
-Check(ReferenceEquals(TelemetryFreshness.AtRead(delayed, clock, 2), delayed), "fresh delayed snapshot changed");
+Check(ReferenceEquals(TelemetryFreshness.AtRead(delayed, clock, 2, ProvisionalAge), delayed), "fresh delayed snapshot changed");
 clock.Now = 7_000_000;
-Near(TelemetryFreshness.AtRead(delayed, clock, 2).Long.Native.PresentsPerSecond, 100,
+Near(TelemetryFreshness.AtRead(delayed, clock, 2, ProvisionalAge).Long.Native.PresentsPerSecond, 100,
     "delivery allowance plus publication age at exact freshness boundary");
 clock.Now++;
-var aged = TelemetryFreshness.AtRead(delayed, clock, 2);
+var aged = TelemetryFreshness.AtRead(delayed, clock, 2, ProvisionalAge);
 Check(aged.Long.Native.Validity == MeasurementValidity.Stale && aged.Long.Native.PresentsPerSecond == null,
     "young publication hid stale measurement endpoint");
 Check(aged.Short.Native.PresentsPerSecond == null && aged.Medium.Output.PresentsPerSecond == null &&
@@ -200,10 +203,10 @@ Check(aged.Timestamp == delayed.Timestamp && aged.MeasurementTimestamp == delaye
 Near(delayed.Long.Native.PresentsPerSecond, 100, "read guard mutated retained snapshot");
 // Republishing old measurements cannot renew their freshness, even with newer accepted events.
 var republished = delayed with { Timestamp = clock.Now };
-Check(TelemetryFreshness.AtRead(republished, clock, 2).Long.Native.PresentsPerSecond == null,
+Check(TelemetryFreshness.AtRead(republished, clock, 2, ProvisionalAge).Long.Native.PresentsPerSecond == null,
     "new publication renewed old measurements");
 clock.Now = 6_250_000;
-Check(TelemetryFreshness.AtRead(delayed, clock, 1).Short.Native.PresentsPerSecond == null,
+Check(TelemetryFreshness.AtRead(delayed, clock, 1, ProvisionalAge).Short.Native.PresentsPerSecond == null,
     "delivery allowance exceeding freshness budget accepted");
 a.Add(1, PresentStream.Native, 6_250_000); // duplicate timestamp still before the next publication, accepted
 clock.Now = 6_500_000; a.Publish();
@@ -220,10 +223,10 @@ Feed(a, 0, 3100);
 Feed(a, 3100, 5000, 0, 5);
 var quietNative = a.Publish();
 clock.Now = 5_100_000;
-Check(TelemetryFreshness.AtRead(quietNative, clock, 2).Long.Native.PresentsPerSecond != null,
+Check(TelemetryFreshness.AtRead(quietNative, clock, 2, ProvisionalAge).Long.Native.PresentsPerSecond != null,
     "last-event freshness boundary excluded");
 clock.Now++;
-var quietRead = TelemetryFreshness.AtRead(quietNative, clock, 2);
+var quietRead = TelemetryFreshness.AtRead(quietNative, clock, 2, ProvisionalAge);
 Check(quietRead.Long.Native.Validity == MeasurementValidity.Stale && quietRead.Long.Native.PresentsPerSecond == null,
     "last-event age frozen at publication");
 Near(quietRead.Long.Output.PresentsPerSecond, 200, "fresh output invalidated with stale native");
@@ -232,29 +235,29 @@ Check(quietRead.Long.EffectiveRatio == null && quietNative.Long.EffectiveRatio !
 a = Make(); Feed(a, 0, 5000);
 var noDelay = a.Publish();
 clock.Now = 7_000_000;
-Near(TelemetryFreshness.AtRead(noDelay, clock, 2).Long.Native.PresentsPerSecond, 100,
+Near(TelemetryFreshness.AtRead(noDelay, clock, 2, ProvisionalAge).Long.Native.PresentsPerSecond, 100,
     "zero-allowance exact read boundary");
 clock.Now++;
-Check(TelemetryFreshness.AtRead(noDelay, clock, 2).Long.Native.PresentsPerSecond == null,
+Check(TelemetryFreshness.AtRead(noDelay, clock, 2, ProvisionalAge).Long.Native.PresentsPerSecond == null,
     "stalled zero-allowance publication accepted");
 clock.Now = 5_250_000;
 var quietWindow = a.Publish();
 clock.Now = 7_000_001;
-Check(TelemetryFreshness.AtRead(quietWindow, clock, 2).Short.Native.Validity == MeasurementValidity.Stale,
+Check(TelemetryFreshness.AtRead(quietWindow, clock, 2, ProvisionalAge).Short.Native.Validity == MeasurementValidity.Stale,
     "expired quiet stream remained valid zero");
 clock.Now = 4_999_999;
-var clockError = TelemetryFreshness.AtRead(noDelay, clock, 2);
+var clockError = TelemetryFreshness.AtRead(noDelay, clock, 2, ProvisionalAge);
 Check(clockError.Health == TelemetryHealth.ClockError && clockError.Long.Native.PresentsPerSecond == null,
     "read clock reversal accepted");
 clock.Now = 5_000_000;
-Check(TelemetryFreshness.AtRead(noDelay with { MeasurementTimestamp = 5_000_001 }, clock, 2).Health == TelemetryHealth.ClockError,
+Check(TelemetryFreshness.AtRead(noDelay with { MeasurementTimestamp = 5_000_001 }, clock, 2, ProvisionalAge).Health == TelemetryHealth.ClockError,
     "future measurement endpoint accepted");
-Check(TelemetryFreshness.AtRead(noDelay, new FakeClock { Now = clock.Now, FrequencyValue = 1000 }, 2).Health == TelemetryHealth.ClockError,
+Check(TelemetryFreshness.AtRead(noDelay, new FakeClock { Now = clock.Now, FrequencyValue = 1000 }, 2, ProvisionalAge).Health == TelemetryHealth.ClockError,
     "read clock domain mismatch accepted");
 foreach (double invalidAge in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0, -1 })
-    Throws(() => TelemetryFreshness.AtRead(noDelay, clock, invalidAge), "invalid read freshness budget");
+    Throws(() => TelemetryFreshness.AtRead(noDelay, clock, invalidAge, ProvisionalAge), "invalid read freshness budget");
 var failedSnapshot = noDelay with { Health = TelemetryHealth.TraceFailure };
-Check(ReferenceEquals(TelemetryFreshness.AtRead(failedSnapshot, clock, 2), failedSnapshot),
+Check(ReferenceEquals(TelemetryFreshness.AtRead(failedSnapshot, clock, 2, ProvisionalAge), failedSnapshot),
     "read freshness hid collection failure");
 
 // Histories never grow, including overload and no snapshot calls for a long interval.

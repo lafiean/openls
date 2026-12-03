@@ -3,8 +3,14 @@ namespace OpenLs.Telemetry;
 /// <summary>Read-time freshness in the snapshot's monotonic clock domain.</summary>
 public static class TelemetryFreshness
 {
+    /// <summary>
+    /// Read-time freshness. Both budgets are required: the confirmed budget guards
+    /// measurement validity, while the provisional budget is a separate, explicit
+    /// contract (R-5) that must never silently default. Provisional numbers are
+    /// suppressed rather than repaired when either budget or a delivery gate fails.
+    /// </summary>
     public static TelemetrySnapshot AtRead(TelemetrySnapshot snapshot, IMonotonicClock clock, double maximumAgeSeconds,
-        double maximumProvisionalAgeSeconds = .1)
+        double maximumProvisionalAgeSeconds)
     {
         if (!double.IsFinite(maximumAgeSeconds) || maximumAgeSeconds <= 0)
             throw new ArgumentOutOfRangeException(nameof(maximumAgeSeconds));
