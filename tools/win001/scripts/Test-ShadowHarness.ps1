@@ -94,11 +94,12 @@ try {
         if ($evidence.Ok) { throw 'Adoption=Observed was accepted.' }
         Assert-Contains 'problems' 'adoption remains Unknown' @($evidence.Problems)
     }
-    Add-Check 'Claimed native submission fails closed' {
+    Add-Check 'Claimed native submission and capability fail closed' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'submission-claimed.log')
         $evidence = Test-ShadowEvidence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -RequireActivation -RequireDecision
-        if ($evidence.Ok) { throw 'nativeSubmission=Submitted was accepted.' }
+        if ($evidence.Ok) { throw 'nativeSubmission=Submitted/nativeCapability=Supported was accepted.' }
         Assert-Contains 'problems' 'native submission remains NotAttempted' @($evidence.Problems)
+        Assert-Contains 'problems' 'native capability remains unknown' @($evidence.Problems)
     }
     Add-Check 'Missing activation callback fails closed' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'missing-activation.log')

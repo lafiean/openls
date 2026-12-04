@@ -111,7 +111,7 @@ but is only verified when `-PackageArchive` is supplied. Deterministic checks:
 These are build-host checks; no Windows execution, native adoption, capture
 continuity, output-rate or input-latency result is claimed. The standalone stage
 is `artifacts/phase4-s2-selfcontained/harness/` with `269` manifest files
-(SHA-256 `ab866a63c56764ed10f87792ed72405479ace2ef93aa3032076a3d7505188675`).
+(SHA-256 `f7ba0ad76d4a036732b41978f3e902455e06618074d18c9a0ca3cd9b5250165e`).
 
 The 480 Hz virtual display is intentional VibeShine transfer. The harness never
 changes display mode, resolution, refresh or the virtual display. Graceful

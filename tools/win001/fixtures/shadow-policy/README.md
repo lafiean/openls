@@ -15,7 +15,7 @@ The fixtures exercise the parser and evidence gate in
 | `drop-recovery.log` | `Generate`, below-floor `Bypass`, recovered `Generate`, manual stop |
 | `wrong-target.log` | rejected because the callback/target HWND differs from the workload |
 | `adoption-claimed.log` | rejected because a decision claims `adoption=Observed` |
-| `submission-claimed.log` | rejected because a decision claims `nativeSubmission=Submitted` |
+| `submission-claimed.log` | rejected because a decision claims `nativeSubmission=Submitted` and `nativeCapability=Supported` |
 | `missing-activation.log` | rejected because no activation callback was logged |
 | `truncated-final-line.log` | rejected because the final line has no timestamp |
 | `startup-failure.log` | rejected because the core did not initialize |

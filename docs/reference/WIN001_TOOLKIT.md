@@ -1298,7 +1298,7 @@ the harness normally records forced termination after manual stop instead of
 claiming a clean shutdown. Keep every run directory, including failures.
 Standalone stage: `artifacts/phase4-s2-selfcontained/harness/` (`269` manifest
 files, SHA-256
-`ab866a63c56764ed10f87792ed72405479ace2ef93aa3032076a3d7505188675`). Next
+`f7ba0ad76d4a036732b41978f3e902455e06618074d18c9a0ca3cd9b5250165e`). Next
 owner: coordinator/operator on Windows PowerShell 5.1.
 
 ## Remaining limitations
