@@ -97,6 +97,7 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         if ($workload) { Stop-Workload $workload }
     }
 
+    $watchdogPath = $probeOutput + '.watchdog.jsonl'
     $watchdog = Get-WatchdogStats $watchdogPath
     $watchdogExit = if ($watchdog -and $null -ne $watchdog.ExitCode) { [int]$watchdog.ExitCode } else { $null }
     foreach ($watchdogProblem in $watchdog.Problems) { Write-Warn "Watchdog: $watchdogProblem" }

@@ -25,6 +25,49 @@ function Invoke-LauncherChecks {
         Add-Check $Name $passed ("expected=[{0}] actual=[{1}]" -f $Expected, $Actual)
     }
 
+    function Assert-LauncherInitializesCallArgument {
+        param([string]$Path, [string]$CommandName, [int]$ArgumentIndex = 1)
+        $label = [System.IO.Path]::GetFileName($Path)
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$parseErrors)
+        Assert-True "$label parses for static launcher checks" ($parseErrors.Count -eq 0) `
+            (($parseErrors | ForEach-Object { $_.Message }) -join '; ')
+        if ($null -eq $ast) { return }
+        $calls = @($ast.FindAll({
+                    param($node)
+                    $node -is [System.Management.Automation.Language.CommandAst] -and
+                    $node.GetCommandName() -eq $CommandName
+                }, $true))
+        Assert-True "$label calls $CommandName" ($calls.Count -gt 0)
+        $checked = 0
+        foreach ($call in $calls) {
+            $elements = @($call.CommandElements)
+            if ($elements.Count -le $ArgumentIndex) {
+                Assert-True "$label $CommandName call has an argument" $false `
+                    ("line {0}: {1}" -f $call.Extent.StartLineNumber, $call.Extent.Text)
+                continue
+            }
+            $argument = $elements[$ArgumentIndex]
+            if ($argument -isnot [System.Management.Automation.Language.VariableExpressionAst]) {
+                Assert-True "$label $CommandName argument is a variable" $false `
+                    ("line {0}: {1}" -f $call.Extent.StartLineNumber, $argument.Extent.Text)
+                continue
+            }
+            $variableName = $argument.VariablePath.UserPath
+            $assignments = @($ast.FindAll({
+                        param($node)
+                        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                        $node.Left.VariablePath.UserPath -eq $variableName
+                    }, $true) | Where-Object { $_.Extent.StartOffset -lt $call.Extent.StartOffset })
+            Assert-True "$label initializes `$$variableName before $CommandName" ($assignments.Count -gt 0) `
+                ("line {0}: {1}" -f $call.Extent.StartLineNumber, $call.Extent.Text)
+            $checked++
+        }
+        Assert-True "$label $CommandName call coverage" ($checked -eq $calls.Count)
+    }
+
     $temporary = $false
     if (-not $WorkDirectory) {
         $WorkDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ('win001 launcher test ' + [guid]::NewGuid().ToString('N'))
@@ -91,6 +134,11 @@ switch ($mode) {
     $steamNormalized = if ($steamCandidates.Count -gt 0) { $steamCandidates[0] -replace '\\', '/' } else { '' }
     Assert-Equal 'Steam: Lossless candidate composed' `
         'D:/SteamLibrary/steamapps/common/Lossless Scaling/Lossless.dll' $steamNormalized
+
+    Assert-LauncherInitializesCallArgument -Path (Join-Path $PSScriptRoot 'Test-NativeBaseline.ps1') `
+        -CommandName 'Get-WatchdogStats'
+    Assert-LauncherInitializesCallArgument -Path (Join-Path $PSScriptRoot 'Test-NativeCapabilities.ps1') `
+        -CommandName 'Get-WatchdogStats'
 
     $noArgumentTool = Get-Command whoami.exe -CommandType Application -ErrorAction SilentlyContinue
     if (-not $noArgumentTool) { $noArgumentTool = Get-Command whoami -CommandType Application -ErrorAction SilentlyContinue }
