@@ -18,6 +18,26 @@ Dated snapshot, not a claim that all described code is on main. Re-fetch before
 work. Detailed ancestry/evidence: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md),
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md).
 
+## Telemetry matrix follow-up (2026-12-04; source `27d186d`)
+
+Separately from C10, the staged Windows telemetry matrix has `21/21` runs
+completed with `exitCode: 0`: three repetitions each for flush intervals 10/20/50/100
+ms at 64 KiB, and buffer sizes 4/16/32 KiB at 20 ms. Results remain outside Git
+under the shared `results/27d186d/` staging area. In the separate PresentMon v2
+stdout smoke, observer stdout was empty while the verified workload emitted 913
+present records. Troubleshooting is suspended; this does not establish output
+adoption. See the distinct evidence note in
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#telemetry-matrix-and-presentmon-follow-up-2026-12-04).
+
+## WIN-001-C10 local source work
+
+WIN-001-C10 local source work on `development` from `cbfd05a` adds a bounded,
+diagnostic-only observation after post-restart foreground rejection. It preserves
+the failed trial and initial settlement behavior; no accepted restart path or
+native capability is added. Current checks and delivery record:
+[C10 toolkit record](./reference/WIN001_TOOLKIT.md#win-001-c10-diagnostic-restart-focus-observation-2026-12-04).
+Windows behavior remains unverified; C9's local run informed the diagnostic only.
+
 ## Branch model as of 2026-12-03
 
 Two permanent branches: `main` (`be23501`) is the stable release line and was not

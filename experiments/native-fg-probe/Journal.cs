@@ -38,6 +38,8 @@ internal sealed class Journal : IDisposable
         })) Interlocked.Increment(ref dropped);
     }
 
+    public long DroppedRecords => Interlocked.Read(ref dropped);
+
     public void Check() { if (writer.IsFaulted) writer.GetAwaiter().GetResult(); }
     public void Dispose()
     {

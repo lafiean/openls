@@ -1141,6 +1141,10 @@ function Get-ProbeJournalStats {
                         returned = Get-RecordValue $data 'returned'
                     })
             }
+            'restart_focus_begin' { [void]$problems.Add('diagnostic restart focus observation retains failed trial') }
+            'restart_focus_sample' { [void]$problems.Add('diagnostic restart focus observation retains failed trial') }
+            'restart_focus_error' { [void]$problems.Add('diagnostic restart focus observation retains failed trial') }
+            'restart_focus_end' { [void]$problems.Add('diagnostic restart focus observation retains failed trial') }
             'restart_stop_rejected' {
                 [void]$restartRejections.Add("restart_stop_rejected:$([string](Get-RecordValue $data 'id')):$([string](Get-RecordValue $data 'code'))")
             }

@@ -16,6 +16,47 @@ pump free. A parent process bounds hangs, including Init and cleanup, and kills
 only its own child tree if necessary. The hashed, explicitly selected engine
 module is used for all engine imports; no DLL is copied into the repository.
 
+## C10 restart focus observation (diagnostic only)
+
+After an engagement has been classified, the ordinary post-restart `ActiveTarget`
+guard still runs immediately. Only a foreground denial starts C10; target or
+callback guard failures do not. `restart_engagement` records engagement separately
+from accepted `restart_start`. The original focus denial and
+`restart_start_rejected` precede diagnostic sampling. Recovery never accepts the
+restart: the original exception is rethrown and normal `UnInit` cleanup follows.
+Cancellation retains its existing failed/cancelled exit semantics.
+
+The fixed deadline is **250 ms from the native restart return**, with waits of at
+most 15 ms clipped to remaining time. No observation starts after that deadline;
+a late/in-flight observation cannot establish recovery or extend the window.
+Native calls cannot be preempted: an overlong query/STA dispatch is still bounded
+by the unchanged process watchdog, not a guaranteed 250 ms cleanup duration.
+There are no settings or activation calls during observation.
+
+`restart_focus_begin`, every `restart_focus_sample`, and `restart_focus_end` log
+return/deadline QPCs, the observation interval, raw foreground HWND/validity,
+target/class/root identity and engine resolution, callback watermark, full ordered
+tail/count, drops/publication state, contradictions and terminal reason. Raw
+`null` and `invalid-nonzero` remain distinct; an invalid handle has **no verified
+owner or output identity**, even if its value matches a prior output HWND.
+Transient absence or an invalid nonzero foreground can be sampled diagnostically
+only while the recorded target identity, fresh active callback history and engine
+resolution remain safe. Unrelated/console/hidden/child foreground, strict-policy
+output, target identity changes, engine errors/mismatch, missing/reversed/gapped/
+contradictory callbacks, history/journal loss, overlapping/incomplete callback
+publication, cancellation and deadline terminate observation. A policy-allowed
+focus observation is terminal evidence, never restart acceptance.
+
+Callback entry is timestamped before serialized publication of sequence, status,
+history and journal enqueue. Overlap or publication failure poisons restart
+evidence; no lock is held across native calls. The restart-start watermark does
+not depend on nullable status and callbacks cannot be silently discarded across
+the stop/apply/start boundary. Initial activation settlement and focus decisions
+are unchanged; `rawKind` is an additive diagnostic field. HWND/PID/class/root
+observations cannot prove lifetime continuity or exclude indistinguishable handle
+reuse. The journal reader fails every C10 observation closed, including a forged
+zero-exit journal. No production, DXGI, ABI or watchdog change is included.
+
 ## Prepare the Windows gaming PC
 
 Use native Windows x64 with a working graphics desktop, .NET 10 x64 runtime/SDK,

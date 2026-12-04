@@ -315,5 +315,87 @@ ExpectActivate("missing call start", Evidence(ActivateIntent.Disengage, false, c
 ExpectActivate("invalid deadline", Evidence(ActivateIntent.Disengage, false, deadline: 0), false, "invalid-deadline");
 ExpectActivate("invalid elapsed", Evidence(ActivateIntent.Disengage, false, elapsed: -1), false, "invalid-elapsed");
 
+// C10 uses a separate diagnostic classifier. Its terminal focus observation
+// never means that the failed trial can resume.
+var c10Target = Window(TargetHwnd, TargetPid);
+var c10Active = Ordered(2, 0, TargetHwnd);
+FocusObservation C10(WindowObservation? foreground = null) =>
+    Settling(foreground: foreground) with { Callback = c10Active };
+RestartFocusStep Diagnostic(FocusObservation? focus = null, CallbackObservation[]? callbacks = null,
+    long watermark = 11, long begin = 1090, long end = 1100, long deadlineQpc = 1250,
+    long dropped = 0, bool cancelled = false, bool output = false) =>
+    RestartFocusObservation.Evaluate(focus ?? C10(), c10Target, callbacks ?? [c10Active],
+        10, watermark, 1000, begin, end, deadlineQpc, dropped, cancelled, output);
+void DiagnosticCode(string name, RestartFocusStep decision, string code, bool terminal = true) =>
+    Check(decision.Code == code && decision.Terminal == terminal,
+        $"{name}: expected {code}/{terminal}, got {decision}");
+DiagnosticCode("actual NULL waits", Diagnostic(), "waiting-null", false);
+var staleOutput = WindowObservation.Missing(OutputHwnd);
+DiagnosticCode("invalid nonzero waits without output attribution", Diagnostic(C10(staleOutput)),
+    "waiting-invalid-nonzero", false);
+Check(Diagnostic(C10(staleOutput)).ForegroundKind == "invalid-nonzero" &&
+    Diagnostic().ForegroundKind == "null", "C10 raw NULL and stale nonzero remain distinct");
+DiagnosticCode("target recovery is diagnostic terminal", Diagnostic(C10(c10Target)), "focus-observed");
+DiagnosticCode("output strict rejection", Diagnostic(C10(Window(OutputHwnd, ProbePid))), "foreground-rejected");
+DiagnosticCode("policy verified output observed", Diagnostic(C10(Window(OutputHwnd, ProbePid)), output: true),
+    "focus-observed");
+DiagnosticCode("strict output with engine resolving output", Diagnostic(C10(Window(OutputHwnd, ProbePid)) with {
+    EngineForeground = Window(OutputHwnd, ProbePid) }), "foreground-rejected");
+DiagnosticCode("interval predates native request", Diagnostic(begin: 999), "invalid-interval");
+DiagnosticCode("null timeout", Diagnostic(end: 1250), "deadline");
+DiagnosticCode("stale timeout", Diagnostic(C10(staleOutput), end: 1251), "deadline");
+DiagnosticCode("target at exact deadline is too late", Diagnostic(C10(c10Target), end: 1250), "deadline");
+DiagnosticCode("target just before deadline", Diagnostic(C10(c10Target), end: 1249), "focus-observed");
+DiagnosticCode("NULL just before deadline", Diagnostic(end: 1249), "waiting-null", false);
+DiagnosticCode("cancel", Diagnostic(cancelled: true), "cancelled");
+DiagnosticCode("overflow", Diagnostic(dropped: 1), "evidence-dropped");
+DiagnosticCode("reversed interval", Diagnostic(begin: 1101), "invalid-interval");
+DiagnosticCode("invalid deadline", Diagnostic(deadlineQpc: 1000), "invalid-interval");
+foreach (var replacement in new[] { WindowObservation.Missing(TargetHwnd),
+    c10Target with { Pid = 9999 }, c10Target with { ClassName = "replacement" },
+    c10Target with { RootHwnd = 123 }, c10Target with { RootOwnerHwnd = 123 },
+    c10Target with { IsVisible = false }, c10Target with { Hwnd = 123 } })
+    DiagnosticCode("target replacement or unsafe identity", Diagnostic(C10() with { Target = replacement }),
+        "target-identity-changed");
+DiagnosticCode("engine error", Diagnostic(C10() with { EngineError = "query error" }), "engine-error-or-missing");
+DiagnosticCode("engine missing", Diagnostic(C10() with { EngineForeground = null }), "engine-error-or-missing");
+DiagnosticCode("engine identity reuse", Diagnostic(C10() with {
+    EngineForeground = c10Target with { ClassName = "replacement" } }), "engine-identity-mismatch");
+DiagnosticCode("engine mismatch", Diagnostic(C10() with { EngineForeground = Window(9999, 1234) }),
+    "engine-identity-mismatch");
+foreach (var foreground in new[] { Window(9999, 1234), Window(ConsoleHwnd, ProbePid),
+    Window(OutputHwnd, ProbePid, visible: false), Window(OutputHwnd, ProbePid, topLevel: false),
+    Window(3333, TargetPid) })
+    DiagnosticCode("unrelated or unsafe foreground", Diagnostic(C10(foreground), output: true), "foreground-rejected");
+DiagnosticCode("invalid target foreground", Diagnostic(C10(WindowObservation.Missing(TargetHwnd))),
+    "unsafe-foreground-identity");
+DiagnosticCode("invalid console foreground", Diagnostic(C10(WindowObservation.Missing(ConsoleHwnd))),
+    "unsafe-foreground-identity");
+DiagnosticCode("no callbacks", Diagnostic(callbacks: []), "callback-incomplete");
+DiagnosticCode("incomplete publication", Diagnostic(watermark: 12), "callback-incomplete");
+DiagnosticCode("stale callback", Diagnostic(callbacks: [c10Active with { Sequence = 10 }]), "callback-unordered");
+DiagnosticCode("sequence gap", Diagnostic(callbacks: [c10Active with { Sequence = 12 }]), "callback-unordered");
+DiagnosticCode("pre-request callback", Diagnostic(callbacks: [c10Active with { Qpc = 999 }]), "callback-unordered");
+DiagnosticCode("callback outside interval", Diagnostic(callbacks: [c10Active with { Qpc = 1101 }]), "callback-unordered");
+foreach (var bad in new[] { c10Active with { Status = 0 }, c10Active with { Status = 1 },
+    c10Active with { Error = 3 }, c10Active with { Hwnd = OutputHwnd } })
+{
+    DiagnosticCode("contradictory first callback", Diagnostic(callbacks: [bad]), "callback-contradicted");
+    var tail = bad with { Sequence = 12, Qpc = 1020 };
+    var restored = c10Active with { Sequence = 13, Qpc = 1030 };
+    DiagnosticCode("transient contradiction cannot be hidden by recovery", Diagnostic(
+        C10() with { Callback = restored }, [c10Active, tail, restored], watermark: 13), "callback-contradicted");
+}
+var secondActive = c10Active with { Sequence = 12, Qpc = 1020 };
+DiagnosticCode("ordered active tail", Diagnostic(C10() with { Callback = secondActive },
+    [c10Active, secondActive], watermark: 12), "waiting-null", false);
+DiagnosticCode("reversed tail", Diagnostic(callbacks: [c10Active, secondActive with { Qpc = 1005 }], watermark: 12),
+    "callback-unordered");
+DiagnosticCode("duplicate tail", Diagnostic(callbacks: [c10Active, c10Active]), "callback-unordered");
+ExpectActivate("C10 engagement gap rejected before focus", Evidence(ActivateIntent.Engage, true,
+    after: Ordered(2, 0, TargetHwnd, 1010, 12)), false, "active-callback-stale");
+ExpectActivate("C10 stop tail gap rejected", Evidence(ActivateIntent.Disengage, false,
+    late: [Ordered(0, 0, 0, 1020, 13)]), false, "stop-callback-unordered");
+
 Console.WriteLine($"{checks} deterministic probe configuration/scenario and focus/ownership/status checks passed; " +
     "no native calls executed.");

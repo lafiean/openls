@@ -185,6 +185,12 @@ exact target foreground before the call and the ordinary active policy
 immediately after; no settlement grace is used. Multiplier one is not assumed to
 equal bypass. FG off/on is not the same experiment as multiplier one.
 
+If a post-restart focus rejection is followed by `restart_focus_*` diagnostic
+records, the trial remains failed even if a later sample observes allowed focus.
+That bounded observation makes no settings or activation calls; it cannot resume
+or authorize the restart. The journal reader rejects the trial, and normal cleanup
+still follows. Do not treat it as settings adoption or capture continuity.
+
 ```powershell
 .\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1 -FocusPolicy strict
 # Only after a passing baseline with the reviewed opt-in policy:

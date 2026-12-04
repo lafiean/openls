@@ -310,6 +310,18 @@ function Invoke-JournalReaderChecks {
         Assert-Equal 'restart-late-callback : problems' 0 $lateCallback.Problems.Count
     }
 
+    # C10 diagnostic observations never authorize a successful trial, even if
+    # a journal has all accepted pairs and an incorrectly forged zero exit.
+    foreach ($fixture in @('restart-focus-observed-failed', 'restart-focus-deadline-failed', 'restart-focus-forged-success')) {
+        $diagnostic = Measure-Journal $fixture ($fixture + '.jsonl')
+        if ($diagnostic) {
+            Assert-True "$fixture : not completed" (-not $diagnostic.Completed)
+            Assert-True "$fixture : diagnostic failure retained" (Test-ProblemText $diagnostic 'diagnostic restart focus observation retains failed trial')
+            Assert-True "$fixture : cleanup still recorded" ([bool]$diagnostic.UninitReturned)
+            Assert-True "$fixture : adoption stays unclassified" ($diagnostic.SettingsAdoption -like 'unclassified*')
+        }
+    }
+
     return [pscustomobject]@{
         schema = 1
         kind = 'journal-reader-regression'

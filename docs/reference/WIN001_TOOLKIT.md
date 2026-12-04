@@ -899,6 +899,68 @@ Next: apply this package on Windows, run `Test-Environment.ps1` (including the
 separately whether an `engine-output` rerun or any DXGI restart work is
 authorized. Keep failed trials in the denominator.
 
+## Telemetry matrix and PresentMon follow-up (2026-12-04)
+
+Separate from C10, the staged Windows telemetry matrix is based on `27d186d`:
+all `21/21` runs completed with `exitCode: 0`. This is three repetitions
+each of 10/20/50/100 ms flushing at 64 KiB and 4/16/32 KiB buffers at 20 ms.
+Results are staged outside Git under `results/27d186d/`; raw diagnostic files are
+not committed.
+
+The separate PresentMon v2 stdout smoke has `observer.stdout.txt` at zero bytes
+while the verified workload's `presents.csv` contains 913 present records.
+Troubleshooting is suspended after that observation. It is not output-adoption,
+capture-continuity, or latency evidence.
+
+## WIN-001-C10 diagnostic restart focus observation (2026-12-04)
+
+Owner: WIN-001 delivery owner, Copilot SDK agent, 2026-12-04. Starting commit
+`cbfd05ac16f8bd1af2d7cb29a8c9403355a8424a` on `development`; `origin` and
+`upstream` were verified and the remote branches fetched before edits. The
+accepted local C10 review and only the necessary C9 journal records were checked:
+the post-restart foreground was a nonzero invalid HWND, not actual NULL. No new
+native capability conclusion follows from that evidence. No Windows commands,
+native actuation, security changes or S1 patch are in scope.
+
+Implementation contract and record schema:
+[probe README](../../experiments/native-fg-probe/README.md#c10-restart-focus-observation-diagnostic-only).
+The ordinary focus rejection and failed exit remain; only that foreground denial
+can collect up to the fixed return + 250 ms deadline. Allowed focus later is an
+observation, never an accepted restart. Initial settlement decisions are unchanged.
+Callback entry/publication and transition gaps now fail closed; target identity is
+pinned across restart. Native query overruns cannot be preempted and remain under
+the existing watchdog; no deadline reset, further settings or activation occurs.
+
+### Local checks and handoff
+
+Validation rerun on macOS ARM64 with SDK `11.0.100` and runtime `11.0.0`.
+Managed probe checks use `DOTNET_ROLL_FORWARD=Major`, not the recorded .NET 10
+runtime:
+
+- `dotnet build openls -c Release --no-restore`: passed, 0 warnings/errors.
+- `dotnet build probe -c Release --no-restore`: passed with one existing
+  CS8632 nullable-context warning.
+- `dotnet build experiments/native-fg-probe -c Release --no-restore`: passed,
+  0 warnings/errors.
+- `DOTNET_ROLL_FORWARD=Major dotnet run --project experiments/native-fg-probe-checks -c Release --no-restore`:
+  **201** checks passed, including **54** C10 cases; no native calls executed.
+- `pwsh -NoProfile -File tools/win001/scripts/Test-JournalReader.ps1`:
+  **170 passed / 0 failed**; the observed-focus, deadline-failure and forged
+  success fixtures all retain failed-trial status, cleanup, and unclassified
+  adoption.
+- `pwsh -NoProfile -File tools/win001/scripts/Test-Launcher.ps1`:
+  **46 passed / 0 failed**.
+- `python3 -m unittest discover -s experiments/native-fg-probe -p test_analyze.py`:
+  **9 passed**.
+
+The worktree includes the intentional untracked `openls.code-workspace`; it is not
+part of C10. Packaging and publication are pending. The intended package will be
+built from a clean worktree at the C10 implementation commit, with a full toolkit
+and an incremental update against the exact `27d186d` package. Windows PowerShell
+5.1, Windows execution, native behavior, settings adoption, teardown completion,
+capture continuity, output FPS and input latency remain unverified. Do not
+attribute callbacks during `UnInit` to spontaneous failure during sampling.
+
 ## Source layout
 
 | Path | Role |

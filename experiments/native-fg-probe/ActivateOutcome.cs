@@ -74,8 +74,8 @@ internal static class ActivateOutcome
         if (evidence.After.Status is null || evidence.After.Qpc <= 0)
             return Deny("active-callback-missing", "No fresh callback was observed after engagement.");
 
-        if (evidence.After.Sequence <= evidence.Before.Sequence)
-            return Deny("active-callback-stale", "The active callback predates or reuses the pre-request callback.");
+        if (evidence.After.Sequence != evidence.Before.Sequence + 1)
+            return Deny("active-callback-stale", "The active callback is not the next sequence after the pre-request watermark.");
 
         if (evidence.After.Qpc < evidence.CallStartedQpc)
             return Deny("active-callback-before-request", "The callback QPC predates the request.");
@@ -114,8 +114,8 @@ internal static class ActivateOutcome
         if (evidence.After.Status is null || evidence.After.Qpc <= 0)
             return Deny("stop-callback-missing", "No fresh callback was observed after the stop request.");
 
-        if (evidence.After.Sequence <= evidence.Before.Sequence)
-            return Deny("stop-callback-stale", "The stop callback predates or reuses the pre-stop callback.");
+        if (evidence.After.Sequence != evidence.Before.Sequence + 1)
+            return Deny("stop-callback-stale", "The stop callback is not the next sequence after the pre-stop callback.");
 
         if (evidence.After.Qpc < evidence.Before.Qpc)
             return Deny("stop-callback-unordered", "The stop callback QPC precedes the pre-stop callback.");
@@ -151,7 +151,7 @@ internal static class ActivateOutcome
         long qpc = accepted.Qpc;
         foreach (CallbackObservation late in evidence.Late)
         {
-            if (late.Sequence <= sequence || late.Qpc < qpc)
+            if (late.Sequence != sequence + 1 || late.Qpc < qpc)
                 return Deny(unorderedCode,
                     $"A late callback (sequence={late.Sequence}, qpc={late.Qpc}) is not ordered after " +
                     $"sequence={sequence}, qpc={qpc}.");

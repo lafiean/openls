@@ -21,11 +21,19 @@ internal static class Program
     // observed initial active callback in 25.8 ms.
     private const double RestartCallbackSeconds = 5;
     private const int CallbackHistoryLimit = 256;
+    private sealed class FocusRejectedException(FocusDecision decision) : InvalidOperationException(
+        decision.Detail + " See journal focus record.")
+    {
+        public FocusDecision Decision { get; } = decision;
+    }
     private sealed record Status(int Value, nint Hwnd, int Error, long Qpc, long Sequence);
     private sealed record CallResult(object? Returned, long Requested, long Started, long Ended);
     private static Status? status;
+    private static readonly object callbackGate = new();
     private static long callbackSequence;
     private static long callbackHistoryDropped;
+    private static int callbacksInFlight;
+    private static long callbackPublicationFaults;
     private static readonly ConcurrentQueue<Status> callbackHistory = new();
     // Root until process exit, including late callbacks after UnInit. No library unload.
     private static Native.StatusListener? callback;
@@ -52,6 +60,7 @@ internal static class Program
     private static object WindowData(WindowObservation window) => new
     {
         hwnd = window.Hwnd, pid = window.Pid, isWindow = window.IsWindow, isVisible = window.IsVisible,
+        rawKind = RestartFocusObservation.Kind(window),
         rootHwnd = window.RootHwnd, rootOwnerHwnd = window.RootOwnerHwnd, className = window.ClassName
     };
 
@@ -176,12 +185,12 @@ internal static class Program
             catch (Exception ex) { return (0, ex.GetType().Name + ": " + ex.Message); }
         }
 
-        FocusObservation ObserveFocus(bool includeEngine)
+        FocusObservation ObserveFocus(bool includeEngine, bool alwaysQueryEngine = false)
         {
             nint foreground = Native.GetForegroundWindow();
             WindowObservation? engine = null;
             string? engineError = null;
-            if (includeEngine && foreground != o.Hwnd)
+            if (includeEngine && (alwaysQueryEngine || foreground != o.Hwnd))
             {
                 var (hwnd, error) = EngineForeground();
                 engine = ObserveWindow(hwnd);
@@ -220,7 +229,7 @@ internal static class Program
                 lastFocusSignature = decision.Signature;
             }
             if (stopped.WaitOne(0)) throw new OperationCanceledException();
-            if (!decision.Allowed) throw new InvalidOperationException(decision.Detail + " See journal focus record.");
+            if (!decision.Allowed) throw new FocusRejectedException(decision);
             return (decision, observation);
         }
 
@@ -306,18 +315,22 @@ internal static class Program
             while (true)
             {
                 if (stopped.WaitOne(0)) throw new OperationCanceledException();
-                if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore)
+                if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore ||
+                    Interlocked.Read(ref callbackPublicationFaults) != 0)
                     throw new InvalidOperationException(
-                        "Callback history overflow; transition evidence is incomplete.");
-                if (callbackHistory.TryPeek(out Status? head))
+                        "Callback history overflow or publication fault; transition evidence is incomplete.");
+                lock (callbackGate)
                 {
-                    if (head.Sequence > beforeSequence && head.Qpc >= callStartedQpc)
+                    if (callbackHistory.TryPeek(out Status? head))
                     {
-                        if (callbackHistory.TryDequeue(out Status? fresh)) return fresh;
+                        if (head.Sequence > beforeSequence && head.Qpc >= callStartedQpc)
+                        {
+                            if (callbackHistory.TryDequeue(out Status? fresh)) return fresh;
+                            continue;
+                        }
+                        callbackHistory.TryDequeue(out _);
                         continue;
                     }
-                    callbackHistory.TryDequeue(out _);
-                    continue;
                 }
                 if (Stopwatch.GetElapsedTime(begin).TotalSeconds >= deadlineSeconds) return null;
                 if (stopped.WaitOne(10)) throw new OperationCanceledException();
@@ -327,17 +340,22 @@ internal static class Program
         List<CallbackObservation> DrainHistory(long afterSequence, long droppedBefore)
         {
             var drained = new List<CallbackObservation>();
-            while (true)
+            lock (callbackGate)
             {
-                if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore)
-                    throw new InvalidOperationException(
-                        "Callback history overflow; transition evidence is incomplete.");
-                if (!callbackHistory.TryDequeue(out Status? observed)) break;
-                if (observed.Sequence > afterSequence) drained.Add(ToCallback(observed));
+                while (true)
+                {
+                    if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore ||
+                        Interlocked.Read(ref callbackPublicationFaults) != 0)
+                        throw new InvalidOperationException(
+                            "Callback history overflow or publication fault; transition evidence is incomplete.");
+                    if (!callbackHistory.TryDequeue(out Status? observed)) break;
+                    if (observed.Sequence > afterSequence) drained.Add(ToCallback(observed));
+                }
+                if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore ||
+                    Interlocked.Read(ref callbackPublicationFaults) != 0)
+                    throw new InvalidOperationException("Callback history overflow or publication fault; transition evidence is incomplete.");
+                return drained;
             }
-            if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore)
-                throw new InvalidOperationException("Callback history overflow; transition evidence is incomplete.");
-            return drained;
         }
 
         CallResult InvokeLogged(string id, string name, Func<object?> work, object? arguments,
@@ -402,7 +420,7 @@ internal static class Program
         {
             string stopId = "restart-stop-" + step;
             long droppedBeforeStop = Interlocked.Read(ref callbackHistoryDropped);
-            if (droppedBeforeStop != 0)
+            if (droppedBeforeStop != 0 || Interlocked.Read(ref callbackPublicationFaults) != 0)
                 throw new InvalidOperationException(
                     "Callback history overflow preceded the restart stop; transition evidence is incomplete.");
             long stopNativeStart = 0;
@@ -413,7 +431,7 @@ internal static class Program
                 (preStopDecision, preStopObservation) = Guard(FocusRequirement.ActiveTarget, includeEngine: true,
                     purpose: "pre-restart-stop", forceLog: true);
                 long guardSequence = preStopObservation.Callback.Sequence;
-                long latestSequence = Volatile.Read(ref status)?.Sequence ?? 0;
+                long latestSequence = Interlocked.Read(ref callbackSequence);
                 long droppedNow = Interlocked.Read(ref callbackHistoryDropped);
                 log.Add("restart_stop_precheck", new
                 {
@@ -424,9 +442,13 @@ internal static class Program
                 });
                 // Re-read after the journal write so the only work between this check
                 // and the native call is the timestamp and the call itself.
-                long checkedSequence = Volatile.Read(ref status)?.Sequence ?? 0;
-                long checkedDropped = Interlocked.Read(ref callbackHistoryDropped);
-                if (checkedDropped != droppedBeforeStop)
+                long checkedSequence, checkedDropped;
+                lock (callbackGate)
+                {
+                    checkedSequence = callbackSequence;
+                    checkedDropped = callbackHistoryDropped;
+                }
+                if (checkedDropped != droppedBeforeStop || Interlocked.Read(ref callbackPublicationFaults) != 0 || Volatile.Read(ref callbacksInFlight) != 0)
                     throw new InvalidOperationException(
                         "Callback history overflow on the native thread immediately before the restart stop; " +
                         "transition evidence is incomplete.");
@@ -472,9 +494,20 @@ internal static class Program
             Call("restart-apply-" + step, "ApplySettings",
                 () => { trial.Initial.Profile(o).Apply(); return null; }, trial.Initial.Arguments(o));
 
-            Volatile.Write(ref status, null);
+            long restartWatermark;
+            lock (callbackGate)
+            {
+                long stoppedSequence = lateStop.Count == 0 ? afterStop!.Sequence : lateStop[^1].Sequence;
+                if (callbackSequence != stoppedSequence || callbackHistoryDropped != droppedBeforeStop ||
+                    Interlocked.Read(ref callbackPublicationFaults) != 0 ||
+                    Volatile.Read(ref callbacksInFlight) != 0 ||
+                    status is not { Value: 0, Error: 0, Hwnd: 0 })
+                    throw new InvalidOperationException("Callback evidence changed after the classified restart stop.");
+                restartWatermark = callbackSequence;
+                Volatile.Write(ref status, null);
+            }
             long droppedBeforeStart = Interlocked.Read(ref callbackHistoryDropped);
-            if (droppedBeforeStart != 0)
+            if (droppedBeforeStart != 0 || Interlocked.Read(ref callbackPublicationFaults) != 0)
                 throw new InvalidOperationException(
                     "Callback history overflow preceded the restart activation; transition evidence is incomplete.");
             long startNativeStart = 0;
@@ -488,7 +521,17 @@ internal static class Program
                 // no relaxed foreground kind is substituted.
                 (startPreDecision, startPreObservation) = Guard(FocusRequirement.TargetForeground,
                     includeEngine: false, purpose: "pre-restart-start", forceLog: true);
-                startBeforeSequence = Volatile.Read(ref status)?.Sequence ?? 0;
+                if (startPreObservation.Target != preStopObservation.Target)
+                    throw new InvalidOperationException("Target identity changed across restart.");
+                lock (callbackGate)
+                {
+                    startBeforeSequence = callbackSequence;
+                    if (callbackHistoryDropped != droppedBeforeStart || Interlocked.Read(ref callbackPublicationFaults) != 0 || Volatile.Read(ref callbacksInFlight) != 0 ||
+                        (status is not null && status.Sequence != startPreObservation.Callback.Sequence) ||
+                        startBeforeSequence != restartWatermark)
+                        throw new InvalidOperationException("Callback evidence changed before restart activation.");
+                }
+                if (stopped.WaitOne(0)) throw new OperationCanceledException();
                 startNativeStart = Stopwatch.GetTimestamp();
                 return Native.Activate(o.Hwnd);
             });
@@ -521,8 +564,119 @@ internal static class Program
             // No settlement grace is reused: the ordinary active policy must hold
             // immediately. This runs before the accepted record so an acceptance is
             // never followed by a focus denial.
-            Guard(FocusRequirement.ActiveTarget, includeEngine: true, purpose: "post-restart-start", forceLog: true);
+            log.Add("restart_engagement", startEvidence); // engagement is separate from focus acceptance
+            try
+            {
+                Guard(FocusRequirement.ActiveTarget, includeEngine: true, purpose: "post-restart-start", forceLog: true);
+            }
+            catch (FocusRejectedException ex) when (ex.Decision.Code is
+                "foreground-not-target" or "engine-output-focused-strict-policy")
+            {
+                // The ordinary guard has already journaled denial. This always throws
+                // again, even if diagnostics subsequently observe allowed focus.
+                log.Add("restart_start_rejected", new { id = "restart-start-" + step, accepted = false,
+                    code = ex.Decision.Code, detail = ex.Decision.Detail, engagementObserved = true });
+                try
+                {
+                    ObserveRejectedRestart(start, startNativeStart, startBeforeSequence,
+                        startPreObservation.Target, afterStart!, lateStart, step);
+                }
+                catch (Exception diagnosticError)
+                {
+                    log.Add("restart_focus_error", new { step, diagnosticError.Message, diagnosticOnly = true });
+                }
+                throw;
+            }
             log.Add("restart_start", startEvidence);
+        }
+
+        void ObserveRejectedRestart(CallResult start, long nativeStart, long beforeSequence,
+            WindowObservation originalTarget, Status first, List<CallbackObservation> tail, int step)
+        {
+            long deadline = checked(start.Ended + Stopwatch.Frequency / 4);
+            var all = new List<CallbackObservation> { ToCallback(first) };
+            all.AddRange(tail);
+            string reason = "observation-error";
+            int sample = 0;
+            log.Add("restart_focus_begin", new { step, restartReturnedQpc = start.Ended, deadlineQpc = deadline,
+                windowMs = RestartFocusObservation.WindowMilliseconds,
+                sampleMs = RestartFocusObservation.SampleMilliseconds, diagnosticOnly = true, failedTrial = true });
+            try
+            {
+                while (true)
+                {
+                    log.Check();
+                    if (stopped.WaitOne(0)) { reason = "cancelled"; break; }
+                    if (Stopwatch.GetTimestamp() >= deadline) { reason = "deadline"; break; }
+                    var observed = core!.Invoke(() =>
+                    {
+                        long begin = Stopwatch.GetTimestamp();
+                        if (begin >= deadline || stopped.WaitOne(0))
+                            return (Begin: begin, End: begin, Focus: (FocusObservation?)null);
+                        var focus = ObserveFocus(includeEngine: true, alwaysQueryEngine: true);
+                        return (Begin: begin, End: Stopwatch.GetTimestamp(), Focus: (FocusObservation?)focus);
+                    });
+                    if (observed.Focus is null)
+                    { reason = stopped.WaitOne(0) ? "cancelled" : "deadline"; break; }
+                    long watermark, dropped, publicationFaults;
+                    int inFlight;
+                    bool tailOverflow = false;
+                    CallbackObservation latest;
+                    lock (callbackGate)
+                    {
+                        while (callbackHistory.TryDequeue(out Status? item))
+                        {
+                            if (all.Count >= CallbackHistoryLimit) { tailOverflow = true; break; }
+                            all.Add(ToCallback(item));
+                        }
+                        watermark = callbackSequence;
+                        inFlight = Volatile.Read(ref callbacksInFlight);
+                        dropped = callbackHistoryDropped;
+                        publicationFaults = Interlocked.Read(ref callbackPublicationFaults);
+                        latest = ToCallback(status);
+                    }
+                    // The callback snapshot follows the window interval. If a callback
+                    // arrived in between, fail closed rather than invent atomicity.
+                    var focusSnapshot = observed.Focus with { Callback = latest };
+                    var decision = RestartFocusObservation.Evaluate(focusSnapshot, originalTarget, all,
+                        beforeSequence, watermark, nativeStart, observed.Begin, observed.End, deadline,
+                        dropped + publicationFaults + log.DroppedRecords + (tailOverflow || inFlight != 0 ? 1 : 0),
+                        stopped.WaitOne(0), o.AllowEngineOutput);
+                    sample++;
+                    log.Add("restart_focus_sample", new { step, sample, intervalStartQpc = observed.Begin,
+                        intervalEndQpc = observed.End, restartReturnedQpc = start.Ended, deadlineQpc = deadline,
+                        elapsedMs = Stopwatch.GetElapsedTime(start.Ended, observed.End).TotalMilliseconds,
+                        code = decision.Code, terminal = decision.Terminal, foregroundKind = decision.ForegroundKind,
+                        rawForegroundKind = RestartFocusObservation.Kind(focusSnapshot.Foreground),
+                        target = WindowData(focusSnapshot.Target), originalTarget = WindowData(originalTarget),
+                        foreground = WindowData(focusSnapshot.Foreground),
+                        engineForeground = focusSnapshot.EngineForeground is null ? null : WindowData(focusSnapshot.EngineForeground),
+                        engineError = focusSnapshot.EngineError, beforeSequence, watermark,
+                        callback = CallbackData(latest), tailCount = all.Count, tail = all.Select(CallbackData).ToArray(),
+                        callbackPublicationInFlight = inFlight, publicationFaults, contradicted = decision.Code == "callback-contradicted",
+                        callbackDropped = dropped, tailOverflow, journalDropped = log.DroppedRecords, diagnosticOnly = true });
+                    reason = decision.Code;
+                    if (decision.Terminal) break;
+                    double remaining = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), deadline).TotalMilliseconds;
+                    if (remaining <= 0) { reason = "deadline"; break; }
+                    if (stopped.WaitOne((int)Math.Min(RestartFocusObservation.SampleMilliseconds, Math.Ceiling(remaining))))
+                    { reason = "cancelled"; break; }
+                }
+            }
+            catch
+            {
+                reason = "observation-error";
+                throw;
+            }
+            finally
+            {
+                log.Add("restart_focus_end", new { step, samples = sample, reason, deadlineQpc = deadline,
+                    endedQpc = Stopwatch.GetTimestamp(), diagnosticOnly = true, failedTrial = true,
+                    watermark = Interlocked.Read(ref callbackSequence), tailCount = all.Count,
+                    callbackDropped = Interlocked.Read(ref callbackHistoryDropped),
+                    publicationFaults = Interlocked.Read(ref callbackPublicationFaults), journalDropped = log.DroppedRecords,
+                    cleanupFollows = true });
+            }
         }
 
         try
@@ -549,20 +703,30 @@ internal static class Program
             core.Start();
             callback = (value, hwnd, iw, ih, ow, oh, resized, scale, error) =>
             {
+                // Timestamp entry, not publication: a callback waiting for the gate
+                // must never acquire false post-request freshness. Overlap poisons
+                // restart evidence rather than claiming an undocumented native order.
+                long arrived = Stopwatch.GetTimestamp();
+                if (Interlocked.Increment(ref callbacksInFlight) != 1)
+                    Interlocked.Increment(ref callbackPublicationFaults);
                 try
                 {
-                    long sequence = Interlocked.Increment(ref callbackSequence);
-                    var observed = new Status(value, hwnd, error, Stopwatch.GetTimestamp(), sequence);
-                    Volatile.Write(ref status, observed);
-                    // Bounded history is transition evidence only; an overflow is a
-                    // hard failure because the first fresh callback may have been lost.
-                    callbackHistory.Enqueue(observed);
-                    while (callbackHistory.Count > CallbackHistoryLimit)
-                        if (callbackHistory.TryDequeue(out _)) Interlocked.Increment(ref callbackHistoryDropped);
-                    log.Add("callback", new { status = value, hwnd = hwnd.ToInt64(), inputWidth = iw, inputHeight = ih,
-                        outputWidth = ow, outputHeight = oh, resized, scale, error, sequence, qpc = observed.Qpc });
+                    lock (callbackGate)
+                    {
+                        long sequence = Interlocked.Increment(ref callbackSequence);
+                        var observed = new Status(value, hwnd, error, arrived, sequence);
+                        Volatile.Write(ref status, observed);
+                        // Bounded history is transition evidence only; an overflow is a
+                        // hard failure because the first fresh callback may have been lost.
+                        callbackHistory.Enqueue(observed);
+                        while (callbackHistory.Count > CallbackHistoryLimit)
+                            if (callbackHistory.TryDequeue(out _)) Interlocked.Increment(ref callbackHistoryDropped);
+                        log.Add("callback", new { status = value, hwnd = hwnd.ToInt64(), inputWidth = iw, inputHeight = ih,
+                            outputWidth = ow, outputHeight = oh, resized, scale, error, sequence, qpc = observed.Qpc });
+                    }
                 }
-                catch { /* Never propagate a managed exception across the native callback ABI. */ }
+                catch { Interlocked.Increment(ref callbackPublicationFaults); /* Never cross the native callback ABI. */ }
+                finally { Interlocked.Decrement(ref callbacksInFlight); }
             };
             Call("init", "Init", () => Native.Init(callback));
             initialized = true;
