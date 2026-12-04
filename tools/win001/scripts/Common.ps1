@@ -856,43 +856,405 @@ function Get-PeMachine([string]$Path) {
     }
 }
 
-function Get-ProbeJournalStats([string]$Path) {
+function Read-SharedLines {
+    # The probe journal is opened for append with FileShare.Read; read it through a
+    # shared handle so a still-flushing writer is never reported as a collection
+    # failure. Returns $null when the file is absent, otherwise an object[] (the
+    # leading comma stops PowerShell from unrolling a single-element result).
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    $lines = New-Object System.Collections.ArrayList
+    $stream = $null
+    $reader = $null
+    try {
+        $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::UTF8, $true)
+        $line = $null
+        while ($null -ne ($line = $reader.ReadLine())) { [void]$lines.Add($line) }
+    } finally {
+        if ($reader) { $reader.Dispose() }
+        elseif ($stream) { $stream.Dispose() }
+    }
+    return , $lines.ToArray()
+}
+
+function Get-RecordValue {
+    # Strict-mode-safe property read: a missing property yields $null instead of a
+    # terminating PropertyNotFoundException.
+    param($Record, [string]$Name)
+    if ($null -eq $Record) { return $null }
+    $property = $Record.PSObject.Properties[$Name]
+    if ($null -eq $property) { return $null }
+    return $property.Value
+}
+
+function Get-WatchdogStats([string]$Path) {
+    # Watchdog sidecar: {"kind":"watchdog_start",...} then {"kind":"watchdog_exit",...}
+    # with the watched child's exit code. Fail closed on structure, never on the
+    # code itself (the caller compares it with the probe exit and 0).
+    $problems = New-Object System.Collections.ArrayList
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        return [pscustomobject]@{ Available = $false }
+        [void]$problems.Add('watchdog sidecar not found')
+        return [pscustomobject]@{
+            Available = $false; Completed = $false; RecordCount = 0; Started = $false; Exited = $false
+            ExitCode = $null; ChildPid = $null; TimeoutSeconds = $null; Problems = [string[]]$problems.ToArray()
+        }
     }
-    $records = New-Object System.Collections.Generic.List[object]
-    foreach ($line in Get-Content -LiteralPath $Path) {
+    $raw = Read-SharedLines $Path
+    $records = New-Object System.Collections.ArrayList
+    $lineNumber = 0
+    foreach ($line in $raw) {
+        $lineNumber++
         if (-not $line.Trim()) { continue }
-        try { $records.Add(($line | ConvertFrom-Json)) } catch { }
+        try { $record = $line | ConvertFrom-Json } catch {
+            [void]$problems.Add("watchdog line $lineNumber is not valid JSON")
+            continue
+        }
+        if ($null -eq (Get-RecordValue $record 'kind')) {
+            [void]$problems.Add("watchdog line $lineNumber has no kind")
+            continue
+        }
+        [void]$records.Add($record)
     }
-    $sessions = @($records | Where-Object { $_.kind -eq 'session' })
-    $sessionData = if ($sessions.Count -eq 1) { $sessions[0].data } else { $null }
-    $callbacks = @($records | Where-Object { $_.kind -eq 'callback' })
-    $statuses = @($callbacks | Group-Object { $_.data.status } | ForEach-Object { "$($_.Name):$($_.Count)" })
-    $errors = @($callbacks | Where-Object { $_.data.error -ne 0 })
-    $calls = @($records | Where-Object { $_.kind -eq 'call_end' })
-    $failedCalls = @($calls | Where-Object { $_.data.exception -ne $null -or $_.data.nativeError -ne $null })
-    $failures = @($records | Where-Object { $_.kind -in @('failure', 'cleanup_failure', 'cancelled') })
-    $phases = @($records | Where-Object { $_.kind -eq 'phase' } | ForEach-Object { $_.data.name })
-    $last = if ($records.Count -gt 0) { $records[$records.Count - 1].kind } else { $null }
+    $all = $records.ToArray()
+    $startCount = 0
+    $exitCount = 0
+    $startIndex = -1
+    $exitIndex = -1
+    $exitCode = $null
+    $childPid = $null
+    $timeoutSeconds = $null
+    for ($index = 0; $index -lt $all.Length; $index++) {
+        $kind = Get-RecordValue $all[$index] 'kind'
+        if ($kind -eq 'watchdog_start') {
+            $startCount++
+            $startIndex = $index
+            $childPid = Get-RecordValue $all[$index] 'childPid'
+            $timeoutSeconds = Get-RecordValue $all[$index] 'timeoutSeconds'
+        } elseif ($kind -eq 'watchdog_exit') {
+            $exitCount++
+            $exitIndex = $index
+            $exitCode = Get-RecordValue $all[$index] 'exitCode'
+        }
+    }
+    if ($startCount -ne 1) { [void]$problems.Add("watchdog_start record count $startCount (expected 1)") }
+    if ($exitCount -ne 1) { [void]$problems.Add("watchdog_exit record count $exitCount (expected 1)") }
+    if ($startCount -eq 1 -and $exitCount -eq 1 -and $exitIndex -lt $startIndex) {
+        [void]$problems.Add('watchdog_exit precedes watchdog_start')
+    }
+    if ($exitCount -eq 1 -and $exitIndex -ne ($all.Length - 1)) {
+        [void]$problems.Add('watchdog records continue after watchdog_exit')
+    }
+    if ($null -eq $exitCode) { [void]$problems.Add('watchdog_exit has no exitCode') }
+    $completed = ($startCount -eq 1 -and $exitCount -eq 1 -and $exitIndex -eq ($all.Length - 1) -and $null -ne $exitCode)
     [pscustomobject]@{
         Available = $true
-        SessionRecords = $sessions.Count
-        EngineSha256 = if ($sessionData) { $sessionData.engineSha256 } else { $null }
-        EngineFileVersion = if ($sessionData) { $sessionData.version.FileVersion } else { $null }
-        Capture = if ($sessionData) { $sessionData.Capture } else { $null }
-        Trial = if ($sessionData) { $sessionData.Trial } else { $null }
-        CallbackCount = $callbacks.Count
-        CallbackStatuses = $statuses
-        ErrorCallbacks = $errors.Count
-        Calls = $calls.Count
-        FailedCalls = $failedCalls.Count
-        FailureRecords = $failures.Count
-        Phases = $phases
-        LastRecord = $last
-        Completed = ($last -eq 'session_end')
+        Completed = $completed
+        RecordCount = $all.Length
+        Started = ($startCount -eq 1)
+        Exited = ($exitCount -eq 1)
+        ExitCode = $exitCode
+        ChildPid = $childPid
+        TimeoutSeconds = $timeoutSeconds
+        Problems = [string[]]$problems.ToArray()
+    }
+}
+
+function Get-ProbeJournalStats {
+    # Reads the native-fg-probe JSONL journal. Every record is
+    # {kind, qpc, utc, managedThread, nativeThread, data}; the terminal records are
+    # data-bearing `session_end` (data.exitCode/uninitReturned/latestStatus) followed
+    # by a flat `journal_end` ({kind, droppedRecords}, no envelope). The session
+    # record carries the engine identity as data.FileVersion (not data.version).
+    #
+    # The function never throws: malformed, truncated, duplicated or inconsistent
+    # records become `Problems` and Completed stays false so callers fail closed.
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [string]$ExpectedEngineSha256,
+        [string]$ExpectedTrial,
+        [string]$ExpectedFocusPolicy,
+        [int64]$ExpectedHwnd = 0,
+        [int]$ExpectedPid = 0
+    )
+    $problems = New-Object System.Collections.ArrayList
+    $parseErrors = New-Object System.Collections.ArrayList
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        [void]$problems.Add('journal file not found')
+        return [pscustomobject]@{
+            Available = $false; Completed = $false; TerminalSequenceComplete = $false; Truncated = $false
+            RecordCount = 0; SessionRecords = 0; EngineSha256 = $null; EngineFileVersion = $null
+            EngineProductVersion = $null; Schema = $null; Capture = $null; Trial = $null; FocusPolicy = $null
+            TargetHwnd = $null; TargetPid = $null; ProbeSha256 = $null; Runtime = $null; Os = $null
+            CallbackCount = 0; CallbackStatuses = @(); ErrorCallbacks = 0; Calls = 0; FailedCalls = 0
+            CallSummaries = @(); FailureRecords = 0; FailureKinds = @(); Phases = @(); UnterminatedCalls = @()
+            FirstRecord = $null; LastRecord = $null; HasSession = $false; HasSessionEnd = $false
+            HasJournalEnd = $false; DroppedRecords = $null; ExitCode = $null; UninitReturned = $null
+            LatestStatus = $null; ParseErrors = [string[]]$parseErrors.ToArray()
+            Problems = [string[]]$problems.ToArray()
+            SettingsAdoption = 'unclassified; requires content and external presentation-trace review'
+            InternalCaptureContinuity = 'unobservable via declared ABI'
+            Note = 'Probe exit 0 means the observation schedule completed; it is not proof of native settings adoption or capture continuity.'
+        }
+    }
+
+    $raw = Read-SharedLines $Path
+    $records = New-Object System.Collections.ArrayList
+    $lineNumber = 0
+    foreach ($line in $raw) {
+        $lineNumber++
+        if (-not $line.Trim()) { continue }
+        try {
+            $record = $line | ConvertFrom-Json
+        } catch {
+            # A partially flushed trailing line is the usual truncation signature.
+            [void]$parseErrors.Add("line $lineNumber is not valid JSON")
+            continue
+        }
+        if ($null -eq $record) {
+            [void]$parseErrors.Add("line $lineNumber is empty JSON")
+            continue
+        }
+        if ($null -eq (Get-RecordValue $record 'kind')) {
+            [void]$parseErrors.Add("line $lineNumber has no kind")
+            continue
+        }
+        [void]$records.Add($record)
+    }
+    $all = $records.ToArray()
+    foreach ($parseError in $parseErrors) { [void]$problems.Add("malformed journal: $parseError") }
+
+    $sessionCount = 0
+    $sessionData = $null
+    $sessionIndex = -1
+    $sessionEndCount = 0
+    $sessionEndIndex = -1
+    $sessionEndExit = $null
+    $uninitReturned = $null
+    $latestStatus = $null
+    $journalEndCount = 0
+    $journalEndIndex = -1
+    $droppedRecords = $null
+    $callbackCount = 0
+    $errorCallbacks = 0
+    $calls = 0
+    $failedCalls = 0
+    $failureRecords = 0
+    $statusCounts = @{}
+    $statusOrder = New-Object System.Collections.ArrayList
+    $failureKinds = @{}
+    $failureKindOrder = New-Object System.Collections.ArrayList
+    $phaseList = New-Object System.Collections.ArrayList
+    $callSummaries = New-Object System.Collections.ArrayList
+    $requestIds = New-Object System.Collections.ArrayList
+    $requestSeen = @{}
+    $endedIds = @{}
+    $startIds = New-Object System.Collections.ArrayList
+    $duplicateIds = New-Object System.Collections.ArrayList
+
+    for ($index = 0; $index -lt $all.Length; $index++) {
+        $record = $all[$index]
+        $kind = [string](Get-RecordValue $record 'kind')
+        $data = Get-RecordValue $record 'data'
+        if ($kind -eq 'failure' -or $kind -eq 'cleanup_failure' -or $kind -eq 'cancelled') {
+            $failureRecords++
+            if (-not $failureKinds.ContainsKey($kind)) {
+                $failureKinds[$kind] = 0
+                [void]$failureKindOrder.Add($kind)
+            }
+            $failureKinds[$kind] = $failureKinds[$kind] + 1
+        }
+        switch ($kind) {
+            'session' {
+                $sessionCount++
+                $sessionIndex = $index
+                $sessionData = $data
+            }
+            'session_end' {
+                $sessionEndCount++
+                $sessionEndIndex = $index
+                $sessionEndExit = Get-RecordValue $data 'exitCode'
+                $uninitReturned = Get-RecordValue $data 'uninitReturned'
+                $latestStatus = Get-RecordValue $data 'latestStatus'
+            }
+            'journal_end' {
+                $journalEndCount++
+                $journalEndIndex = $index
+                $droppedRecords = Get-RecordValue $record 'droppedRecords'
+            }
+            'callback' {
+                $callbackCount++
+                $engineError = Get-RecordValue $data 'error'
+                if ($null -ne $engineError -and [double]$engineError -ne 0) { $errorCallbacks++ }
+                $statusKey = [string](Get-RecordValue $data 'status')
+                if (-not $statusCounts.ContainsKey($statusKey)) {
+                    $statusCounts[$statusKey] = 0
+                    [void]$statusOrder.Add($statusKey)
+                }
+                $statusCounts[$statusKey] = $statusCounts[$statusKey] + 1
+            }
+            'call_request' {
+                $callId = [string](Get-RecordValue $data 'id')
+                if ($requestSeen.ContainsKey($callId)) {
+                    if (-not $duplicateIds.Contains($callId)) { [void]$duplicateIds.Add($callId) }
+                } else {
+                    $requestSeen[$callId] = 1
+                    [void]$requestIds.Add($callId)
+                }
+            }
+            'call_start' {
+                $callId = [string](Get-RecordValue $data 'id')
+                [void]$startIds.Add($callId)
+            }
+            'call_end' {
+                $calls++
+                $callId = [string](Get-RecordValue $data 'id')
+                $endedIds[$callId] = ($endedIds[$callId] + 1)
+                $exception = Get-RecordValue $data 'exception'
+                $nativeError = Get-RecordValue $data 'nativeError'
+                if ($null -ne $exception -or $null -ne $nativeError) { $failedCalls++ }
+                [void]$callSummaries.Add([pscustomobject]@{
+                        id = $callId
+                        name = Get-RecordValue $data 'name'
+                        returnKind = Get-RecordValue $data 'returnKind'
+                        returned = Get-RecordValue $data 'returned'
+                        durationMs = Get-RecordValue $data 'durationMs'
+                        exception = $exception
+                        nativeError = $nativeError
+                    })
+            }
+            'phase' {
+                [void]$phaseList.Add([string](Get-RecordValue $data 'name'))
+            }
+        }
+    }
+
+    $firstKind = if ($all.Length -gt 0) { [string](Get-RecordValue $all[0] 'kind') } else { $null }
+    $lastKind = if ($all.Length -gt 0) { [string](Get-RecordValue $all[$all.Length - 1] 'kind') } else { $null }
+
+    $unterminated = New-Object System.Collections.ArrayList
+    foreach ($callId in $requestIds) {
+        if (-not $endedIds.ContainsKey($callId) -or $endedIds[$callId] -lt 1) {
+            [void]$unterminated.Add($callId)
+        }
+    }
+    foreach ($callId in $startIds) {
+        if (-not $endedIds.ContainsKey($callId) -and -not $unterminated.Contains($callId)) {
+            [void]$unterminated.Add($callId)
+        }
+    }
+    foreach ($callId in $duplicateIds) { $unterminated.Remove($callId) }
+
+    $statuses = New-Object System.Collections.ArrayList
+    foreach ($statusKey in $statusOrder) { [void]$statuses.Add("$($statusKey):$($statusCounts[$statusKey])") }
+    $failureKindList = New-Object System.Collections.ArrayList
+    foreach ($failureKind in $failureKindOrder) { [void]$failureKindList.Add("$($failureKind):$($failureKinds[$failureKind])") }
+
+    if ($all.Length -eq 0) { [void]$problems.Add('journal has no records') }
+    if ($sessionCount -ne 1) { [void]$problems.Add("session record count $sessionCount (expected 1)") }
+    elseif ($sessionIndex -ne 0) { [void]$problems.Add('session record is not the first record') }
+    if ($sessionCount -eq 1) {
+        if ($null -eq $sessionData) {
+            [void]$problems.Add('session record has no data object')
+        } else {
+            $schema = Get-RecordValue $sessionData 'schema'
+            if ($null -eq $schema -or [int]$schema -ne 1) { [void]$problems.Add("session schema is $schema (expected 1)") }
+            if (-not (Get-RecordValue $sessionData 'FileVersion')) { [void]$problems.Add('session FileVersion is missing') }
+            $engineSha = [string](Get-RecordValue $sessionData 'engineSha256')
+            if ($engineSha -notmatch '^[0-9A-Fa-f]{64}$') {
+                [void]$problems.Add('session engineSha256 is missing or not a 64-character hex value')
+            } elseif ($ExpectedEngineSha256 -and $engineSha -ine $ExpectedEngineSha256) {
+                [void]$problems.Add("session engine SHA-256 $engineSha does not match the expected engine $ExpectedEngineSha256")
+            }
+            if ($ExpectedTrial -and [string](Get-RecordValue $sessionData 'Trial') -ine $ExpectedTrial) {
+                [void]$problems.Add("session trial '$([string](Get-RecordValue $sessionData 'Trial'))' does not match the requested trial '$ExpectedTrial'")
+            }
+            if ($ExpectedFocusPolicy -and [string](Get-RecordValue $sessionData 'FocusPolicy') -ine $ExpectedFocusPolicy) {
+                [void]$problems.Add("session focus policy '$([string](Get-RecordValue $sessionData 'FocusPolicy'))' does not match the requested policy '$ExpectedFocusPolicy'")
+            }
+            if ($ExpectedHwnd -gt 0 -and [int64](Get-RecordValue $sessionData 'hwnd') -ne $ExpectedHwnd) {
+                [void]$problems.Add("session hwnd $([int64](Get-RecordValue $sessionData 'hwnd')) does not match the workload hwnd $ExpectedHwnd")
+            }
+            if ($ExpectedPid -gt 0 -and [int](Get-RecordValue $sessionData 'sourcePid') -ne $ExpectedPid) {
+                [void]$problems.Add("session sourcePid $([int](Get-RecordValue $sessionData 'sourcePid')) does not match the workload pid $ExpectedPid")
+            }
+        }
+    }
+    if ($sessionEndCount -ne 1) { [void]$problems.Add("session_end record count $sessionEndCount (expected 1)") }
+    if ($journalEndCount -ne 1) { [void]$problems.Add("journal_end record count $journalEndCount (expected 1)") }
+    if ($journalEndCount -eq 1 -and $journalEndIndex -ne ($all.Length - 1)) {
+        [void]$problems.Add('journal_end is not the final record; the journal was appended after the terminal record')
+    }
+    if ($sessionEndCount -eq 1 -and $journalEndCount -eq 1 -and $sessionEndIndex -ne ($journalEndIndex - 1)) {
+        [void]$problems.Add('records exist between session_end and journal_end')
+    }
+    if ($null -ne $droppedRecords -and [int64]$droppedRecords -ne 0) {
+        [void]$problems.Add("journal_end droppedRecords=$droppedRecords; journal records were lost")
+    }
+    if ($sessionEndCount -eq 1) {
+        if ($null -eq $sessionEndExit) { [void]$problems.Add('session_end has no exitCode') }
+        elseif ([int]$sessionEndExit -ne 0) { [void]$problems.Add("session_end exitCode=$sessionEndExit (expected 0)") }
+        if ($uninitReturned -ne $true) { [void]$problems.Add('session_end uninitReturned is not true') }
+    }
+    if ($failureRecords -gt 0) {
+        [void]$problems.Add("$failureRecords failure record(s): $($failureKindList -join ', ')")
+    }
+    if ($errorCallbacks -gt 0) { [void]$problems.Add("$errorCallbacks callback record(s) reported a non-zero engine error") }
+    if ($failedCalls -gt 0) { [void]$problems.Add("$failedCalls call_end record(s) reported an exception or native error") }
+    if ($unterminated.Count -gt 0) {
+        [void]$problems.Add("$($unterminated.Count) call(s) have no call_end: $($unterminated -join ', ')")
+    }
+    if ($duplicateIds.Count -gt 0) {
+        [void]$problems.Add("duplicate call id(s): $($duplicateIds -join ', ')")
+    }
+
+    $terminalComplete = ($sessionCount -eq 1 -and $sessionEndCount -eq 1 -and $journalEndCount -eq 1 -and
+        $journalEndIndex -eq ($all.Length - 1) -and $sessionEndIndex -eq ($journalEndIndex - 1) -and $all.Length -gt 0)
+    $truncated = ($journalEndCount -eq 0 -or $sessionEndCount -eq 0 -or
+        ($journalEndCount -eq 1 -and $journalEndIndex -ne ($all.Length - 1)))
+    [pscustomobject]@{
+        Available = $true
+        Completed = ($terminalComplete -and $problems.Count -eq 0)
+        TerminalSequenceComplete = $terminalComplete
+        Truncated = $truncated
+        RecordCount = $all.Length
+        SessionRecords = $sessionCount
+        EngineSha256 = Get-RecordValue $sessionData 'engineSha256'
+        EngineFileVersion = Get-RecordValue $sessionData 'FileVersion'
+        EngineProductVersion = Get-RecordValue $sessionData 'ProductVersion'
+        Schema = Get-RecordValue $sessionData 'schema'
+        Capture = Get-RecordValue $sessionData 'Capture'
+        Trial = Get-RecordValue $sessionData 'Trial'
+        FocusPolicy = Get-RecordValue $sessionData 'FocusPolicy'
+        TargetHwnd = Get-RecordValue $sessionData 'hwnd'
+        TargetPid = Get-RecordValue $sessionData 'sourcePid'
+        ProbeSha256 = Get-RecordValue $sessionData 'probeSha256'
+        Runtime = Get-RecordValue $sessionData 'runtime'
+        Os = Get-RecordValue $sessionData 'os'
+        CallbackCount = $callbackCount
+        CallbackStatuses = [string[]]$statuses.ToArray()
+        ErrorCallbacks = $errorCallbacks
+        Calls = $calls
+        FailedCalls = $failedCalls
+        CallSummaries = $callSummaries.ToArray()
+        FailureRecords = $failureRecords
+        FailureKinds = [string[]]$failureKindList.ToArray()
+        Phases = [string[]]$phaseList.ToArray()
+        UnterminatedCalls = [string[]]$unterminated.ToArray()
+        FirstRecord = $firstKind
+        LastRecord = $lastKind
+        HasSession = ($sessionCount -eq 1)
+        HasSessionEnd = ($sessionEndCount -eq 1)
+        HasJournalEnd = ($journalEndCount -eq 1)
+        DroppedRecords = $droppedRecords
+        ExitCode = $sessionEndExit
+        UninitReturned = $uninitReturned
+        LatestStatus = $latestStatus
+        ParseErrors = [string[]]$parseErrors.ToArray()
+        Problems = [string[]]$problems.ToArray()
         SettingsAdoption = 'unclassified; requires content and external presentation-trace review'
         InternalCaptureContinuity = 'unobservable via declared ABI'
+        Note = 'Probe exit 0 means the observation schedule completed; it is not proof of native settings adoption or capture continuity.'
     }
 }
 

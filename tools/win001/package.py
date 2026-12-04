@@ -107,6 +107,9 @@ def write_correction_package(archive, commit, binary_commit, version, checks):
         scripts.mkdir(parents=True)
         for path in sorted((TOOLKIT / "scripts").glob("*.ps1")):
             shutil.copy2(path, scripts / path.name)
+        fixtures_source = TOOLKIT / "fixtures"
+        if fixtures_source.is_dir():
+            shutil.copytree(fixtures_source, staging / "fixtures", dirs_exist_ok=True)
         readme = f"""# WIN-001 script correction {version}
 
 This package contains only the PowerShell launchers. It is for operators who
@@ -343,6 +346,9 @@ def main():
 
     (output / "scripts").mkdir()
     copy_tree(TOOLKIT / "scripts", output / "scripts")
+    fixtures_source = TOOLKIT / "fixtures"
+    if fixtures_source.is_dir():
+        shutil.copytree(fixtures_source, output / "fixtures", dirs_exist_ok=True)
     (output / "configs").mkdir()
     copy_tree(TOOLKIT / "configs", output / "configs")
     python_dir = output / "python"

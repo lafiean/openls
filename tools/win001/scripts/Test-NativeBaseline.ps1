@@ -35,8 +35,12 @@ if ($externalTarget -and -not (Test-WindowOwnership -Hwnd $Hwnd -ProcessId $Targ
     Write-Fail "HWND $Hwnd is not owned by PID $TargetPid."
     exit 1
 }
+if ($Repeat -lt 1) {
+    Write-Fail "-Repeat must be at least 1 (received $Repeat). No baseline could be executed."
+    exit 2
+}
 
-$results = New-Object System.Collections.Generic.List[object]
+$results = New-Object System.Collections.ArrayList
 $allOk = $true
 
 for ($rep = 1; $rep -le $Repeat; $rep++) {
@@ -93,17 +97,13 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         if ($workload) { Stop-Workload $workload }
     }
 
-    $watchdogExit = $null
-    $watchdogPath = $probeOutput + '.watchdog.jsonl'
-    if (Test-Path -LiteralPath $watchdogPath) {
-        try {
-            $lines = @(Get-Content -LiteralPath $watchdogPath | Where-Object { $_.Trim() })
-            if ($lines.Count -gt 0) {
-                $lastRecord = $lines[$lines.Count - 1] | ConvertFrom-Json
-                if ($lastRecord.kind -eq 'watchdog_exit') { $watchdogExit = [int]$lastRecord.exitCode }
-            }
-        } catch { Write-Warn "Could not parse watchdog sidecar: $($_.Exception.Message)" }
-    }
+    $watchdog = Get-WatchdogStats $watchdogPath
+    $watchdogExit = if ($watchdog -and $null -ne $watchdog.ExitCode) { [int]$watchdog.ExitCode } else { $null }
+    foreach ($watchdogProblem in $watchdog.Problems) { Write-Warn "Watchdog: $watchdogProblem" }
+    $journal = Get-ProbeJournalStats -Path $probeOutput -ExpectedEngineSha256 $engine.Sha256 `
+        -ExpectedTrial 'baseline' -ExpectedFocusPolicy $FocusPolicy `
+        -ExpectedHwnd ([int64]$targetHwnd) -ExpectedPid ([int]$probeTargetPid)
+    foreach ($journalProblem in $journal.Problems) { Write-Warn "Journal: $journalProblem" }
 
     $present = $null
     if ($workload) { $present = Get-PresentSummary -RunDirectory $run -Workload $null }
@@ -130,7 +130,11 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
     $ratioOk = ($null -ne $ratio -and $ratio -ge 0.80 -and $ratio -le 1.20)
     $presentationGate = if ($SkipPresentationGate -or -not $workload) { $true } else { [bool]$ratioOk }
 
-    $ok = ($probe -and $probe.ExitCode -eq 0 -and $watchdogExit -eq 0 -and $presentationGate)
+    $journalComplete = [bool]($journal -and $journal.Available -and $journal.Completed)
+    $watchdogComplete = [bool]($watchdog -and $watchdog.Available -and $watchdog.Completed)
+    $exitConsistent = ($null -ne $watchdogExit -and $null -ne $probe.ExitCode -and [int]$probe.ExitCode -eq $watchdogExit)
+    $ok = ($probe -and $probe.ExitCode -eq 0 -and $watchdogExit -eq 0 -and $presentationGate -and
+        $journalComplete -and $watchdogComplete -and $exitConsistent)
     if ($ok) { Write-Pass 'Baseline schedule completed with stable workload submission pacing.' }
     else {
         $allOk = $false
@@ -160,7 +164,12 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         probe = [pscustomobject]@{
             exitCode = if ($probe) { $probe.ExitCode } else { $null }
             watchdogExit = $watchdogExit
+            watchdogComplete = $watchdogComplete
+            exitConsistent = $exitConsistent
+            journalComplete = $journalComplete
             journal = $probeOutput
+            journalProblems = $journal.Problems
+            watchdog = $watchdog
             stdout = if ($probe) { $probe.StdOut } else { $null }
             stderr = if ($probe) { $probe.StdErr } else { $null }
         }
@@ -170,7 +179,7 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         note = 'Probe exit 0 means the observation schedule completed; it is not proof of native settings adoption or capture continuity.'
     }
     Write-JsonFile -Path (Join-Path $run 'baseline-result.json') -Object $result
-    $results.Add($result)
+    [void]$results.Add($result)
 
     if (-not $ok -and $Repeat -eq 1) {
         Write-Note 'Fix the baseline before running settings-change trials. Do not proceed to more invasive experiments.'
@@ -178,7 +187,8 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
     Start-Sleep -Seconds 2
 }
 
-$gateRun = $results | Where-Object { $_.ok } | Select-Object -Last 1
+$resultList = $results.ToArray()
+$gateRun = $resultList | Where-Object { $_.ok } | Select-Object -Last 1
 if ($allOk -and $gateRun) {
     Write-JsonFile -Path (Join-Path $script:Win001Results "last-baseline-$Capture.json") -Object ([pscustomobject]@{
             schema = 1
@@ -193,7 +203,7 @@ if ($allOk -and $gateRun) {
 }
 
 Write-Section 'Baseline summary'
-foreach ($result in $results) {
+foreach ($result in $resultList) {
     $state = if ($result.ok) { 'PASS' } else { 'FAIL' }
     Write-Note ("$state  {0} rep {1}  probe={2} watchdog={3}  {4}" -f $result.capture, $result.repetition,
         $result.probe.exitCode, $result.probe.watchdogExit, $result.runDirectory)

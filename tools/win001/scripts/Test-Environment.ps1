@@ -101,6 +101,23 @@ try {
     Add-Failure "Launcher regression checks could not run: $($_.Exception.Message)"
 }
 
+Write-Section 'Journal reader regression checks'
+. (Join-Path $PSScriptRoot 'JournalReaderChecks.ps1')
+$journalReader = $null
+try {
+    $journalReader = Invoke-JournalReaderChecks
+    Write-JsonFile -Path (Join-Path $run 'journal-reader-checks.json') -Object $journalReader
+    if ($journalReader.failed -eq 0) {
+        Write-Pass "Journal reader checks passed ($($journalReader.passed) checks)."
+    } else {
+        foreach ($check in @($journalReader.checks | Where-Object { -not $_.passed })) {
+            Add-Failure "Journal reader check failed: $($check.name) $($check.detail)"
+        }
+    }
+} catch {
+    Add-Failure "Journal reader regression checks could not run: $($_.Exception.Message)"
+}
+
 Write-Section 'Workload configuration and tool startup'
 $workloadExe = Join-Path $script:Win001Tools 'presentation-workload.exe'
 $config = Join-Path $script:Win001Configs 'session-baseline.json'
@@ -189,6 +206,9 @@ $summary = [pscustomobject]@{
     etwAccess = $environment.Access.EtwAccess
     engineDiscovered = [bool]$EnginePath
     graphicsSmokeRequested = [bool]$RunGraphicsSmoke
+    journalReaderChecks = if ($journalReader) {
+        [pscustomobject]@{ passed = $journalReader.passed; failed = $journalReader.failed }
+    } else { $null }
     runDirectory = $run
     note = 'This verifies packaging/dependencies only. It is not Windows native capability or telemetry evidence.'
 }
