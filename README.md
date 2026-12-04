@@ -1,37 +1,102 @@
-# openls
+# OpenLS
 
-Development repository: [lafiean/openls](https://github.com/lafiean/openls),
-derived from [Jossec101/openls](https://github.com/Jossec101/openls).
-New contributors and agents should start with the [documentation index](docs/INDEX.md),
-[project state](docs/PROJECT_STATE.md), [active tasks](docs/ACTIVE_TASKS.md), and
-[agent workflow](AGENTS.md). Load subsystem/reference docs only as routed.
-Telemetry and portable responsiveness-policy implementations exist on separate,
-unmerged branches; this checkout does not contain their combined implementation.
-The README below describes the main-branch frontend. Windows validation of the
-new telemetry, native live updates and capture-preserving FG bypass remains pending.
+**Latency-first adaptive frame generation for Windows**, built on the native
+engine that ships with
+[Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/).
 
-A zero-dependency command-line frontend for [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/).
-It talks straight to the native engine (`Lossless.dll`) that ships with the
-app, so you get frame generation and scaling from a global hotkey without the
-WPF window, and a few things the app does not do:
+OpenLS is a zero-dependency command-line frontend for Lossless Scaling. It talks
+straight to the native engine (`Lossless.dll`) that ships with the app, so you get
+frame generation and scaling from a global hotkey without the WPF window. It is an
+independent, MIT-licensed fork of
+[Jossec101/openls](https://github.com/Jossec101/openls); the original code, design
+and documentation stay credited and the license is unchanged.
 
-* **Automatic LSFG3 mode.** Measures the game's real framerate and switches
-  between adaptive and fixed frame generation: below 60 fps the core runs
-  fixed x2 (or x3 when x3 still fits under the target refresh), at or above it
-  adaptive to your target. On by default, fully tunable.
+The project has two complementary objectives: latency-first adaptive frame
+generation, and an ongoing experiment in fully AI-driven software engineering
+under human direction.
+
+> **You need a legitimately purchased, installed copy of Lossless Scaling.**
+> OpenLS does not include, redistribute or modify `Lossless.dll`; it loads the
+> one from your install. It is an independent project and is not affiliated
+> with or endorsed by the developer of Lossless Scaling.
+
+## Development philosophy: 100% vibe-coded
+
+This fork is deliberately and permanently **100% vibe-coded**. The human
+maintainer sets the vision, feature requirements, priorities, testing strategy and
+engineering decisions; AI agents implement, architect, debug, document and review.
+I make no claim that the AI-generated code is my own handwritten work, and this
+project is not intended to move toward conventional manual development. This is
+not concealed, downplayed or apologized for: it is an intentional part of the
+project and an ongoing experiment in what human-directed, multi-agent AI software
+engineering can accomplish.
+
+The designation covers how **this fork** is developed, not the original upstream
+project. [Jossec101/openls](https://github.com/Jossec101/openls), its code and its
+contributors keep full attribution and credit; the MIT license and upstream
+history are preserved.
+
+Being fully AI-driven is not a claim of reliability. AI-generated implementations
+are still subject to regression testing, independent review and real-world
+validation, and this repository separates source-verified behavior, simulated
+checks, reported results and Windows runtime evidence instead of treating
+generation as proof. Untested behavior is unverified regardless of who or what
+wrote it.
+
+## Status
+
+This is the stable `main` line: the inherited frontend only. Newer work is
+integrated on [`development`](https://github.com/lafiean/openls/tree/development)
+and is not part of this checkout; read its
+[README](https://github.com/lafiean/openls/blob/development/README.md) for the
+current implementation.
+
+| Branch | Role | Contains | Evidence |
+|---|---|---|---|
+| `main` (this branch) | stable release line | automatic LSFG3 adaptive/fixed selector, ETW real/generated readout, WGC/DXGI capture choice, startup registration | inherited upstream behavior; no fork feature promoted |
+| [`development`](https://github.com/lafiean/openls/tree/development) | active implementation | the above, plus modular telemetry health, `--fg-shadow` observe-only policy and deterministic checks | deterministic and simulated-stream checks only; no Windows acceptance run |
+
+No self-contained build is published yet: deployment packaging is pending and
+this README links no guessed download. Build from source below.
+
+## Why responsiveness, not maximum output FPS
+
+Generated frames raise the output present rate, but interpolation cannot create
+input information and it adds output latency on top of the game's own frames. A
+higher FPS counter is not evidence of lower input latency. OpenLS therefore aims
+at responsive native pacing: keep the game's own frame rate high, generate only
+when it helps, and stop generating rather than sacrifice input responsiveness.
+
+The fork's product objectives are a configurable **maximum effective multiplier**
+(cap), a configurable **minimum native-FPS floor** with automatic **bypass**
+(separate from capture off), configurable **hysteresis** and **rolling native-FPS
+averaging**, and **capture-preserving runtime switching**. None are shipped here,
+and no controller exists on `main`: the automatic selector below is the inherited
+threshold/band behavior, not the fork's responsiveness policy. Native acceptance,
+live updates, seamless bypass, fractional or odd effective multipliers and a
+smoother output-pacing curve are unverified or future work, and depend on engine
+capability that has not been established. No measured input-latency budget and no
+generated-output validation exist, so neither is claimed.
+
+## Features
+
+* **Automatic LSFG3 mode (inherited default).** Measures the game's real
+  framerate and switches between adaptive and fixed frame generation: below
+  60 fps the core runs fixed x2 (or x3 when x3 still fits under the target
+  refresh), at or above it adaptive to your target. On by default, fully tunable.
 * **Live FPS readout.** Real (game) and generated (output) framerate and the
   effective multiplier, measured from Windows' own DXGI present events.
 * **Capture API from the command line.** WGC by default, DXGI or GDI on request.
 * **Run at sign-in.** One flag registers it under the per-user Run key, another
   removes it.
 
-Everything reports on stdout. No GUI, no telemetry, no network, no NuGet
-packages, no configuration files.
+Everything reports on stdout. No GUI, no data upload, no network, no NuGet
+packages, no configuration files. The FPS readout reads local DXGI present events
+and uploads nothing.
 
-> **You need a legitimately purchased, installed copy of Lossless Scaling.**
-> openls does not include, redistribute or modify `Lossless.dll`; it loads the
-> one from your install. It is an independent project and is not affiliated
-> with or endorsed by the developer of Lossless Scaling.
+New contributors and agents start with the [documentation index](docs/INDEX.md),
+[project state](docs/PROJECT_STATE.md), [active tasks](docs/ACTIVE_TASKS.md), and
+[agent workflow](AGENTS.md). Load subsystem/reference docs only as routed.
 
 ## Requirements
 
@@ -305,6 +370,9 @@ probe/                 standalone RegisterClassExW probe
 
 ## Roadmap
 
+* Adaptive responsiveness control — maximum effective multiplier, native-FPS floor
+  and bypass, hysteresis, rolling averaging, capture-preserving switches — is
+  developed on `development`; it is not promoted to `main`.
 * Profiles: persistence, several of them, `Settings.xml` compatibility.
 * A tray icon and a hidden (rather than minimised) console when run at sign-in.
 * `Microsoft-Windows-DxgKrnl` present events, for Vulkan/OpenGL titles.
@@ -313,5 +381,7 @@ probe/                 standalone RegisterClassExW probe
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Lossless Scaling and `Lossless.dll` are the
-property of their respective owner and are not covered by this license.
+MIT, see [LICENSE](LICENSE). OpenLS is an independent fork of
+[Jossec101/openls](https://github.com/Jossec101/openls); the original project's
+attribution and MIT license are preserved. Lossless Scaling and `Lossless.dll`
+are the property of their respective owner and are not covered by this license.
