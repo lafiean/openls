@@ -233,9 +233,10 @@ Corrected standalone stage: `artifacts/phase4-s2-selfcontained/harness-f1f617c/`
 `PROVENANCE.json`/`STAGE-PROVENANCE.json` SHA-256 `bafdaa47…`). Archive
 `phase4-s2-shadow-harness-f1f617c.zip` SHA-256
 `61ba3b165944659352d249ae091a73ee3134a990eb44f1be11e4614462d2c192` is staged
-uniquely in the shared builds area as
-`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f1f617c/` (folder plus
-ZIP and `.sha256.txt`); the 282-file manifest/sidecar verify with
+uniquely in the shared builds area: the harness folder at
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f1f617c/harness/`, with
+`phase4-s2-shadow-harness-f1f617c.zip` and its `.sha256.txt` sidecar alongside it
+at the builds root. The 282-file manifest/sidecar verify with
 `shasum -a 256 -c` and both suites were rerun from the staged copy (`42/42`,
 `39/39`). The app `tools/` binaries and the three workload configs are byte-identical
 to the `0982f66` stage; `Common.ps1` is the C11 revision (`bf0f353c…`), whose S2

@@ -1498,7 +1498,9 @@ sidecar `79e3976634a755cffaa50d808089dd427d61a6096f160b6bc76ca664746b0440`;
 `PROVENANCE.json`/`STAGE-PROVENANCE.json` `bafdaa47…`). Archive
 `phase4-s2-shadow-harness-f1f617c.zip` SHA-256
 `61ba3b165944659352d249ae091a73ee3134a990eb44f1be11e4614462d2c192`, staged uniquely
-under `/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f1f617c/`; its
+in the shared builds area (harness folder
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f1f617c/harness/` plus
+the archive and `.sha256.txt` sidecar at the builds root); its
 282-file manifest/sidecar verify and both suites pass from the staged copy. The
 app `tools/` binaries and configs are byte-identical to the `0982f66` stage. No
 Windows execution of the corrected bytes occurred. Next owner: coordinator/operator
