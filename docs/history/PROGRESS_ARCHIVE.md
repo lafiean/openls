@@ -847,3 +847,88 @@ the behavior they describe.
   `GRAPHICS_SMOKE=PASS`, then `Test-Environment.ps1 -RunGraphicsSmoke`, then rerun
   the telemetry baselines and native gates. WIN-001 remains open; PHASE4-001 stays
   blocked.
+
+## WIN-001-C3 native probe foreground validation: 2026-12-04
+
+- Owner: Copilot SDK agent. Starting commit: `d857f42` on `development`.
+  Implementation commit: `6aeb6901505b11f69e50f016a914d37e7009967f`; package-label
+  metadata/package source commit: `f27a71745b73efcf256765883ca8c77c2a2b5f4d`. No
+  `main` promotion, no production actuation, no force-push.
+- Scope: diagnose the native probe's active focus-guard abort; keep the guard
+  fail-closed; add a pure focus classifier, deterministic cases and structured
+  evidence; expose an explicit provisional engine-output policy; incorporate the
+  two Windows-verified local PowerShell patches; refresh launchers, docs and
+  packages.
+- Operator-reported Windows evidence supplied for C2: the graphics smoke passed
+  on the RX 6700 XT (D3D11 `FLIP_DISCARD`, 180 frames/3 s, 60 FPS, engine DLL
+  `3.2.2.0`). The first corrected WGC baseline
+  (`20261204-001424-native-baseline-wgc-r1`) found all 11 exports, `Init` true in
+  20.19 ms, `ApplySettings` void in 0.58 ms, `Activate` true in 28.60 ms, and a
+  callback with `status=2 error=0` for target HWND `394726`/source PID `8752`.
+  It then aborted in the active focus guard because Win32 foreground was no longer
+  the target. `UnInit` was clean, probe/watchdog exit was 3, and the workload
+  submitted 60.004 FPS over 661 presents. The engine-output-window explanation is
+  suspected but **unconfirmed**.
+- Probe changes: [FocusGuard.cs](../../experiments/native-fg-probe/FocusGuard.cs)
+  is a platform-free classifier for `ownership-only`, `target-foreground` and
+  `active-target` requirements. The probe records a structured `focus` entry on
+  every policy transition/failure with requirement, policy, verdict/code, target/
+  foreground/engine-foreground HWND/PID/class/visibility/root facts, callback
+  status/error/HWND/age, probe PID and console HWND; titles are not collected.
+  `--focus-policy strict` remains the default and accepts only the target HWND.
+  The opt-in `engine-output` policy requires a visible, top-level window owned by
+  the probe (engine host), not the console, confirmed by `GetForegroundWindowEx`
+  on the native STA as either that HWND or the source target. Target closure,
+  ownership changes, callback errors/non-active states, unrelated apps, target-PID
+  siblings, cancellation and watchdog termination remain fatal. Engine queries use
+  `CoreThread`'s re-entrant inline path on the STA and drain query error info.
+- Launcher changes: `-FocusPolicy strict|engine-output` on the native baseline and
+  capability scripts (default `strict`), with the baseline gate keyed by capture
+  API, engine hash, policy and freshness. Package docs explain the diagnostic-first
+  sequence.
+- PowerShell patches: `LauncherChecks.ps1` now uses `Get-PythonCommand` and passes
+  its `File`/`Prefix` to `Invoke-PythonUnittest`; the operator reported `37/37`
+  checks on Windows with this patch. `Ensure-NativeHelpers` now uses
+  `Add-Type -TypeDefinition` with an explicit `Win001` namespace instead of
+  `-MemberDefinition`; the operator reported it compiled and enabled collection.
+  `Get-PythonCommand` additionally resolves `python3`/`python` on non-Windows
+  build hosts, preserving the cross-platform launcher regression.
+- Windows delivery observations (operator-reported, not rerun here): 20 ms flush,
+  64 KiB buffers, 1250 ms holdback, 50 s produced a confirmed median of 60 FPS,
+  `1874` healthy / `1816` confirmed / `1865` provisional-available windows, and
+  `2997` event-to-callback samples with median 32 ms, p95 42 ms, p99 45 ms and
+  maximum 46.7958 ms, with zero ETW loss, buffers lost, queue drops or late
+  deliveries. Automatic-only rejected one late event at 1250 ms (max 1991.7483 ms)
+  and one at 2500 ms (max 2835.0625 ms), with zero ETW/queue losses. The 2500 ms
+  holdback exceeds the default 2 s freshness horizon and is diagnostic only.
+  Production tolerances were not changed; negative evidence is retained and Q-024
+  remains open.
+- Build-host checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`,
+  not a reproduction of SDK 10.0.404/runtime 10.0.15): `77` probe checks (23 new),
+  `102` workload, `153` telemetry, `1396` delivery, `4563` policy, `43` combined,
+  `37/37` launcher on PowerShell 7.7.0, all 17 scripts parsed, `9` `test_analyze.py`
+  and `6` present-summary Python cases passed, and the `Win001.Native` helper
+  compiled from `Add-Type -TypeDefinition`. The frontend, probe, policy/telemetry
+  projects and Windows x64 publish of the changed tools succeeded. The C3 probe and
+  new `-FocusPolicy` launcher wiring have not run on Windows.
+- Packages, built from clean worktree package-source commit `f27a717` against
+  exact base package `907032a`: complete `artifacts/win001-toolkit` (274 files,
+  79.9 MiB) and ZIP
+  `artifacts/win001-toolkit.zip` (36,943,099 bytes, SHA-256
+  `395d348a3bfbb36a5b0b2356271a19643edbbd10e3b6305a0a5f371fc7fc8dac`);
+  incremental `artifacts/win001-toolkit-update-f27a717.zip` (18 entries, 285,289
+  bytes, SHA-256
+  `4a6ca0d2c70801f3ea61adb267dddd56481909e5ff7c1babfc1af0ee62d3cfc9`, no `results/`
+  paths). Eleven tools were reused byte-for-byte from the C2 base; the probe and
+  probe-checks were republished from `f27a717`. Extracting the update over a copy
+  of the base reproduced every complete-package hash (0 differences). All 13
+  apphosts are PE32+ x86-64; no `Lossless.dll` or PDB is packaged.
+- Limitations: the engine output window identity is unconfirmed; the opt-in policy
+  is provisional. Native settings adoption, capture continuity, GPU cost and input
+  latency remain unverified. The Windows delivery observations are single-run
+  operator reports.
+- Next action: apply the update/complete package; run the strict WGC/DXGI baseline
+  diagnostics and review the `focus` records; only then repeat the baseline with
+  `-FocusPolicy engine-output`; run settings-change trials only after a passing
+  baseline for that policy; rerun telemetry matrices and Q-024 measurements; publish
+  sanitized engine-scoped evidence.

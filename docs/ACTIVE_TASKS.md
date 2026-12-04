@@ -15,9 +15,34 @@ limitations, and next action. Do not delete history.
 | CONSOLIDATION-001 | Repository consolidation — Copilot SDK agent 2026-12-03 (start `d61db95`) | `development` (from `testing/win001-toolkit` tip `d61db95`; no change to `main` `be23501`) | Create permanent `development` from integrated history, adapt coordination docs to the two-branch model, retire redundant refs after ancestry verification | None; all candidate branches verified ancestors of `d61db95` | Complete (see below); no feature behavior added |
 | WIN-001-C1 | Windows toolkit launcher correction — Copilot SDK agent 2026-12-03 (start `d2fbf54`) | `development` (content was delivered on now-retired `testing/win001-toolkit`; launcher fix `ca3ae2f`) | Fix empty `-ArgumentList`, unreliable exit codes, argument quoting and process cleanup in `tools/win001/scripts`; add launcher regression test; refresh package/manifests/provenance | Windows host evidence from WIN-001 initial session | Complete: corrected launchers ran on Windows (exit 0, 30/30 checks); see WIN-001-C2 |
 | WIN-001-C2 | Windows DXGI workload runtime correction — Copilot SDK agent 2026-12-03 (start `606077e`) | `development` (implementation `907032a`) | Correct the FLIP_DISCARD buffer-access strategy and D3D11 context vtable indices, add graphics diagnostics and a standalone smoke mode, fix Python-alias/unittest/Steam registry PowerShell defects, refresh regression checks and full/incremental packages | Complete: graphics smoke passed on Windows; native baseline exposed a probe foreground guard failure | See WIN-001-C3 |
-| WIN-001-C3 | Native probe foreground validation and Windows runtime corrections — Copilot SDK agent 2026-12-04 (start `d857f42`) | `development` (no promotion) | Instrument the exact foreground/ownership/callback predicate, add a pure focus classifier and deterministic cases, keep the guard fail-closed by default with an opt-in engine-output policy, replace the two verified local PowerShell patches, refresh launchers/docs/packages | Physical Windows C2 evidence supplied by the operator; no local Windows execution | Implement and check; next Windows run is strict diagnostic baseline, then opt-in engine-output only after reviewing the snapshot |
-| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agent 2026-12-03 | `development` (toolkit content at `d61db95`; C1 launchers verified; C2 workload `907032a`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; C2 package delivered | Apply the C2 package/update, run the graphics smoke gate, then START-HERE → telemetry baseline → native baseline, then the matrices; run the documented `--flush-ms 0` confirmed-only condition; publish sanitized engine-scoped evidence; measure Q-024 |
+| WIN-001-C3 | Native probe foreground validation and Windows runtime corrections — Copilot SDK agent 2026-12-04 (start `d857f42`; implementation `6aeb690`; package `f27a717`) | `development` (implementation `6aeb690`, package source `f27a717`; no promotion) | Instrument the exact foreground/ownership/callback predicate, add a pure focus classifier and deterministic cases, keep the guard fail-closed by default with an opt-in engine-output policy, replace the two verified local PowerShell patches, refresh launchers/docs/packages | Complete; C3 probe/launcher wiring not yet executed on Windows | Run the strict WGC diagnostic baseline, review the `focus` record, then repeat with `-FocusPolicy engine-output` only if the evidence supports it; no settings-change trials before the gate |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `f27a717`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; C3 package delivered | Apply the C3 update/complete package, run the graphics smoke gate, then the strict WGC/DXGI baseline diagnostics and reviewed focus policy, then the matrices; run the documented `--flush-ms 0` condition; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, now on `development`), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
+
+WIN-001-C3 native probe foreground validation (Copilot SDK agent, 2026-12-04)
+delivered implementation `6aeb690` and package-label metadata `f27a717` on
+`development` from start `d857f42`. Operator-reported C2 evidence now includes a
+passing Windows graphics smoke
+(D3D11 `FLIP_DISCARD`, 180 frames/3 s, 60 FPS) and a first WGC baseline that
+reached `status=2 error=0` for the target, then failed the probe's fail-closed
+foreground guard. C3 adds a pure `FocusGuard` classifier and structured `focus`
+journal records, keeps `strict` as the default, adds the opt-in provisional
+`engine-output` policy with engine-host/visibility/top-level/`GetForegroundWindowEx`
+identity checks, and rejects unrelated foreground apps, target closure/ownership
+changes, callback errors/non-active states, cancellation and watchdog termination.
+Engine queries run on the native STA with re-entrant dispatch and error draining.
+Checks: `77` probe (23 new focus/ownership/status cases), `102` workload, `153`
+telemetry, `1396` delivery, `4563` policy, `43` combined, `37/37` launcher on
+PowerShell 7.7, 17 scripts parsed, `9` + `6` Python cases, and the
+`Win001.Native` helper compiled on the build host (the two local patches were
+separately Windows-verified by the operator). Complete package: `274` files,
+79.9 MiB, ZIP SHA-256
+`395d348a3bfbb36a5b0b2356271a19643edbbd10e3b6305a0a5f371fc7fc8dac`;
+incremental update against exact base `907032a`: `18` entries, 285,289 bytes,
+SHA-256 `4a6ca0d2c70801f3ea61adb267dddd56481909e5ff7c1babfc1af0ee62d3cfc9`;
+applying it over the base reproduces every complete-package hash. No production
+wiring, ABI, telemetry-algorithm or tolerance change; no main promotion. Handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c3-native-probe-foreground-validation-2026-12-04).
 
 WIN-001-C2 workload runtime correction (Copilot SDK agent, 2026-12-03) delivered
 implementation `907032a` on `development` from start `606077e`. Actual Windows

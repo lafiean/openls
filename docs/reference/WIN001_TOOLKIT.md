@@ -7,7 +7,8 @@ packages the opt-in focus policy. Load: WIN-001 / Windows acceptance / packaging
 tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
 `testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
-implementation commit `907032a`. Related:
+implementation commit `907032a`; C3 implementation `6aeb690` and package source
+`f27a717`. Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
 [ACTIVE_TASKS](../ACTIVE_TASKS.md), [PROJECT_STATE](../PROJECT_STATE.md).
@@ -98,7 +99,9 @@ helpers), [Test-Environment.ps1](../../tools/win001/scripts/Test-Environment.ps1
 [LauncherChecks.ps1](../../tools/win001/scripts/LauncherChecks.ps1) and
 [Test-Launcher.ps1](../../tools/win001/scripts/Test-Launcher.ps1). The builder
 [package.py](../../tools/win001/package.py) gained `--reuse-tools` and
-`--correction-zip` for binary-preserving refreshes.
+`--correction-zip` for binary-preserving refreshes; C3 adds `--label` so
+correction/update documents carry the actual package label instead of a stale
+hard-coded one.
 
 ### Checks performed for the correction
 
@@ -457,6 +460,27 @@ WIN-001-C2 (implementation commit `907032a`) publishes a clean package:
   no `results/` path and applying it preserves existing results
 - `UPDATE-MANIFEST.sha256.json`/`.txt` list the update entries; the package-wide
   `MANIFEST.sha256.json` in the update validates after extraction
+
+WIN-001-C3 (implementation `6aeb690`; package-label metadata `f27a717`) publishes
+a new complete package and an incremental update against the exact C2 base
+`907032a`:
+
+- source commit: `f27a71745b73efcf256765883ca8c77c2a2b5f4d`; clean worktree;
+  package branch label `win001-c3-package` (the commit is on `development`)
+- binaries: eleven tools reused byte-for-byte from the C2 base;
+  `native-fg-probe` and `native-fg-probe-checks` republished from `f27a717`
+- folder/archive: `artifacts/win001-toolkit/` (274 files, 79.9 MiB) and
+  `artifacts/win001-toolkit.zip` (36,943,099 bytes, SHA-256
+  `395d348a3bfbb36a5b0b2356271a19643edbbd10e3b6305a0a5f371fc7fc8dac`)
+- incremental update: `artifacts/win001-toolkit-update-f27a717.zip` against base
+  package `907032a` (18 entries, 285,289 bytes, SHA-256
+  `4a6ca0d2c70801f3ea61adb267dddd56481909e5ff7c1babfc1af0ee62d3cfc9`); it
+  contains the four changed scripts, two republished probe binaries, package
+  docs, manifest/provenance/validation metadata and `UPDATE.md`, and no `results/`
+  path
+- verification: extracting the update over a copy of the C2 base reproduces every
+  complete-package hash (0 differences); all 13 apphosts are PE32+ x86-64; no
+  `Lossless.dll` or PDB is packaged
 
 The archive/folder names are local delivery artifacts; do not commit compiled
 binaries or private results. Exact delivery commit/package metadata are recorded in
