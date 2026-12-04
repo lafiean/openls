@@ -1459,6 +1459,51 @@ staging could not be removed because the mount reported `Resource busy`; it
 contains only `INCOMPLETE-DO-NOT-USE.txt`. Next owner:
 coordinator/operator on Windows PowerShell 5.1.
 
+### PHASE4-S2 harness robustness correction (2026-12-04)
+
+Task start `ebdbfa6`, implementation `f1f617c` (sole tracked writer). The
+independently reviewed patch SHA-256
+`16bcf6a54283efcc27f54181c653186260f7d5a8ab67bf60d1d96489f3b51b9e` applies cleanly
+to the pinned base and changes only `ShadowHarnessCommon.ps1`,
+`Test-ShadowPolicy.ps1`, `Test-ShadowHarness.ps1`, the new
+`Test-ShadowHarnessRobustness.ps1` and four negative fixtures. It does not change
+`Common.ps1` behavior, the C11 toolkit, the `4a920f7` application package, capture,
+display or production code.
+
+Corrections: `$pid` → `$ownerPid` (read-only `$PID` collision); one monotonic
+`Stopwatch` scenario deadline with per-phase `min(phase, remaining)` budgets and
+fail-closed exhaustion; ownership retained on a holder before readiness/identity
+waits; app and workload cleanup attempted independently with retained failures and
+a guaranteed `incomplete`/`ok=false` result; asynchronous redirected-stream drains
+with a bounded kill; terminal persistence monitored across the whole hold (latest
+workload-targeted Running decision still terminal, no contradiction); and
+`--fps-line` evidence gated on `Running/Valid/Valid`, present values and workload
+PID plus process-name attribution (`n/a`/`Stopped`/`Stale`/`TraceFailure`/foreign
+process is a failed measurement, never zero FPS).
+
+Checks: `Test-ShadowHarness.ps1` `42/42`, `Test-ShadowHarnessRobustness.ps1`
+`39/39` (build host macOS ARM64, PowerShell 7.7.0, from worktree and staged
+archive). C11 regressions: launcher `46/46`, journal reader `290/290`, matrix
+reporting `126/126`, overhead `17/17`. PowerShell 5.1 compatibility is reviewed
+and statically asserted, not executed.
+
+Operator-reported Windows evidence (reported, not rerun here): pre-correction
+`0982f66` harness deterministic suite `36/36` on Windows PowerShell 5.1; C11
+`Test-Environment.ps1` `494` checks; strict WGC baseline passed. The operator
+approved `RemoteSigned`; the runbook and README use plain `-File` invocation with
+no per-process `Bypass` example and do not change execution policy.
+
+Stage: `artifacts/phase4-s2-selfcontained/harness-f1f617c/` (282 manifest files,
+sidecar `79e3976634a755cffaa50d808089dd427d61a6096f160b6bc76ca664746b0440`;
+`PROVENANCE.json`/`STAGE-PROVENANCE.json` `bafdaa47…`). Archive
+`phase4-s2-shadow-harness-f1f617c.zip` SHA-256
+`61ba3b165944659352d249ae091a73ee3134a990eb44f1be11e4614462d2c192`, staged uniquely
+under `/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f1f617c/`; its
+282-file manifest/sidecar verify and both suites pass from the staged copy. The
+app `tools/` binaries and configs are byte-identical to the `0982f66` stage. No
+Windows execution of the corrected bytes occurred. Next owner: coordinator/operator
+runs both suites under Windows PowerShell 5.1, then the physical harness.
+
 ## Remaining limitations
 
 - The corrected C2 workload and graphics smoke have not executed on Windows. The
@@ -1480,5 +1525,8 @@ coordinator/operator on Windows PowerShell 5.1.
 - The PHASE4-S2 physical shadow harness has not executed on Windows. Its parser,
   fixtures and package identity are build-host verified only; callback timing,
   synthetic-hotkey delivery, foreground stability and shutdown behavior remain
-  operator-gated.
+  operator-gated. The operator reported `36/36` for the pre-correction `0982f66`
+  deterministic suite on Windows PowerShell 5.1; the corrected `f1f617c` stage
+  (`42/42` harness, `39/39` robustness on the build host) has not executed on
+  Windows, so those reported results do not verify the corrected bytes.
 - Sanitization is best-effort; the operator must review results before transfer.

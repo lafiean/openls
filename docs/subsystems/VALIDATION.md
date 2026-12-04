@@ -191,6 +191,22 @@ not run on Windows; foreground stability, callback timing, synthetic-hotkey
 delivery, manual stop and shutdown remain operator-gated. A passing schedule and
 observed hypothetical decisions are not adoption, output-FPS or input-latency
 evidence.
+
+PHASE4-S2-HARNESS-ROBUSTNESS (`f1f617c` from `ebdbfa6`) corrects the harness
+findings without touching `Common.ps1`, C11 or the `4a920f7` application: a
+monotonic scenario deadline with per-phase budgets, ownership retained before
+readiness/identity waits, independently protected cleanup with guaranteed
+`incomplete`/`ok=false` persistence, asynchronous bounded stream drains, monitored
+terminal persistence and telemetry-health/attribution-gated `--fps-line` evidence.
+`Test-ShadowHarness.ps1` `42/42` and the new `Test-ShadowHarnessRobustness.ps1`
+`39/39` pass on the build host (macOS ARM64, PowerShell 7.7.0), and C11 launcher
+`46/46`, journal `290/290`, matrix `126/126` and overhead `17/17` still pass.
+PowerShell 5.1 compatibility is reviewed, not executed. Operator-reported Windows
+PowerShell 5.1 results cover the pre-correction `0982f66` suite (`36/36`), C11
+`Test-Environment.ps1` (`494` checks) and the strict WGC baseline; they do not
+verify the corrected bytes. The corrected stage/archive identity and the
+coordinator/operator gate are recorded in
+[PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-harness-robustness-integration-2026-12-04).
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain

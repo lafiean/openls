@@ -24,6 +24,11 @@ shadow-log fixtures, explicit `--no-auto-fg --fg-shadow` scenarios and the
 self-contained package identity gate, not executed on Windows; its acceptance was
 corrected at `0982f66` to require ordered post-activation terminals, the default
 20s dwell, a workload-live manual stop and changed-epoch stop evidence);
+PHASE4-S2-HARNESS-ROBUSTNESS applies the reviewed deadline/ownership/cleanup/
+telemetry/persistence correction at `f1f617c` without touching `Common.ps1`,
+C11 or the `4a920f7` application, and records operator-reported Windows
+PowerShell 5.1 results for the pre-correction harness (`36/36`) and C11
+environment/WGC baseline;
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
 branch READMEs accurate (README-only delivery to `main`).
@@ -168,6 +173,83 @@ records forced termination after manual stop as cleanup, not a clean shutdown.
 Next owner: the coordinator/operator runs the harness on Windows PowerShell 5.1
 and keeps every failure directory. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
+
+**Supersession (2026-12-04).** The harness bytes, deterministic-check counts and
+staged archive above are superseded for future runs by the robustness integration
+below (`f1f617c`); the `0982f66` stage and archive remain valid historical
+evidence of the pre-correction content.
+
+## PHASE4-S2 harness robustness integration (2026-12-04)
+
+Task start `ebdbfa6` on `development` (sole tracked writer); implementation
+`f1f617c`. The reviewed patch (SHA-256
+`16bcf6a54283efcc27f54181c653186260f7d5a8ab67bf60d1d96489f3b51b9e`, review
+material in ignored `artifacts/phase4-s2-harness-robustness/`) applies cleanly to
+the pinned base (`6ac6a91`/`ebdbfa6` harness blobs are identical) and corrects the
+independently reviewed findings:
+
+- the foreground helper's `$pid` local, which collides with the read-only,
+  case-insensitive `$PID`, is renamed to `$ownerPid`;
+- one monotonic `Stopwatch` scenario deadline now caps every startup, activation,
+  decision, hold and stop wait through `Get-ShadowPhaseBudget`, so sequential waits
+  cannot exceed `-ScenarioTimeoutSeconds`; exhaustion fails closed;
+- workload/app ownership is recorded on a holder before any readiness or identity
+  wait (`Invoke-ShadowOwnedStart`), app and workload cleanup are independently
+  protected steps (`Invoke-ShadowCleanupSteps`), every failure is retained, and a
+  minimal `incomplete`/`ok=false` result is persisted when the full result cannot
+  be composed (`New-ShadowFailureResult` + `Write-ShadowJsonFileSafe`);
+- process-tree termination drains redirected streams with `ReadToEndAsync` and a
+  bounded `Task.Wait`, then kills, instead of a synchronous read before the timed
+  wait;
+- terminal persistence is monitored across the whole hold and requires the latest
+  workload-targeted Running decision to remain terminal with no contradiction;
+- `--fps-line` evidence requires telemetry `Running/Valid/Valid`, a present
+  native/output value and workload PID **and** process-name attribution; `n/a`,
+  `Stopped`, `Stale`, `TraceFailure` or a foreign process is a failed measurement,
+  never zero FPS.
+
+Checks: `Test-ShadowHarness.ps1` `42/42` (six new checks: five fixture checks plus
+the new suite's parser check) and the new
+`Test-ShadowHarnessRobustness.ps1` `39/39`, run on the build host (macOS ARM64,
+PowerShell 7.7.0) from both the worktree and the staged archive copy. C11
+regressions still pass on the same host: launcher `46/46`, journal reader
+`290/290`, matrix reporting `126/126`, overhead `17/17`. PowerShell 5.1
+compatibility is reviewed and statically asserted, not executed. No production,
+application, capture, display, manifest or `Common.ps1` behavior changed; the
+`4a920f7` application package identity (`197/197`, `MANIFEST.sha256.json`
+`ceffc3df…`) is unchanged.
+
+Operator-reported Windows evidence (reported, not rerun or verified by this
+build-host task): the pre-correction `0982f66` harness deterministic suite passed
+`36/36` on Windows PowerShell 5.1; the C11 `Test-Environment.ps1` set reported
+`494` passing checks; and the strict WGC baseline passed. The operator approved
+`RemoteSigned` for this workflow. The tracked and staged runbooks use a plain
+`powershell.exe -NoProfile -File …` invocation, contain no per-process `Bypass`
+example, and do not change execution policy or display settings.
+
+Corrected standalone stage: `artifacts/phase4-s2-selfcontained/harness-f1f617c/`
+(282 manifest files; sidecar SHA-256
+`79e3976634a755cffaa50d808089dd427d61a6096f160b6bc76ca664746b0440`;
+`PROVENANCE.json`/`STAGE-PROVENANCE.json` SHA-256 `bafdaa47…`). Archive
+`phase4-s2-shadow-harness-f1f617c.zip` SHA-256
+`61ba3b165944659352d249ae091a73ee3134a990eb44f1be11e4614462d2c192` is staged
+uniquely in the shared builds area as
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f1f617c/` (folder plus
+ZIP and `.sha256.txt`); the 282-file manifest/sidecar verify with
+`shasum -a 256 -c` and both suites were rerun from the staged copy (`42/42`,
+`39/39`). The app `tools/` binaries and the three workload configs are byte-identical
+to the `0982f66` stage; `Common.ps1` is the C11 revision (`bf0f353c…`), whose S2
+helpers are unchanged.
+
+Limitations: the corrected stage has not executed on Windows, so Windows delivery
+latency, Win32/hotkey/ETW behavior, foreground stability, shutdown behavior,
+settings adoption and capture continuity remain unverified for these bytes; the
+reported Windows results apply to the earlier harness/C11 state. The Win32-only
+harness functions are parsed/asserted, not executed. The default phase budgets sum
+above 120 s on the pathological path, which now fails closed rather than
+overrunning. Next owner: the coordinator/operator runs both deterministic suites
+under Windows PowerShell 5.1, then the physical harness, keeping every failure
+directory. Details: [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
 
 ## Project identity and front-page delivery (2026-12-04)
 
