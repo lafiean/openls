@@ -201,6 +201,35 @@ Acceptance: simulated ordering/failure tests and Windows transition tests showin
 manual-stop precedence, no stale target activation, accurate status reporting,
 and the verified continuity guarantees.
 
+### Future handoff: continuous fractional/odd target curve (not authorized)
+
+Requested 2026-12-04 during the S2 self-contained packaging follow-up (source
+context `4a920f7827f9d87473e2b7fa9f62c764d1107624`); the local handoff note is
+`artifacts/phase4-s2-selfcontained/FUTURE-CONTINUOUS-FRACTIONAL-FPS-CURVE.md`
+(ignored, not a tracked authority). This is a future feature request, not an
+implemented capability or an authorization to start it.
+
+- Expose a continuous target curve instead of only integer/even multipliers, so
+  fractional and odd effective output FPS targets are representable.
+- Reduce generated FPS smoothly toward the measured native floor rather than
+  stepping between coarse multipliers. The floor remains a protected limit, not
+  a generation target.
+- Use asymmetric recovery: recovery toward a higher target is slower and more
+  conservative than reduction away from it.
+- Make the curve capability-dependent. Apply only behavior supported by verified
+  native capability, status, range and acknowledgment evidence. Unknown
+  capability remains non-authorizing.
+
+Acceptance still needs Windows/engine runtime evidence with the engine
+version/hash and workload conditions, including native granularity/rounding and
+whether odd/fractional targets are honored or silently quantized. Measurement,
+pure policy and native application stay separate; complete settings snapshots
+including fractional bounds and units must be validated; manual stop/shutdown
+override and capture continuity remain required. Phase 3 and dual-path telemetry
+reconciliation must precede controller use of provisional measurements. Do not
+treat output FPS as input-latency proof, equate bypass with multiplier one, or
+treat a fractional request as a hard cap without verified contract evidence.
+
 ## Phase 5: Add startup and runtime configuration
 
 Status: not started. Depends on the policy and serialized application contracts.

@@ -15,7 +15,10 @@ and publishes complete/incremental packages from `48a1913` on `development`
 (delivery record `93849e3`; not executed on Windows; Windows telemetry delivery
 observations reported); PHASE4-S2 adds a shadow-only policy observer in `4a920f7`,
 published with delivery record `f84e809` on `origin/development`, and a clean
-cross-published win-x64 application package, with no Windows/native execution);
+cross-published win-x64 application package, with no Windows/native execution;
+PHASE4-S2-HARNESS adds an auditable PowerShell 5.1 physical harness, deterministic
+shadow-log fixtures, explicit `--no-auto-fg --fg-shadow` scenarios and the
+self-contained package identity gate, not executed on Windows);
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
 branch READMEs accurate (README-only delivery to `main`).
@@ -76,6 +79,47 @@ The package contains no `Lossless.dll` or PDBs. These are managed build and
 packaging results only: it was not run on Windows and no native actuation occurred.
 The C10 all-project republish issue in `telemetry-latency` was not changed; this
 delivery built/published the application project only.
+
+## PHASE4-S2 physical shadow harness (2026-12-04)
+
+The S2 harness task started on `development` at `bae5563` as the sole tracked
+writer and delivered implementation `5766a8e`. It adds
+`tools/win001/scripts/Test-ShadowPolicy.ps1` (physical harness),
+`ShadowHarnessCommon.ps1` (pure parser/evidence/identity support),
+`Test-ShadowHarness.ps1` (deterministic checks), `fixtures/shadow-policy/`
+(synthetic stdout fixtures) and three bounded workload configs. The harness fixes
+the explicit app invocation to `--dll <engine> --capture wgc --no-auto-fg
+--fg-shadow --fg-target 60 --fg-threshold 25 --fg-band 5`; it does not expose
+unverified live control.
+
+Scenarios are stable 45 FPS, stable 60 FPS and 60 -> 20 -> 60 FPS drop/recovery.
+Every stage has a bounded deadline. Each run requires the workload foreground
+HWND/PID, an activation callback whose HWND is owned by that PID, a shadow
+decision targeting the same HWND, and (by default) a manual-stop `status=0`
+callback. The manual stop uses the existing hotkey path, synthetically injected
+only while the controlled workload is foreground. No policy settings are
+submitted; `adoption=Unknown`, `nativeSubmission=NotAttempted` and
+`outputFpsInference=NotAttempted` are recorded rather than inferred.
+
+The self-contained package gate verifies `MANIFEST.sha256.json` at source commit
+`4a920f7827f9d87473e2b7fa9f62c764d1107624`: all 197 covered files match, the
+provenance declares Release/win-x64/self-contained, and the manifest/provenance
+hashes are recorded. The published ZIP SHA-256
+`12d29382818a149d4898dab134c3d6d558a3dd2afdce8b847308cb0f71bd3b76` is recorded
+but is only verified when `-PackageArchive` is supplied. Deterministic checks:
+`Passed: 26; failed: 0` with PowerShell 7 parser/evidence/fixture/package tests.
+These are build-host checks; no Windows execution, native adoption, capture
+continuity, output-rate or input-latency result is claimed. The standalone stage
+is `artifacts/phase4-s2-selfcontained/harness/` with `269` manifest files
+(SHA-256 `ab866a63c56764ed10f87792ed72405479ace2ef93aa3032076a3d7505188675`).
+
+The 480 Hz virtual display is intentional VibeShine transfer. The harness never
+changes display mode, resolution, refresh or the virtual display. Graceful
+shutdown is attempted only for a distinct owned main window; the hidden console
+app otherwise records forced termination after manual stop rather than claiming a
+clean shutdown. Next owner: the coordinator/operator runs the harness on Windows
+PowerShell 5.1 and keeps every failure directory. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
 
 ## Project identity and front-page delivery (2026-12-04)
 

@@ -1241,6 +1241,65 @@ The archive/folder names are local delivery artifacts; do not commit compiled
 binaries or private results. Exact delivery commit/package metadata are recorded in
 [PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md).
 
+## PHASE4-S2 physical shadow harness (2026-12-04)
+
+Task start: `development` at `bae5563` (sole tracked writer); implementation
+`5766a8e`. This delivery adds an independently reviewable PowerShell 5.1
+physical harness for the self-contained `4a920f7` application package. It is a
+source deliverable only: Windows execution is the coordinator/operator gate, and
+no native adoption, capture continuity, output-FPS or input-latency result is
+claimed here.
+
+Deliverables:
+
+- `tools/win001/scripts/Test-ShadowPolicy.ps1` — physical harness.
+- `tools/win001/scripts/ShadowHarnessCommon.ps1` — pure shadow-log parser,
+  evidence gate, explicit-argument builder and package-identity checks.
+- `tools/win001/scripts/Test-ShadowHarness.ps1` — deterministic parser, fixture,
+  manifest/provenance and parser-syntax checks; no Windows or native execution.
+- `tools/win001/fixtures/shadow-policy/` — synthetic stdout fixtures including
+  wrong-target, claimed-adoption, claimed-submission, missing-activation,
+  truncated, startup-failure, evaluation-failure and missing-manual-stop cases.
+- `tools/win001/configs/shadow-stable-45.json`, `shadow-stable-60.json` and
+  `shadow-drop-recovery.json` — bounded 25/25/30 s scenarios.
+
+Explicit invocation fixed by the harness:
+`--dll <engine> --capture wgc --no-auto-fg --fg-shadow --fg-target 60
+--fg-threshold 25 --fg-band 5`. The three scenarios are stable 45 FPS, stable
+60 FPS and 60 -> 20 -> 60 FPS drop/recovery. Every startup, activation, decision,
+manual-stop, scenario and shutdown stage has a bounded deadline.
+
+Evidence gate per run: package source `4a920f7` and all `197` manifest-covered
+files match; workload foreground HWND and owner PID match; the activation callback
+HWND belongs to the workload PID; a shadow decision targets the same HWND; and,
+by default, a manual-stop `status=0` callback is observed. The manual stop uses
+the existing hotkey path, synthetically injected only while the controlled
+workload is foreground. The shadow observer submits no settings and applies no
+profile; results record `adoption=Unknown`, `nativeSubmission=NotAttempted`,
+`nativeCapability=unknown` and `outputFpsInference=NotAttempted`.
+
+Package identity on the staged self-contained folder: `MANIFEST.sha256.json`
+covers `197` files with `197` matches; manifest SHA-256
+`ceffc3df23490e7ea91be5709ca8d236be7005754d56b547d6eed56355a55418`;
+provenance SHA-256
+`ab2e12f0d19758a23a81ecbbe1235a154b3d4b65d375651356a19b327e6e5704`.
+The published ZIP SHA-256
+`12d29382818a149d4898dab134c3d6d558a3dd2afdce8b847308cb0f71bd3b76` is recorded
+but is verified only when `-PackageArchive` is supplied. Harness checks:
+`Passed: 26; failed: 0` on the build host using PowerShell 7. These are build-host
+checks, not Windows runtime evidence.
+
+The 480 Hz virtual display is intentional VibeShine transfer and must be preserved;
+the harness never changes display mode, resolution, refresh or virtual-display
+configuration. Graceful process shutdown is attempted only for a distinct owned
+main window. Because the app is launched hidden so it cannot steal target focus,
+the harness normally records forced termination after manual stop instead of
+claiming a clean shutdown. Keep every run directory, including failures.
+Standalone stage: `artifacts/phase4-s2-selfcontained/harness/` (`269` manifest
+files, SHA-256
+`ab866a63c56764ed10f87792ed72405479ace2ef93aa3032076a3d7505188675`). Next
+owner: coordinator/operator on Windows PowerShell 5.1.
+
 ## Remaining limitations
 
 - The corrected C2 workload and graphics smoke have not executed on Windows. The
@@ -1259,4 +1318,8 @@ binaries or private results. Exact delivery commit/package metadata are recorded
   uses `Present(0,0)`, so display refresh/VRR and DWM can affect observed cadence.
 - The observer's desired response includes telemetry delivery, window coverage and
   evaluation cadence; it is not native actuation latency.
+- The PHASE4-S2 physical shadow harness has not executed on Windows. Its parser,
+  fixtures and package identity are build-host verified only; callback timing,
+  synthetic-hotkey delivery, foreground stability and shutdown behavior remain
+  operator-gated.
 - Sanitization is best-effort; the operator must review results before transfer.
