@@ -1,41 +1,126 @@
-# openls
+# OpenLS
 
-Development repository: [lafiean/openls](https://github.com/lafiean/openls),
-derived from [Jossec101/openls](https://github.com/Jossec101/openls).
-New contributors and agents should start with the [documentation index](docs/INDEX.md),
-[project state](docs/PROJECT_STATE.md), [active tasks](docs/ACTIVE_TASKS.md), and
-[agent workflow](AGENTS.md). Load subsystem/reference docs only as routed.
-Telemetry and the portable responsiveness policy are integrated on `development`,
-which is not merged to `main`. This checkout adds optional shadow-only policy
-logging; native live updates and capture-preserving FG bypass remain unimplemented
-and Windows validation of telemetry and policy behavior remains pending.
+**Latency-first adaptive frame generation for Windows**, built on the native
+engine that ships with
+[Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/).
 
-A zero-dependency command-line frontend for [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/).
-It talks straight to the native engine (`Lossless.dll`) that ships with the
-app, so you get frame generation and scaling from a global hotkey without the
-WPF window, and a few things the app does not do:
+OpenLS is a zero-dependency command-line frontend for Lossless Scaling. It talks
+straight to the native engine (`Lossless.dll`) that ships with the app, so you get
+frame generation and scaling from a global hotkey without the WPF window. It is an
+independent, MIT-licensed fork of
+[Jossec101/openls](https://github.com/Jossec101/openls); the original code, design
+and documentation stay credited and the license is unchanged.
+
+The project has two complementary objectives: latency-first adaptive frame
+generation, and an ongoing experiment in fully AI-driven software engineering
+under human direction.
+
+> **You need a legitimately purchased, installed copy of Lossless Scaling.**
+> OpenLS does not include, redistribute or modify `Lossless.dll`; it loads the
+> one from your install. It is an independent project and is not affiliated
+> with or endorsed by the developer of Lossless Scaling.
+
+## Development philosophy: 100% vibe-coded
+
+This fork is deliberately and permanently **100% vibe-coded**. The human
+maintainer sets the vision, feature requirements, priorities, testing strategy and
+engineering decisions; AI agents implement, architect, debug, document and review.
+I make no claim that the AI-generated code is my own handwritten work, and this
+project is not intended to move toward conventional manual development. This is
+not concealed, downplayed or apologized for: it is an intentional part of the
+project and an ongoing experiment in what human-directed, multi-agent AI software
+engineering can accomplish.
+
+The designation covers how **this fork** is developed, not the original upstream
+project. [Jossec101/openls](https://github.com/Jossec101/openls), its code and its
+contributors keep full attribution and credit; the MIT license and upstream
+history are preserved.
+
+Being fully AI-driven is not a claim of reliability. AI-generated implementations
+are still subject to regression testing, independent review and real-world
+validation, and this repository separates source-verified behavior, simulated
+checks, reported results and Windows runtime evidence instead of treating
+generation as proof. Untested behavior is unverified regardless of who or what
+wrote it.
+
+## Status
+
+| Branch | Role | Contains | Evidence |
+|---|---|---|---|
+| [`main`](https://github.com/lafiean/openls/tree/main) | stable release line | inherited frontend: automatic LSFG3 adaptive/fixed selector, ETW real/generated readout, WGC/DXGI capture choice, startup registration | inherited upstream behavior; no fork feature promoted |
+| `development` (this branch) | active implementation | the above, plus modular telemetry with measurement health and `--fg-shadow`, an observe-only policy evaluator | deterministic and simulated-stream checks only; no Windows acceptance run |
+
+No self-contained build is published yet: deployment packaging is pending and
+this README links no guessed download. Build from source below. Windows runtime
+validation of the new telemetry and shadow policy remains pending; nothing on
+this branch has passed a Windows acceptance run.
+
+## Why responsiveness, not maximum output FPS
+
+Generated frames raise the output present rate, but interpolation cannot create
+input information and it adds output latency on top of the game's own frames. A
+higher FPS counter is not evidence of lower input latency. OpenLS therefore
+optimizes for responsive native pacing: keep the game's own frame rate high,
+engage generation only when it helps, and stop generating rather than sacrifice
+input responsiveness.
+
+The fork's product objectives follow from that. All are **objectives, not shipped
+automatic control**:
+
+- a configurable **maximum effective multiplier** — a cap, not a promise that the
+  engine accepts the value;
+- a configurable **minimum native-FPS floor** with automatic frame-generation
+  **bypass** (bypass is separate from turning capture off);
+- configurable **hysteresis**, recovery persistence and minimum dwell;
+- **rolling native-FPS averaging** with explicit validity and freshness;
+- **capture-preserving runtime switching** once native capability is verified.
+
+The policy library models these decisions with deterministic checks, but the
+application does not apply them. Native acceptance, live updates, seamless
+bypass, fractional or odd effective multipliers, and a smoother output-pacing
+curve are unverified or future work and depend on engine capability that has not
+been established. No measured input-latency budget and no generated-output
+validation exist, so neither is claimed.
+
+## What this branch adds
+
+The inherited frontend, shared with `main`, still provides:
 
 * **Automatic LSFG3 mode.** Estimates the game's process present rate and switches
   between adaptive and fixed frame generation: below 60 fps the core runs
   fixed x2 (or x3 when x3 still fits under the target refresh), at or above it
   adaptive to your target. On by default, fully tunable.
-* **Shadow policy output.** `--fg-shadow` logs hypothetical policy decisions
-  without applying them. The existing automatic selector remains enabled by
-  default; use `--no-auto-fg --fg-shadow` to isolate shadow decisions from that
-  separate automatic behavior.
-* **Live FPS readout.** Native/output process present-rate estimates, their
-  measured ratio, and explicit measurement health from Windows DXGI events.
+* **Live FPS readout.** Native/output process present-rate estimates and their
+  measured ratio, from Windows DXGI present events, plus explicit measurement
+  health.
 * **Capture API from the command line.** WGC by default, DXGI or GDI on request.
 * **Run at sign-in.** One flag registers it under the per-user Run key, another
   removes it.
 
-Everything reports on stdout. No GUI, no data upload, no network, no NuGet
-packages, no configuration files.
+`development` adds:
 
-> **You need a legitimately purchased, installed copy of Lossless Scaling.**
-> openls does not include, redistribute or modify `Lossless.dll`; it loads the
-> one from your install. It is an independent project and is not affiliated
-> with or endorsed by the developer of Lossless Scaling.
+* **Measurement health.** Confirmed snapshots carry validity, freshness, warmup
+  and attribution state; unknown telemetry is never treated as zero. The portable
+  aggregation and freshness logic are validated by deterministic simulated-stream
+  checks on macOS — that validates math and state, not Windows ETW delivery.
+* **`--fg-shadow`.** A separate observe-only policy evaluator logs the decision it
+  would make from telemetry snapshots. It never applies a profile, changes an
+  active mode or touches capture, and reports native capability `unknown`,
+  submission `NotAttempted`, adoption `Unknown`.
+
+The inherited automatic selector (`AutoFrameGen`) is a different mechanism and
+remains enabled by default; its profile actions are not represented by shadow
+logs. Use `--no-auto-fg --fg-shadow` to observe the policy without that separate
+selector. The manual hotkey still makes native calls, so this is not a
+no-actuation process.
+
+Everything reports on stdout. No GUI, no data upload, no network, no NuGet
+packages, no configuration files. FPS measurement is local ETW only; nothing is
+uploaded.
+
+New contributors and agents start with the [documentation index](docs/INDEX.md),
+[project state](docs/PROJECT_STATE.md), [active tasks](docs/ACTIVE_TASKS.md), and
+[agent workflow](AGENTS.md). Load subsystem/reference docs only as routed.
 
 ## Requirements
 
@@ -250,17 +335,16 @@ The existing adaptive/fixed policy, native ABI and capture switching are unchang
 
 A separate [Phase 3 pure policy and deterministic checks](docs/reference/PHASE3_TESTING.md)
 models responsiveness decisions with explicit confirmed and provisional freshness
-budgets. On the unmerged `integration/telemetry-controller` branch the policy also
-accepts a separately aged, protective-only provisional input: fresh provisional
-evidence may request bypass but never generation, recovery or an increased target.
-This developer library preserves read-time telemetry validity and can reject a
-valid measurement as too old for protective control. Its telemetry windows,
-delivery allowance and policy timing remain experimental and configurable in
-code pending Windows validation. The ETW flush request is also configurable
-through `TelemetryOptions.EtwFlushSeconds`, retaining its one-second default and
-validated against the explicit millisecond flush; these programmatic options do
-not add CLI flags. The policy is not enabled in the application; the existing mode
-selector described below remains current behavior.
+budgets; it is integrated on this branch, but the application never applies its
+output. The policy can accept a separately aged, protective-only provisional
+input: fresh provisional evidence may request bypass but never generation,
+recovery or an increased target. It preserves read-time telemetry validity and
+can reject a valid measurement as too old for protective control. Its windows,
+delivery allowance and timing remain experimental and configurable in code
+pending Windows validation. The ETW flush request is configurable through
+`TelemetryOptions.EtwFlushSeconds`, retaining its one-second default and
+validated against the explicit millisecond flush; these programmatic options add
+no CLI flags. The existing mode selector below remains current behavior.
 
 Driven by the real (source) framerate:
 
@@ -391,6 +475,12 @@ probe/                 standalone RegisterClassExW probe
 
 ## Roadmap
 
+* Wire the reviewed policy to a serialized native actuator once capability
+  evidence exists: live target/multiplier updates, FG bypass and
+  capture-preserving switching. Editing the policy is not the same as verifying
+  engine acceptance.
+* Investigate a smoother output-pacing curve, including fractional and odd
+  effective multipliers, only where the engine accepts them.
 * Profiles: persistence, several of them, `Settings.xml` compatibility.
 * A tray icon and a hidden (rather than minimised) console when run at sign-in.
 * `Microsoft-Windows-DxgKrnl` present events, for Vulkan/OpenGL titles.
@@ -399,5 +489,7 @@ probe/                 standalone RegisterClassExW probe
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Lossless Scaling and `Lossless.dll` are the
-property of their respective owner and are not covered by this license.
+MIT, see [LICENSE](LICENSE). OpenLS is an independent fork of
+[Jossec101/openls](https://github.com/Jossec101/openls); the original project's
+attribution and MIT license are preserved. Lossless Scaling and `Lossless.dll`
+are the property of their respective owner and are not covered by this license.
