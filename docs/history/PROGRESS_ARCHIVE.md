@@ -1352,3 +1352,46 @@ publication; ownership released after delivery. Starting commit
   native identity/capability evidence.
 - Next owner/action: no active implementation owner. Windows/runtime validation
   remains an operator gate under separate authorization.
+
+## README-001 front-page differentiation and vibe-coded identity: 2026-12-04
+
+- Owner: Copilot SDK agent, sole tracked writer. Starting branch/head:
+  `development` at `a6d1c78`. The isolated packaging agent's ignored artifacts and
+  the pre-existing untracked `openls.code-workspace` were preserved.
+- Scope: documentation only on both permanent branches. `README.md` was rewritten
+  on `development` (commit `8c09271`) and on the stable `main` line (commit
+  `0ab1538`, `be23501..0ab1538`, `README.md` only). `AGENTS.md` gained the
+  permanent philosophy rule on `development`. No source, controller, telemetry,
+  policy, capture, manifest or native behavior changed; nothing was promoted, no
+  branches were merged, and `upstream` received no write.
+- Content: both front pages now state the latency-first objective and the second
+  project objective, an experiment in fully AI-driven development; credit
+  `Jossec101/openls` and preserve MIT; require a separately purchased Lossless
+  Scaling install; explain why responsiveness matters more than maximum output
+  FPS; list maximum effective multiplier, native-FPS floor and bypass, hysteresis,
+  rolling averaging and capture-preserving switching as objectives rather than
+  shipped control; separate the inherited `AutoFrameGen` selector from the
+  development-only, observe-only `--fg-shadow`; label telemetry validation as
+  deterministic/simulated with no Windows acceptance run; state that
+  self-contained deployment is pending with no guessed download links; and keep
+  the existing installation, options, capture, ABI and troubleshooting detail.
+  A permanent "Development philosophy: 100% vibe-coded" section states that the
+  maintainer directs vision, requirements, priorities, testing and engineering
+  decisions while AI agents implement, architect, debug, document and review; it
+  applies to this fork only, makes no reliability claim, and rules out a return to
+  manual development as an eventual goal.
+- Checks: relative-link, anchor and trailing-whitespace validation scripted for
+  both READMEs; `git diff --check`; staged-diff scope review. Documentation-only,
+  so no build, probe or engine run was performed, and no Windows runtime,
+  latency, adoption or output-validation claim is made. Branch protection did not
+  block the authorized `main` push.
+- Published: `db10d6c` (task claim) and `8c09271` on `origin/development`;
+  `0ab1538` on `origin/main`. Remote diff for `main` re-verified as `README.md`
+  only, and the published README blob matched the authored worktree blob
+  (SHA-256 `038e396bd4d331c8f1220924ce0883b7fa954e5d45a86d8b6f5356ed2cc394d0`).
+- Limits: `main`'s `AGENTS.md` was intentionally left unchanged because the main
+  authorization covered `README.md` only; future work starts from `development`,
+  where the philosophy rule is recorded. This task added no Windows validation and
+  no release artifact.
+- Next owner/action: none; documentation-only. A later authorized task may mirror
+  the philosophy rule into `main`'s `AGENTS.md` if that line needs it directly.

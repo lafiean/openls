@@ -15,7 +15,10 @@ and publishes complete/incremental packages from `48a1913` on `development`
 (delivery record `93849e3`; not executed on Windows; Windows telemetry delivery
 observations reported); PHASE4-S2 adds a shadow-only policy observer in `4a920f7`,
 published with delivery record `f84e809` on `origin/development`, and a clean
-cross-published win-x64 application package, with no Windows/native execution).
+cross-published win-x64 application package, with no Windows/native execution);
+README-001 restates the fork's latency-first identity, adds the permanent 100%
+vibe-coded development philosophy to the front page and `AGENTS`, and makes both
+branch READMEs accurate (README-only delivery to `main`).
 Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
@@ -74,9 +77,34 @@ packaging results only: it was not run on Windows and no native actuation occurr
 The C10 all-project republish issue in `telemetry-latency` was not changed; this
 delivery built/published the application project only.
 
+## Project identity and front-page delivery (2026-12-04)
+
+README-001 (documentation only) delivered `8c09271` on `origin/development` and
+`0ab1538` on `origin/main` from start `a6d1c78`. Both permanent branches now carry
+the same front-page framing: OpenLS as latency-first adaptive frame generation,
+credited to the upstream `Jossec101/openls` project under MIT, requiring a
+separately purchased Lossless Scaling install, with a status table distinguishing
+`main`'s inherited frontend from `development`'s telemetry health and
+observe-only `--fg-shadow`. A permanent "Development philosophy: 100% vibe-coded"
+section states that the maintainer directs vision, requirements, priorities,
+testing and engineering decisions while AI agents implement, architect, debug,
+document and review; the label covers this fork only, makes no reliability claim,
+and does not imply a return to manual development.
+[AGENTS](../AGENTS.md#development-philosophy--permanent) records the same rule for
+future agents, and the project's two complementary objectives (latency-first
+frame generation and the AI-development experiment) are stated on both front
+pages. `main` received a README-only commit: no code, controller, telemetry,
+policy, capture, manifest or native behavior changed, nothing was promoted and no
+branches were merged. Claims remain scoped: objectives are not shipped control;
+telemetry validation is deterministic/simulated; no Windows acceptance run,
+measured input-latency budget, generated-output validation or published
+self-contained deployment exists. See
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#readme-001-front-page-differentiation-and-vibe-coded-identity-2026-12-04).
+
 ## Branch model as of 2026-12-03
 
-Two permanent branches: `main` (`be23501`) is the stable release line and was not
+Two permanent branches: `main` (`be23501` at consolidation; README-001 later moved
+it to `0ab1538` with a README-only change) is the stable release line and was not
 changed by consolidation; `development` (`d61db95` at creation, then consolidation
 documentation and the WIN-001-C2 implementation `907032a`) is the consolidated
 active implementation. All
