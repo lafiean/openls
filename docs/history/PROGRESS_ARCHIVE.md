@@ -1395,3 +1395,9 @@ publication; ownership released after delivery. Starting commit
   no release artifact.
 - Next owner/action: none; documentation-only. A later authorized task may mirror
   the philosophy rule into `main`'s `AGENTS.md` if that line needs it directly.
+- Follow-up (same day, user-authorized): `8be7bed` adds the same permanent
+  "Development philosophy — 100% vibe-coded" section to `main`'s `AGENTS.md`
+  (`0ab1538..8be7bed`, `AGENTS.md` only, no code). This supersedes the earlier
+  limitation note; both permanent branches now record the rule. The published
+  blob matched the authored worktree blob (SHA-256
+  `b8e77e8810cb53d6879a7ef1229adadbb1578a06f2b5ba8f97dc4907fb8b0f25`).

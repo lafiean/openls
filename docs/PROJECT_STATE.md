@@ -93,7 +93,9 @@ and does not imply a return to manual development.
 [AGENTS](../AGENTS.md#development-philosophy--permanent) records the same rule for
 future agents, and the project's two complementary objectives (latency-first
 frame generation and the AI-development experiment) are stated on both front
-pages. `main` received a README-only commit: no code, controller, telemetry,
+pages. An authorized follow-up `8be7bed` mirrors the same rule into `main`'s
+`AGENTS.md`, so both permanent branches record it. `main` received documentation
+commits only (`README.md`, then `AGENTS.md`): no code, controller, telemetry,
 policy, capture, manifest or native behavior changed, nothing was promoted and no
 branches were merged. Claims remain scoped: objectives are not shipped control;
 telemetry validation is deterministic/simulated; no Windows acceptance run,
