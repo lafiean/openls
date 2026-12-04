@@ -175,14 +175,21 @@ reported physical 45 s + 45 s run exited 0 (workload `15.32%` of one core,
 telemetry `16.28%` / `46.5 MiB`, observer `1.08%` / `39.8 MiB`); this is
 diagnostic overhead, not a production budget.
 
-PHASE4-S2-HARNESS adds a physical shadow-mode launcher and `26/26` deterministic
-parser/fixture/manifest/provenance checks on the build host. It fixes the explicit
-`--dll`, `--capture wgc`, `--no-auto-fg`, `--fg-shadow`, `--fg-target 60`,
-`--fg-threshold 25` and `--fg-band 5` invocation, and gates the self-contained
-`4a920f7` package at `197/197` manifest files plus workload foreground/PID and
-activation-callback identity. It has not run on Windows; foreground stability,
-callback timing, synthetic-hotkey delivery, manual stop and shutdown remain
-operator-gated. A passing schedule is not adoption, output-FPS or input-latency
+PHASE4-S2-HARNESS adds a physical shadow-mode launcher and `36/36` deterministic
+parser/fixture/manifest/provenance checks on the build host (content correction
+`7a1522a`). It fixes the explicit `--dll`, `--capture wgc`, `--no-auto-fg`,
+`--fg-shadow`, `--fg-target 60`, `--fg-threshold 25`, `--fg-band 5` and
+`--fps-line 1000` invocation, and gates the self-contained `4a920f7` package at
+`197/197` manifest files plus workload foreground/PID, startup markers and
+activation-callback identity. Acceptance requires ordered post-activation
+decisions and scenario terminals (stable45 `Generating/Generating` at 60.0 after
+the 20 s default dwell; stable60 `Bypassed/NativeSufficient`; drop/recovery
+baseline/protective/recovered order), a workload-live manual stop with a new
+callback and changed-epoch `Stopped/UserStopped` decision, and no later Running
+evidence. `--fps-line` readings are contextual, not output-FPS acceptance. It has
+not run on Windows; foreground stability, callback timing, synthetic-hotkey
+delivery, manual stop and shutdown remain operator-gated. A passing schedule and
+observed hypothetical decisions are not adoption, output-FPS or input-latency
 evidence.
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),

@@ -18,7 +18,9 @@ published with delivery record `f84e809` on `origin/development`, and a clean
 cross-published win-x64 application package, with no Windows/native execution;
 PHASE4-S2-HARNESS adds an auditable PowerShell 5.1 physical harness, deterministic
 shadow-log fixtures, explicit `--no-auto-fg --fg-shadow` scenarios and the
-self-contained package identity gate, not executed on Windows);
+self-contained package identity gate, not executed on Windows; its acceptance was
+corrected at `7a1522a` to require ordered post-activation terminals, the default
+20s dwell, a workload-live manual stop and changed-epoch stop evidence);
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
 branch READMEs accurate (README-only delivery to `main`).
@@ -87,38 +89,60 @@ writer and delivered implementation `5766a8e` (delivery record `76a01c5`). It ad
 `tools/win001/scripts/Test-ShadowPolicy.ps1` (physical harness),
 `ShadowHarnessCommon.ps1` (pure parser/evidence/identity support),
 `Test-ShadowHarness.ps1` (deterministic checks), `fixtures/shadow-policy/`
-(synthetic stdout fixtures) and three bounded workload configs. The harness fixes
-the explicit app invocation to `--dll <engine> --capture wgc --no-auto-fg
---fg-shadow --fg-target 60 --fg-threshold 25 --fg-band 5`; it does not expose
-unverified live control.
+(synthetic stdout fixtures) and three workload configs with marked hold segments.
+Windows execution remains the coordinator/operator gate.
 
-Scenarios are stable 45 FPS, stable 60 FPS and 60 -> 20 -> 60 FPS drop/recovery.
-Every stage has a bounded deadline. Each run requires the workload foreground
-HWND/PID, an activation callback whose HWND is owned by that PID, a shadow
-decision targeting the same HWND, and (by default) a manual-stop `status=0`
-callback. The manual stop uses the existing hotkey path, synthetically injected
-only while the controlled workload is foreground. No policy settings are
-submitted; `adoption=Unknown`, `nativeSubmission=NotAttempted` and
-`outputFpsInference=NotAttempted` are recorded rather than inferred.
+**Acceptance correction (2026-12-04, content commit `7a1522a` from `21d9cef`).**
+An independent source-based review found that the original 25/25/30 s timelines,
+10 s observation and any-`fg-shadow`-line gate could not establish a terminal
+`requestedOutputFps=60.0` decision after the default 20 s dwell, and that the
+drop/recovery scenario waited for workload exit before the manual stop. The
+correction:
 
-The self-contained package gate verifies `MANIFEST.sha256.json` at source commit
-`4a920f7827f9d87473e2b7fa9f62c764d1107624`: all 197 covered files match, the
-provenance declares Release/win-x64/self-contained, and the manifest/provenance
-hashes are recorded. The published ZIP SHA-256
-`12d29382818a149d4898dab134c3d6d558a3dd2afdce8b847308cb0f71bd3b76` is recorded
-but is only verified when `-PackageArchive` is supplied. Deterministic checks:
-`Passed: 26; failed: 0` with PowerShell 7 parser/evidence/fixture/package tests.
+- extends the timelines with a marked hold (stable45 60 s total, stable60 55 s,
+  drop/recovery 84 s) and never waits for workload exit; the workload stays alive
+  through the bounded manual stop and is stopped only during cleanup;
+- anchors all evidence by log index: the activation callback must be new, decisions
+  must follow activation, the stop callback must follow the stop request, and the
+  `Stopped/UserStopped` decision must have a changed epoch with no later Running
+  decision or activation callback;
+- requires ordered scenario terminals: stable45 `Generating/Generating` at
+  `requestedOutputFps=60.0` at least 20 s after activation; stable60
+  `Bypassed/NativeSufficient` with `none`; drop/recovery baseline
+  `NativeSufficient`, `BelowNativeFloor` or `ProvisionalProtection`, then recovered
+  `NativeSufficient`; intermediate averaging/throttle/precedence reasons are
+  allowed;
+- requires the exact startup markers (policy-only, submission-disabled,
+  legacy-AutoFrameGen-disabled) and records `schedule`, `policyAcceptance` and
+  `measurementEvidence` separately;
+- fixes `--fps-line 1000` as contextual present-rate evidence (at least five
+  post-activation readings for the workload PID; stable scenarios require the
+  native estimate within ±10% of the planned rate) without treating output FPS as
+  acceptance;
+- rewrites fixtures to the real `intent=Running policy=Generating/Generating`
+  format and adds pre-activation-stop, stale-epoch, post-stop-Running,
+  wrong-decision-target, incorrect-policy, early-generation, legacy-enabled and
+  missing-legacy-marker negatives.
+
+Deterministic checks are `Passed: 36; failed: 0` on the build host (PowerShell
+7.7.0 parser/fixture/manifest/provenance). The standalone stage is
+`artifacts/phase4-s2-selfcontained/harness/`: 277 manifest files, manifest sidecar
+SHA-256 `d3baa0c9476ab98d8e60a1dae3e7e41c742c3f26385f17c3bfc62dd8a9a6d36e`.
+Archive `phase4-s2-shadow-harness-7a1522a.zip` has SHA-256
+`ca82d5d10271dd6d4f27a0483e146d96e74893f32e4dab64b454442f2bfa8726`; it is staged
+uniquely in the shared builds area as
+`phase4-s2-shadow-harness-7a1522a-r2.zip` with the archive and its 277-file
+manifest/sidecar verified by `shasum -a 256 -c` and the deterministic checks
+rerun from the staged copy. (The earlier empty `-7a1522a` directory could not be
+removed because the mount reported `Resource busy`; it contains only an
+`INCOMPLETE-DO-NOT-USE.txt` marker.)
+
 These are build-host checks; no Windows execution, native adoption, capture
-continuity, output-rate or input-latency result is claimed. The standalone stage
-is `artifacts/phase4-s2-selfcontained/harness/` with `269` manifest files
-(SHA-256 `b8d7644a1284a887cb3bb99e9c679c9f96dcc2c64f3952db9540660b359f33fb`).
-
-The 480 Hz virtual display is intentional VibeShine transfer. The harness never
-changes display mode, resolution, refresh or the virtual display. Graceful
-shutdown is attempted only for a distinct owned main window; the hidden console
-app otherwise records forced termination after manual stop rather than claiming a
-clean shutdown. Next owner: the coordinator/operator runs the harness on Windows
-PowerShell 5.1 and keeps every failure directory. Details:
+continuity, output-rate or input-latency result is claimed. Graceful shutdown is
+attempted only for a distinct owned main window; the hidden console app otherwise
+records forced termination after manual stop as cleanup, not a clean shutdown.
+Next owner: the coordinator/operator runs the harness on Windows PowerShell 5.1
+and keeps every failure directory. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
 
 ## Project identity and front-page delivery (2026-12-04)
