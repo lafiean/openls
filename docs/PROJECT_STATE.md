@@ -19,7 +19,7 @@ cross-published win-x64 application package, with no Windows/native execution;
 PHASE4-S2-HARNESS adds an auditable PowerShell 5.1 physical harness, deterministic
 shadow-log fixtures, explicit `--no-auto-fg --fg-shadow` scenarios and the
 self-contained package identity gate, not executed on Windows; its acceptance was
-corrected at `7a1522a` to require ordered post-activation terminals, the default
+corrected at `f80e8fa` to require ordered post-activation terminals, the default
 20s dwell, a workload-live manual stop and changed-epoch stop evidence);
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
@@ -92,7 +92,7 @@ writer and delivered implementation `5766a8e` (delivery record `76a01c5`). It ad
 (synthetic stdout fixtures) and three workload configs with marked hold segments.
 Windows execution remains the coordinator/operator gate.
 
-**Acceptance correction (2026-12-04, content commit `7a1522a` from `21d9cef`).**
+**Acceptance correction (2026-12-04, content commit `f80e8fa` from `21d9cef`).**
 An independent source-based review found that the original 25/25/30 s timelines,
 10 s observation and any-`fg-shadow`-line gate could not establish a terminal
 `requestedOutputFps=60.0` decision after the default 20 s dwell, and that the
@@ -103,7 +103,9 @@ correction:
   drop/recovery 84 s) and never waits for workload exit; the workload stays alive
   through the bounded manual stop and is stopped only during cleanup;
 - anchors all evidence by log index: the activation callback must be new, decisions
-  must follow activation, the stop callback must follow the stop request, and the
+  must follow the activation-request line (not merely the callback line, so a
+  concurrent evaluation between the native target change and the `[cb]` log is not
+  discarded), the stop callback must follow the stop request, and the
   `Stopped/UserStopped` decision must have a changed epoch with no later Running
   decision or activation callback;
 - requires ordered scenario terminals: stable45 `Generating/Generating` at
@@ -127,15 +129,16 @@ correction:
 Deterministic checks are `Passed: 36; failed: 0` on the build host (PowerShell
 7.7.0 parser/fixture/manifest/provenance). The standalone stage is
 `artifacts/phase4-s2-selfcontained/harness/`: 277 manifest files, manifest sidecar
-SHA-256 `d3baa0c9476ab98d8e60a1dae3e7e41c742c3f26385f17c3bfc62dd8a9a6d36e`.
-Archive `phase4-s2-shadow-harness-7a1522a.zip` has SHA-256
-`ca82d5d10271dd6d4f27a0483e146d96e74893f32e4dab64b454442f2bfa8726`; it is staged
+SHA-256 `22ec096c53e994085fd1d7ef280b35555e223bdda829d67dfa1a9a957f9d6e89`.
+Archive `phase4-s2-shadow-harness-f80e8fa.zip` has SHA-256
+`256bac24ad86e43b1f78dc2742c0502cd691b8b42a4f01fd68e6041c753a2c3b`; it is staged
 uniquely in the shared builds area as
-`phase4-s2-shadow-harness-7a1522a-r2.zip` with the archive and its 277-file
+`phase4-s2-shadow-harness-f80e8fa.zip` with the archive and its 277-file
 manifest/sidecar verified by `shasum -a 256 -c` and the deterministic checks
-rerun from the staged copy. (The earlier empty `-7a1522a` directory could not be
+rerun from the staged copy. The prior `7a1522a` staging is superseded. The empty
+`phase4-s2-shadow-harness-7a1522a` directory from that staging could not be
 removed because the mount reported `Resource busy`; it contains only an
-`INCOMPLETE-DO-NOT-USE.txt` marker.)
+`INCOMPLETE-DO-NOT-USE.txt` marker.
 
 These are build-host checks; no Windows execution, native adoption, capture
 continuity, output-rate or input-latency result is claimed. Graceful shutdown is
