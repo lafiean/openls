@@ -1089,3 +1089,117 @@ the behavior they describe.
 - Next action: apply the C5 update/complete package on Windows, run the graphics
   gate, rerun the telemetry and policy matrices, and keep failures as negative
   evidence. Native adoption/capture/latency and Q-024 remain unverified.
+
+## WIN-001-C6 native capability launcher journal correction: 2026-12-04
+
+- Owner: Copilot SDK agent. Starting commit: `b52e318` on `development`.
+  Implementation/package-source commit:
+  `d914cca74199521ad7ce1b9bfab11489d24e3243`. No `main` promotion, no production
+  actuation, no force-push.
+- Scope: fix the native capability launcher's probe-journal analysis and gate
+  validation: real JSONL schema mapping, terminal `session_end`/`journal_end`
+  semantics, fail-closed malformed/truncated/duplicated/dropped/inconsistent
+  evidence, PowerShell 5.1-safe collection, per-trial evidence retention, non-zero
+  exit on error or zero executed trials, sanitized regression fixtures and package
+  refresh. No probe, `FocusGuard`/`FocusSettlement`, policy, telemetry, ABI,
+  capture API or production code change.
+- Observed Windows state (C4 package `f2a2d72`, ignored operator evidence staging
+  area): strict WGC baseline `20261204-012156` recorded a null Win32 foreground at
+  3.4 ms, a verified probe-owned `LosslessScaling` foreground at 19.9 ms and failed
+  strict closed; the opt-in engine-output baseline `20261204-012513` passed the
+  probe/watchdog gate (30 s, `2699` workload presents, ~60.002 FPS, clean shutdown)
+  with no independent output/content proof. Capability run
+  `20261204-012751` failed pre-activation because an operator Windows menu took the
+  foreground (not an acquisition bug); the repeat `20261204-013048` produced a
+  healthy journal: exit 0, watchdog 0, two identical `ApplySettings` returns at
+  0.0048 ms and 0.0128 ms, active callback then `off` on clean shutdown, and
+  `journal_end` `droppedRecords` 0. Both launcher runs aborted after the probe had
+  exited; the operator saw a missing-property error and then a collection error.
+- Root causes (source and JSONL schema, verified against the ignored journals): the
+  engine version was read from `data.version.FileVersion`, but the session record
+  carries `data.FileVersion`, so `Set-StrictMode -Version 2.0` terminated with a
+  missing-property error (reproduced deterministically on PowerShell 7.7.0);
+  `Completed` compared the last record with `session_end`, although a healthy
+  journal ends with the flat `journal_end` record (`{kind, droppedRecords}`, no
+  envelope), so no clean run could pass; and the remaining records flowed through a
+  generic `List[object]` piped into `Where-Object`/`Group-Object` and rebuilt with
+  `@(...)`, the only collection path in the launcher that differed from the
+  Windows-verified helpers. The exact Windows PowerShell 5.1 exception text was not
+  reproduced on the build host (no 5.1 instance was run); the collection rewrite
+  removes the path and the reader can no longer abort the launcher.
+- Correction: `Get-ProbeJournalStats` is now total and never throws. Missing files,
+  unparsable lines, missing/duplicated `session`, `session_end` or `journal_end`,
+  records after `journal_end`, `droppedRecords > 0`, non-zero
+  `session_end.exitCode`, false `uninitReturned`, `failure`/`cleanup_failure`/
+  `cancelled` records, callback errors, call exceptions and calls without `call_end`
+  become `Problems` with `Completed` false; `Truncated` is separate. The session
+  engine SHA-256, trial, focus policy, source HWND and source PID are cross-checked
+  against the launcher's resolved engine and workload. `Get-WatchdogStats` validates
+  the sidecar structure (single start/exit, exit last, exit code present) and the
+  launcher requires probe/watchdog exit agreement. `Test-NativeCapabilities.ps1`
+  records a per-trial result even when the probe call or analysis throws, writes a
+  session summary even when the baseline gate or workload startup fails, validates
+  the recorded gate's `ok`/`capture`/engine hash/focus policy/absolute 24 h
+  freshness, exits `2` for usage errors (no trials, `-Repeat` below 1) and non-zero
+  for a failed session or zero executed trials. `Test-NativeBaseline.ps1` uses the
+  same watchdog/journal validation, so the settings-change gate also requires a
+  well-formed terminal journal, no dropped or failure records and matching exits.
+- Regression fixtures: `tools/win001/fixtures/journal/` holds sanitized fixtures
+  derived from the real probe schema with synthetic engine/probe hashes, HWND, PIDs
+  and class names (no host paths or operator identifiers): well-formed success,
+  pre-activation failure, truncation without `journal_end`, truncation with a
+  partially written trailing record, dropped records, duplicated `session_end`, an
+  unterminated call, a malformed line, an empty journal, a minimal journal with
+  empty callback/call/phase collections, and watchdog sidecars (complete, truncated,
+  duplicated exit). `Test-JournalReader.ps1`/`JournalReaderChecks.ps1` run `93`
+  checks including expectation mismatches; `Test-Environment.ps1` runs them and
+  writes `journal-reader-checks.json`. `package.py` ships `fixtures/` in both the
+  complete and the correction ZIP.
+- Checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`, not a
+  reproduction of SDK 10.0.404/runtime 10.0.15): `99` probe, `102` workload, `37`
+  marker/reader, `153` telemetry, `1396` delivery, `4563` policy, `43` combined,
+  `93` journal/watchdog, `37/37` launcher on PowerShell 7.7.0, `19` scripts parsed,
+  `9` `test_analyze.py` and `6` present-summary Python cases. Builds: frontend,
+  probe, native probe and all 14 Windows x64 publishes. PSScriptAnalyzer was not
+  installed, so no 5.1 profile analysis was run. A temporary macOS stub harness
+  exercised the launcher control flow: well-formed journal with probe/watchdog exit
+  0 passes; failure, truncation, engine mismatch, dropped records, truncated
+  watchdog and exit disagreement fail with per-trial evidence retained; matching
+  gate reuse works and a capture mismatch, `ok: false` or 30 h-old gate forces a
+  live baseline and a non-zero result; zero trials and `-Repeat 0` exit `2`. Control
+  flow only, not native execution.
+- Evidence access: the ignored `artifacts/win001-evidence/f2a2d72` staging area was
+  readable. The real journal schema (`kind`/`qpc`/`utc`/`managedThread`/
+  `nativeThread`/`data`, `session_end` carrying `data.FileVersion`, flat
+  `journal_end`) came from `20261204-013048` and `20261204-012751`, and the two
+  baselines plus their watchdog sidecars were inspected. No raw evidence,
+  hostnames, private paths, HWND/PID values, engine paths or operator identifiers
+  are committed.
+- Packages: built from a detached, clean worktree at `d914cca` (`dirty: false`, no
+  untracked workspace files); all 14 tools republished from this commit. Complete
+  package: `293` files, 80.2 MiB, ZIP `37,067,650` bytes, SHA-256
+  `ba0d89d9b580a181886805ac88c291083d24f81080f2592ca0e70e60c7daf2bc`.
+  Incremental update against exact C5 base `c08e3cd`: `55` included files,
+  `1,402,140` bytes, SHA-256
+  `561a7e41838d78b95db86394119595aa646525eed77b9c26e2a05b37bcddb658`, no
+  `results/` paths. All `293` manifest hashes verify; extracting the update over a
+  copy of the C5 base reproduced every complete-package hash (0 missing, 0
+  differences); no `Lossless.dll` or PDB is packaged; the packaged
+  `Test-JournalReader.ps1` passes `93/93` from the package layout. Staged in the
+  shared builds directory as `win001-toolkit-d914cca.zip` and
+  `win001-toolkit-update-d914cca.zip` after a SHA-256 check of the staged copies;
+  no existing archive was overwritten.
+- Build-host note: `dotnet publish` from a worktree under `/tmp` silently dropped
+  `ProjectReference` items (restore dependency groups came back empty) because
+  `/tmp` is a symlink to `/private/tmp`, so `telemetry-latency` failed to resolve
+  `OpenLs.Telemetry`. Build from a path without symlinked parents. Not a source
+  defect and not changed in the repository.
+- Limitations: the corrected analysis and gate have not executed on Windows.
+  Windows PowerShell 5.1 method binding, share-mode behavior, every native result,
+  adoption/content/capture continuity and Q-024 remain pending. Fixtures prove
+  parsing and fail-closed policy only.
+- Next action: apply the C6 update over the C5 installation (or use the complete
+  package), run `Test-Environment.ps1` (now including the journal-reader checks) and
+  the graphics gate, then the strict WGC/DXGI baselines and the capability matrix.
+  A passing trial requires a well-formed journal, no dropped/failure records and
+  matching probe/watchdog exits; a completed schedule is not adoption evidence.

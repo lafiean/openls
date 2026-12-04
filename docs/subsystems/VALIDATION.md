@@ -148,6 +148,16 @@ fail-closed marker validation; `EvidenceLines.cs` does the same for each consume
 own flushed CSV. `37` portable checks cover missing/malformed/partial data, the two
 consumer bounds and a concurrent writer/reader; Windows share-mode enforcement is
 only observable on Windows.
+WIN-001-C6 corrects the native capability launcher's journal analysis after the C4
+package aborted on a valid journal: `Get-ProbeJournalStats` reads
+`data.FileVersion`, requires `session -> session_end -> journal_end` with no
+dropped/duplicate/malformed records, cross-checks engine hash/trial/policy/HWND/PID,
+and never throws; `Get-WatchdogStats` validates the sidecar and probe/watchdog exit
+agreement. `93` portable fixtures checks (`Test-JournalReader.ps1`, also run by
+`Test-Environment.ps1`) cover the real schema, success, failure, truncation,
+dropped/duplicated records, unterminated calls, malformed/empty journals and
+expectation mismatches. These are parsing/policy checks; Windows PowerShell 5.1
+method binding and native results remain unverified.
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain

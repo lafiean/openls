@@ -52,6 +52,7 @@ QUICK-START.md           minimal copy/paste session
 RUNBOOK.md               full procedures, evidence rules and limitations
 tools\                   self-contained Windows x64 executables + shared runtime
 scripts\                 PowerShell launchers (use these)
+fixtures\journal\        probe-journal fixtures for the journal-reader checks
 configs\                 controlled workload timelines
 python\                  offline analysis utilities and their tests
 results\                 private evidence; one directory per run
@@ -92,6 +93,15 @@ progress on stderr). To run it alone:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Launcher.ps1
+```
+
+A journal-reader section follows the launcher section. It parses the packaged probe
+fixtures and must show `Passed: 93  Failed: 0`. It proves the capability launcher's
+journal/schema handling for success, failure, truncation, dropped/duplicated/malformed
+records and identity mismatches; it does not exercise the engine. To run it alone:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-JournalReader.ps1
 ```
 
 ### 1b. Graphics initialization and rendering smoke test

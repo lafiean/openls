@@ -5,12 +5,15 @@ telemetry runbook packaging. Status: WIN-001-C1 launchers and WIN-001-C2 graphic
 smoke ran on Windows; WIN-001-C3 corrected and instrumented the native probe
 foreground guard; WIN-001-C4 adds a bounded post-activation focus settlement
 diagnostic; WIN-001-C5 corrects the telemetry marker-file sharing failure observed
-in the C3 matrix. Load: WIN-001 / Windows acceptance / packaging tasks.
+in the C3 matrix; WIN-001-C6 corrects the native capability launcher's journal
+analysis after the C4 package aborted on a valid journal. Load: WIN-001 / Windows
+acceptance / packaging tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
 `testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
 implementation commit `907032a`; C3 implementation `6aeb690` and package source
 `f27a717` and package source `0dac301`; C4 implementation on top of `1aa260e`;
-C5 implementation/package source `c08e3cd`.
+C5 implementation/package source `c08e3cd`; C6 implementation/package source
+`d914cca`.
 Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
@@ -508,6 +511,131 @@ telemetry and policy matrices. A passing run must show exit `0` plus the
 `.responses.json`/`.desired-responses.json` artifacts; failure to create them is a
 failed trial. Automatic-only remains unresolved and is not repaired by C5.
 
+## WIN-001-C6 native capability launcher journal correctness (2026-12-04)
+
+This section records the C4 package native capability runs and the C6 correction.
+C6 changes only the capability launcher's journal/watchdog analysis and gate
+validation. It does not change the probe, the `FocusGuard`/`FocusSettlement`
+classifiers, the focus policies, policy, telemetry, ABI, capture APIs or any
+production code.
+
+### Observed Windows state before C6
+
+The C4 package `f2a2d72` was applied on the same host (Windows build 26300, Ryzen 5
+5600X, Radeon RX 6700 XT, driver 32.0.21045.29003). Strict WGC baseline
+`20261204-012156` recorded a null Win32 foreground at 3.4 ms, a verified
+probe-owned `LosslessScaling` foreground at 19.9 ms, and failed strict closed. The
+opt-in engine-output baseline `20261204-012513` passed the probe/watchdog gate with
+30 s of observation, `2699` workload presents at ~60.002 FPS and a clean shutdown,
+but provides no independent output/content proof. A first noop capability run
+`20261204-012751` failed before activation because an operator Windows menu took
+the foreground; a repeat `20261204-013048` produced a healthy journal (`exitCode`
+0, watchdog exit 0, two identical `ApplySettings` returns at 0.0048 ms and
+0.0128 ms, active callback then `off`, clean `UnInit`, `journal_end`
+`droppedRecords` 0).
+
+Both capability launcher runs aborted after the probe had exited. The first failure
+was a strict-mode missing-property error; the second run aborted in the same
+analysis path. Source review against the actual JSONL found two defects in
+`Get-ProbeJournalStats`:
+
+- the engine version was read from `data.version.FileVersion`, but the session
+  record carries `data.FileVersion`, so `Set-StrictMode -Version 2.0` terminated
+  with a missing-property error (reproducible on PowerShell 7.7.0);
+- `Completed` compared the last record with `session_end`, but a healthy journal
+  ends with the flat `journal_end` record (`{kind, droppedRecords}`, no envelope),
+  so no clean run could ever be marked complete.
+
+The remaining records were collected through a generic `List[object]` piped into
+`Where-Object`/`Group-Object` and rebuilt with `@(...)`; that collection path is
+the only code in the launcher that differed from the Windows-verified helpers and
+is replaced by an `ArrayList` plus explicit `ToArray()` and indexed loops. The exact
+Windows PowerShell 5.1 exception text was not reproduced on the build host (no 5.1
+instance was run); the collection rewrite removes the path, and the reader can no
+longer abort the launcher.
+
+### Correction
+
+- `Get-ProbeJournalStats` is total: it never throws. Missing files, unparsable
+  lines, a missing/duplicated `session`, `session_end` or `journal_end`, records
+  after `journal_end`, `droppedRecords > 0`, a non-zero `session_end.exitCode`, a
+  false `uninitReturned`, `failure`/`cleanup_failure`/`cancelled` records, callback
+  errors, call exceptions and calls without `call_end` all become `Problems` and
+  `Completed` stays false. `Truncated` is reported separately.
+- The session engine SHA-256, trial, focus policy, source HWND and source PID are
+  cross-checked against the engine and workload the launcher resolved.
+- `Get-WatchdogStats` validates the sidecar (exactly one `watchdog_start` and
+  `watchdog_exit`, exit last, exit code present); the launcher requires the
+  probe exit and the watchdog-recorded exit to agree.
+- `Test-NativeCapabilities.ps1` records a per-trial result even when the probe call
+  or analysis throws, writes a session summary even when the baseline gate or
+  workload startup fails, validates the recorded gate's `ok`, `capture`,
+  engine hash, focus policy and absolute 24 h freshness, and exits non-zero for a
+  failed session or zero executed trials. Usage errors (no trials, `-Repeat` below
+  1) exit `2`. A completed schedule still does not imply adoption.
+- `Test-NativeBaseline.ps1` uses the same watchdog/journal validation, so the
+  settings-change gate now also requires a well-formed terminal journal, no dropped
+  or failure records, and matching exits.
+
+### Regression fixtures and checks
+
+`tools/win001/fixtures/journal/` contains sanitized fixtures built from the real
+probe schema (synthetic engine/probe hashes, HWND, PIDs and class names; no host
+paths or operator identifiers): well-formed success, pre-activation failure,
+truncation without `journal_end`, truncation with a partially written trailing
+record, dropped records, duplicated `session_end`, an unterminated call, a
+malformed line, an empty journal, a minimal journal with empty
+callback/call/phase collections, and watchdog sidecars (complete, truncated,
+duplicated exit). `Test-JournalReader.ps1` (via `JournalReaderChecks.ps1`) runs `93`
+checks over those fixtures, including expectation mismatches; `Test-Environment.ps1`
+runs it and writes `journal-reader-checks.json`.
+
+Build-host verification also included a temporary stub harness that exercised the
+launcher control flow on macOS: a well-formed journal with probe/watchdog exit `0`
+passes with exit `0`; a failure journal, truncated journal, engine mismatch, dropped
+records, truncated watchdog and exit disagreement each fail with exit `1` while
+retaining per-trial evidence; matching reuse also works, while a capture mismatch,
+`ok: false` or a 30 h-old gate forces a live baseline and exits non-zero; zero
+trials and `-Repeat 0` exit `2`. Those are control-flow checks, not native
+execution.
+
+### Checks and limitations
+
+`99` probe, `102` workload, `37` step-marker, `153` telemetry, `1396` delivery,
+`4563` policy, `43` combined, `93` journal-reader and `37/37` launcher checks pass
+on the build host (PowerShell 7.7.0, `19` scripts parsed); `9` `test_analyze.py`
+and `6` present-summary Python cases pass. Frontend, probe and native probe builds
+and all 14 Windows x64 publishes succeed. PSScriptAnalyzer was not installed, so
+the Windows PowerShell 5.1 profile analysis was not run.
+
+The corrected analysis has not executed on Windows. Windows PowerShell 5.1
+behavior, share-mode and file-locking behavior, and every native result remain
+pending on the host. Fixtures prove parsing and fail-closed policy, not native
+capability.
+
+### Packages
+
+Built from a detached, clean worktree at `d914cca` (`dirty: false`, all 14 tools
+republished from that commit):
+
+- complete package: `293` files, 80.2 MiB uncompressed, ZIP `37,067,650` bytes,
+  SHA-256 `ba0d89d9b580a181886805ac88c291083d24f81080f2592ca0e70e60c7daf2bc`
+- incremental update against exact C5 base `c08e3cd`: `55` included files,
+  `1,402,140` bytes, SHA-256
+  `561a7e41838d78b95db86394119595aa646525eed77b9c26e2a05b37bcddb658`, no
+  `results/` paths
+- all `293` manifest hashes verify; extracting the update over a copy of the C5
+  base reproduced every complete-package hash (0 missing, 0 differences); no
+  `Lossless.dll` or PDB is packaged
+- staged in the shared builds directory as `win001-toolkit-d914cca.zip` and
+  `win001-toolkit-update-d914cca.zip`; staged copies were SHA-256 verified and no
+  existing package was overwritten
+
+Next: apply the C6 update over the C5 installation (or use the complete package),
+run `Test-Environment.ps1` (which now includes the journal-reader checks), then the
+strict WGC/DXGI baselines and the capability matrix. Windows PowerShell 5.1
+compatibility remains the outstanding gate.
+
 ## Source layout
 
 | Path | Role |
@@ -521,6 +649,7 @@ failed trial. Automatic-only remains unresolved and is not repaired by C5.
 | [experiments/policy-observer](../../experiments/policy-observer/Program.cs) | Runs the reconciled policy against real ETW, **no native calls**; desired decisions only |
 | [tools/win001/scripts](../../tools/win001/scripts/Common.ps1) | PowerShell 5.1 launchers and shared helpers |
 | [tools/win001/configs](../../tools/win001/configs/session-baseline.json) | Session, drop/recovery, ladder, pressure-dip, long-run and native-session timelines |
+| [tools/win001/fixtures](../../tools/win001/fixtures/journal/) | Sanitized probe JSONL/watchdog fixtures (real schema, synthetic identities) for the journal-reader regression |
 | [tools/win001/python](../../tools/win001/python/present_summary.py) | Per-segment workload submission-pacing summary |
 | [tools/win001/package.py](../../tools/win001/package.py) | Publish, assemble, provenance, SHA-256 manifest and ZIP |
 | [tools/win001/package-docs](../../tools/win001/package-docs/START-HERE.md) | START-HERE / QUICK-START / RUNBOOK templates |
@@ -558,8 +687,9 @@ chosen default; document any deviation.
 
 | Script | Purpose |
 |---|---|
-| `Test-Environment.ps1` | OS/build/arch, package manifest, x64 apphosts, D3D dependencies, engine discovery, ETW access, launcher regression checks, tool smoke tests, Python tests |
+| `Test-Environment.ps1` | OS/build/arch, package manifest, x64 apphosts, D3D dependencies, engine discovery, ETW access, launcher and journal-reader regression checks, tool smoke tests, Python tests |
 | `Test-Launcher.ps1` | Standalone `Invoke-ToolProcess` regression: arguments, quoting, stdout/stderr, exit codes, timeout and cleanup |
+| `Test-JournalReader.ps1` | Standalone probe-journal/watchdog regression over the packaged fixtures: schema mapping, terminal records, truncation, dropped/duplicated/malformed and expectation mismatches |
 | `Find-Engine.ps1` | Discovery and SHA-256/version identity; never copies or modifies the engine |
 | `Start-Workload.ps1` | Launch/park the controlled workload and identify PID/HWND |
 | `Test-NativeBaseline.ps1` | Unchanged-profile baseline; writes the settings-change gate |
@@ -625,11 +755,13 @@ and the updated scripts have not executed on Windows. D3D presentation, the
 graphics smoke gate, ETW delivery, native ABI/trials, engine adoption, capture
 continuity, GPU cost and input latency remain pending.
 
-WIN-001-C5 adds `37` portable marker/reader checks; total build-host managed checks
-are `153` telemetry, `1396` delivery, `4563` policy, `43` combined, `102` workload,
-`99` probe, `37` marker/reader, `37/37` launcher, `9` `test_analyze.py` and `6`
-present-summary Python cases. These validate managed read/validation semantics, not
-Windows share-mode enforcement.
+WIN-001-C5 adds `37` portable marker/reader checks; WIN-001-C6 adds `93` portable
+journal/watchdog checks and raises the parsed-script count to `19`. Total build-host
+managed checks are `153` telemetry, `1396` delivery, `4563` policy, `43` combined,
+`102` workload, `99` probe, `37` marker/reader, `93` journal/watchdog, `37/37`
+launcher, `9` `test_analyze.py` and `6` present-summary Python cases. These validate
+managed read/validation semantics, not Windows share-mode enforcement or PowerShell
+5.1 method binding.
 
 ## Package
 
@@ -690,6 +822,27 @@ against the exact C2 base `907032a`:
 - verification: extracting the update over a copy of the C2 base reproduces every
   complete-package hash (0 differences); all 13 apphosts are PE32+ x86-64; no
   `Lossless.dll` or PDB is packaged
+
+WIN-001-C6 (implementation/package source `d914cca`) publishes a new complete
+package and an incremental update against the exact C5 base `c08e3cd`:
+
+- source commit: `d914cca74199521ad7ce1b9bfab11489d24e3243`; built from a
+  detached clean worktree (`workingTreeDirty: false`); all 14 tools republished
+  from that commit
+- folder/archive: `artifacts/win001-toolkit-d914cca/` (293 files, 80.2 MiB) and
+  `artifacts/win001-toolkit-d914cca.zip` (37,067,650 bytes, SHA-256
+  `ba0d89d9b580a181886805ac88c291083d24f81080f2592ca0e70e60c7daf2bc`)
+- incremental update: `artifacts/win001-toolkit-update-d914cca.zip` against base
+  package `c08e3cd` (55 included files, 1,402,140 bytes, SHA-256
+  `561a7e41838d78b95db86394119595aa646525eed77b9c26e2a05b37bcddb658`); it
+  contains the changed/new scripts, the 13 journal fixtures, package docs,
+  manifest/provenance/validation metadata and `UPDATE.md`, and no `results/` path
+- verification: all `293` manifest hashes verify; extracting the update over a
+  copy of the C5 base reproduces every complete-package hash (0 missing, 0
+  differences); no `Lossless.dll` or PDB is packaged; the packaged
+  `Test-JournalReader.ps1` passes `93/93` from the package layout
+- staged in the shared builds directory as `win001-toolkit-d914cca.zip` and
+  `win001-toolkit-update-d914cca.zip` without overwriting an existing archive
 
 The archive/folder names are local delivery artifacts; do not commit compiled
 binaries or private results. Exact delivery commit/package metadata are recorded in

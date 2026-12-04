@@ -4,8 +4,10 @@
 2026-12-04 (WIN-001-C2 graphics smoke passed on Windows; WIN-001-C3 native probe
 correction ran on Windows and captured a precise null-foreground transition;
 WIN-001-C4 adds a bounded post-activation settlement diagnostic; WIN-001-C5
-corrects the telemetry marker-file sharing failure seen in the C3 matrix; Windows
-telemetry delivery observations reported). Load: always (Tier 0).
+corrects the telemetry marker-file sharing failure seen in the C3 matrix; WIN-001-C6
+corrects the native capability launcher's journal analysis after the C4 package
+aborted on a valid journal; Windows telemetry delivery observations reported).
+Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -417,6 +419,57 @@ details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04);
 handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04).
+
+## WIN-001-C6 native capability launcher journal correction: 2026-12-04
+
+The C4 package `f2a2d72` ran the native capability launcher on the physical Windows
+host. Strict WGC baseline `20261204-012156` recorded a null Win32 foreground at
+3.4 ms, a verified probe-owned `LosslessScaling` foreground at 19.9 ms and failed
+strict closed; the opt-in engine-output baseline `20261204-012513` passed the
+probe/watchdog gate (30 s, `2699` presents, ~60.002 FPS, clean shutdown) without
+independent output/content proof. Capability run `20261204-012751` failed
+pre-activation when an operator Windows menu took the foreground; the repeat
+`20261204-013048` produced a healthy journal (exit 0, watchdog 0, two identical
+`ApplySettings` returns at 0.0048 ms and 0.0128 ms, active callback then `off`,
+clean `UnInit`, `journal_end` `droppedRecords` 0).
+
+Both capability launcher runs aborted after the probe exited. The first error was a
+strict-mode missing property; the second aborted in the same analysis path.
+Source review against the actual JSONL found that `Get-ProbeJournalStats` read the
+engine version from `data.version.FileVersion` (the session record carries
+`data.FileVersion`, so strict mode terminated) and that `Completed` compared the
+last record with `session_end` although a healthy journal ends with the flat
+`journal_end` record. The remaining collection path (generic `List[object]` piped
+through `Where-Object`/`Group-Object`/`@(...)`) is replaced with `ArrayList`,
+explicit `ToArray()` and indexed loops.
+
+WIN-001-C6 makes the reader total and fail-closed (missing/unparsable/duplicated/
+truncated records, records after `journal_end`, dropped records, non-zero session
+exit, false `uninitReturned`, failure/cleanup/cancelled records, callback errors,
+call exceptions, calls without `call_end`), cross-checks the session engine hash,
+trial, focus policy, HWND and PID against the launcher's own engine/workload, adds
+`Get-WatchdogStats` structure validation plus probe/watchdog exit agreement, keeps
+per-trial evidence for failed trials, writes a session summary even when the gate or
+workload startup fails, validates the recorded gate's `ok`/capture/engine
+hash/policy/24 h freshness, and exits non-zero for a failed session or zero executed
+trials. No probe, `FocusGuard`/`FocusSettlement`, policy, telemetry, ABI, capture or
+production code changed.
+
+Checks: `93` new journal/watchdog fixture checks plus `99` probe, `102` workload,
+`37` marker/reader, `153` telemetry, `1396` delivery, `4563` policy, `43` combined,
+`37/37` launcher, `19` scripts parsed, `9` `test_analyze.py` and `6` present-summary
+Python cases. A temporary macOS stub harness exercised the launcher control flow
+(pass, failure, truncation, engine mismatch, dropped records, watchdog truncation,
+exit disagreement, gate reuse/rejection, zero trials). These are not Windows
+PowerShell 5.1 or native results. Implementation/package source commit `d914cca`:
+complete package `293` files, ZIP SHA-256
+`ba0d89d9b580a181886805ac88c291083d24f81080f2592ca0e70e60c7daf2bc`; incremental
+update against exact C5 base `c08e3cd` SHA-256
+`561a7e41838d78b95db86394119595aa646525eed77b9c26e2a05b37bcddb658`. Package
+details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c6-native-capability-launcher-journal-correctness-2026-12-04);
+handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c6-native-capability-launcher-journal-correction-2026-12-04).
 
 ## Evidence vocabulary
 

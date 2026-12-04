@@ -404,6 +404,26 @@ Microsoft Store Python-alias filter, Steam path composition, and Python unittest
 progress on stderr. A failure here blocks every experiment.
 `Test-Environment.ps1` runs the same checks.
 
+### Journal-reader regression
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-JournalReader.ps1
+```
+
+`93` checks over `fixtures\journal\`. They cover the real probe JSONL schema
+(`kind`/`qpc`/`utc`/`managedThread`/`nativeThread`/`data`, `session_end` with
+`data.FileVersion`, flat `journal_end` with `droppedRecords`), a healthy
+`session -> session_end -> journal_end` sequence, a failure record with a non-zero
+exit, truncation with and without a partially written trailing record, dropped and
+duplicated terminal records, an unterminated call, malformed/empty journals, empty
+callback/call/phase collections, and engine/trial/policy/HWND/PID mismatches. The
+watchdog sidecar checks require one `watchdog_start`, one final `watchdog_exit` and
+an exit code that matches the probe.
+
+The capability and baseline launchers fail a trial unless the journal is complete,
+has no dropped/failure records and its session identity matches the run. A completed
+observation schedule is not adoption evidence.
+
 ### Graphics smoke gate
 
 ```powershell

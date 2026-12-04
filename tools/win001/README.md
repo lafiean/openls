@@ -8,6 +8,7 @@ instructions ship inside the package (`package-docs/START-HERE.md`), not here.
 | Path | Purpose |
 |---|---|
 | `scripts/` | PowerShell 5.1-compatible launchers (environment, workload, native, telemetry, policy, overhead, results) |
+| `fixtures/journal/` | Sanitized probe JSONL/watchdog fixtures (real schema, synthetic identities) for the journal-reader regression |
 | `configs/` | Controlled workload timelines |
 | `python/` | Workload present-summary utility and tests |
 | `package-docs/` | START-HERE / QUICK-START / RUNBOOK templates rendered into the package |
@@ -74,6 +75,11 @@ download by roughly ten. There is no .NET runtime requirement on the gaming PC.
   security configuration.
 - Keep "desired policy decision" separate from "actual engine behavior".
 - Preserve failed/interrupted/unavailable trials.
+- Treat a probe journal as valid only when it ends with `session_end` followed by
+  `journal_end`, reports `droppedRecords: 0`, has no failure/cleanup/cancelled
+  record, and its session engine hash/trial/policy/HWND/PID match the run.
+  `Get-ProbeJournalStats` is total (problems are data, not exceptions); see
+  `Test-JournalReader.ps1` and `fixtures/journal/`.
 
 ## Windows-pending validation
 
