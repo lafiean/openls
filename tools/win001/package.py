@@ -278,6 +278,8 @@ def main():
     parser.add_argument("--base-package", type=Path, default=None,
                         help="previously delivered package directory used to compute --update-zip changes")
     parser.add_argument("--force", action="store_true", help="replace an existing package directory")
+    parser.add_argument("--label", default="WIN-001",
+                        help="human-readable label used in correction/update documentation")
     args = parser.parse_args()
 
     output = args.output.resolve()
@@ -418,7 +420,7 @@ def main():
             archive=args.correction_zip.resolve(),
             commit=commit,
             binary_commit=(binary_build or {}).get("sourceCommit", commit),
-            version="WIN-001-C2",
+            version=args.label,
             checks="PowerShell 5.1 syntax/command/type analysis, launcher self-test on the build host, "
                    "manifest verification and ZIP integrity",
         )
@@ -435,7 +437,7 @@ def main():
             base_package=args.base_package.resolve(),
             commit=commit,
             binary_commit=binary_identity,
-            checks="WIN-001-C2",
+            checks=args.label,
         )
 
     total = sum(entry["bytes"] for entry in manifest["files"])
