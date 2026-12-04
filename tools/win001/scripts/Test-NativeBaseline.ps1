@@ -15,6 +15,9 @@ param(
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
 
+# ValidateSet is case-insensitive but preserves the typed case; the probe option is lowercase.
+$FocusPolicy = $FocusPolicy.ToLowerInvariant()
+
 Assert-WindowsHost
 Write-Section "Native capability baseline ($Capture)"
 
