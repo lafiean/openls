@@ -10,6 +10,8 @@ aborted on a valid journal; WIN-001-C6F/C7/C8 integrates the baseline watchdog
 sidecar fix, telemetry matrix reporting and overhead validation, with Windows
 PowerShell 5.1 baseline/capability schedules passing; WIN-001-C9 adds a fail-closed
 diagnostic restart-stop classification and strict reader fixtures, not executed on
+Windows; WIN-001-C10 adds a bounded diagnostic-only post-rejection observation
+and stages complete/incremental packages from `48a1913`, also not executed on
 Windows; Windows telemetry delivery observations reported). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).

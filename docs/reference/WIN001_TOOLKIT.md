@@ -953,13 +953,44 @@ runtime:
 - `python3 -m unittest discover -s experiments/native-fg-probe -p test_analyze.py`:
   **9 passed**.
 
-The worktree includes the intentional untracked `openls.code-workspace`; it is not
-part of C10. Packaging and publication are pending. The intended package will be
-built from a clean worktree at the C10 implementation commit, with a full toolkit
-and an incremental update against the exact `27d186d` package. Windows PowerShell
-5.1, Windows execution, native behavior, settings adoption, teardown completion,
-capture continuity, output FPS and input latency remain unverified. Do not
-attribute callbacks during `UnInit` to spontaneous failure during sampling.
+### Packages
+
+Built from a clean detached worktree at implementation/package-source commit
+`48a19138e6608f7a30c62cb9b140adb2b43169b8` (`dirty: false`), on macOS ARM64 with
+SDK `11.0.100`. The complete toolkit has **316 manifest-listed files** (318 ZIP
+file entries including the two root manifests), 80.7 MiB uncompressed, and ZIP
+size `37,161,842` bytes; SHA-256
+`e8d40e612e2714771d8d08ec55fea7dec5f4cd87473a9a9c516f46d6d6257661`. The update
+against exact base package/source `27d186d6721cf9b5b0900d94d142e8d32bb25832`
+contains **15 payload files** (18 ZIP entries including update metadata), is
+`329,245` bytes, and has SHA-256
+`60b13e98cc9be6ea9a155e11e2755cc3371863f54a1c028818ee373b2e0b1e4c`. Applying it
+over the exact base reproduced all 316 package-manifest hashes with zero
+mismatches. All 14 tool projects are present; every apphost is PE32+ x86-64.
+The package excludes `Lossless.dll`, PDBs and raw results (only
+`results/README.txt` is included).
+
+Staged uniquely under the shared builds area as
+`win001-toolkit-c10-48a1913-r2/`,
+`win001-toolkit-c10-48a1913-r2.zip` and
+`win001-toolkit-update-c10-48a1913-r2.zip`. Provenance records that the two
+changed applications (`native-fg-probe` and `native-fg-probe-checks`) were
+republished from `48a1913`; the other 12 unchanged tools reuse the verified
+`27d186d` binaries.
+
+A first all-project republish stopped at the unchanged `telemetry-latency` project
+with CS0234 (`OpenLs.Telemetry` missing) in a clean worktree. No unrelated project
+was changed; the established reuse-and-republish procedure produced the complete
+toolkit above. Its initial partial output,
+`win001-toolkit-c10-48a1913/`, could not be replaced: `package.py --force` reported
+`OSError [Errno 16] Resource busy: 'scripts'` on the shared mount. It was left
+untouched; the final package uses fresh `-r2` paths.
+
+The intentional untracked `openls.code-workspace` is not part of C10. Windows
+PowerShell 5.1, Windows execution, native behavior, settings adoption, teardown
+completion, capture continuity, output FPS and input latency remain unverified.
+Do not attribute callbacks during `UnInit` to spontaneous failure during
+sampling.
 
 ## Source layout
 
