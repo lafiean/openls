@@ -1417,7 +1417,7 @@ function Get-ProbeJournalStats {
             } elseif ($precheck.ordered -ne $true -or [int64]$precheck.droppedNow -ne 0) {
                 [void]$problems.Add("$stopId precheck was not an ordered, overflow-free transition")
             }
-            $stopCallback = Find-ProbeRecord $callbackRecords 'status' '0' $stopStart $stopEnd
+            $stopCallback = Find-ProbeRecord $callbackRecords 'status' '0' $stopStart $stopRecord.index
             if ($null -eq $stopCallback) {
                 [void]$problems.Add("$stopId has no disabled callback between call_start and call_end")
             } elseif ([double]$stopCallback.error -ne 0 -or [int64]$stopCallback.hwnd -ne 0) {
@@ -1433,7 +1433,7 @@ function Get-ProbeJournalStats {
             } elseif ($preStart.verdict -ne 'allow' -or $preStart.requirement -ne 'TargetForeground') {
                 [void]$problems.Add("$startId pre-restart-start focus was $($preStart.verdict)/$($preStart.requirement), expected allow/TargetForeground")
             }
-            $startCallback = Find-ProbeRecord $callbackRecords 'status' '2' $startStart $startEnd
+            $startCallback = Find-ProbeRecord $callbackRecords 'status' '2' $startStart $startRecord.index
             if ($null -eq $startCallback) {
                 [void]$problems.Add("$startId has no active callback between call_start and call_end")
             } elseif ([double]$startCallback.error -ne 0 -or [int64]$startCallback.hwnd -ne $targetHwnd) {

@@ -303,6 +303,12 @@ function Invoke-JournalReaderChecks {
         Assert-True 'false-activate-noop : not completed' (-not $falseActivate.Completed)
         Assert-True 'false-activate-noop : problem reported' (Test-ProblemText $falseActivate "Activate call 'activate' returned false")
     }
+    $lateCallback = Measure-Journal 'restart-late-callback' 'restart-stop-callback-after-end.jsonl'
+    if ($lateCallback) {
+        Assert-True 'restart-late-callback : completed' ([bool]$lateCallback.Completed) ($lateCallback.Problems -join ' | ')
+        Assert-Equal 'restart-late-callback : complete pairs' 2 $lateCallback.RestartPairs
+        Assert-Equal 'restart-late-callback : problems' 0 $lateCallback.Problems.Count
+    }
 
     return [pscustomobject]@{
         schema = 1
