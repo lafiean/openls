@@ -133,10 +133,10 @@ path. Settings-change trials remain blocked until a baseline passes for the same
 policy. ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain
-unverified. C3 packages are built from `f27a717` (implementation `6aeb690`):
+unverified. C3 packages are built from `0dac301` (implementation `6aeb690`):
 complete ZIP SHA-256
-`395d348a3bfbb36a5b0b2356271a19643edbbd10e3b6305a0a5f371fc7fc8dac` and update ZIP
-SHA-256 `4a6ca0d2c70801f3ea61adb267dddd56481909e5ff7c1babfc1af0ee62d3cfc9`
+`147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36` and update ZIP
+SHA-256 `9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`
 against base `907032a`; see
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#package).
 

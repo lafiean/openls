@@ -8,7 +8,7 @@ tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
 `testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
 implementation commit `907032a`; C3 implementation `6aeb690` and package source
-`f27a717`. Related:
+`f27a717` and package source `0dac301`. Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
 [ACTIVE_TASKS](../ACTIVE_TASKS.md), [PROJECT_STATE](../PROJECT_STATE.md).
@@ -461,20 +461,20 @@ WIN-001-C2 (implementation commit `907032a`) publishes a clean package:
 - `UPDATE-MANIFEST.sha256.json`/`.txt` list the update entries; the package-wide
   `MANIFEST.sha256.json` in the update validates after extraction
 
-WIN-001-C3 (implementation `6aeb690`; package-label metadata `f27a717`) publishes
-a new complete package and an incremental update against the exact C2 base
-`907032a`:
+WIN-001-C3 (implementation `6aeb690`; package-label metadata `f27a717`; package
+source `0dac301`) publishes a new complete package and an incremental update
+against the exact C2 base `907032a`:
 
-- source commit: `f27a71745b73efcf256765883ca8c77c2a2b5f4d`; clean worktree;
+- source commit: `0dac30176fd19f51b7c07fe1d49ed06d86737450`; clean worktree;
   package branch label `win001-c3-package` (the commit is on `development`)
 - binaries: eleven tools reused byte-for-byte from the C2 base;
-  `native-fg-probe` and `native-fg-probe-checks` republished from `f27a717`
+  `native-fg-probe` and `native-fg-probe-checks` republished from `0dac301`
 - folder/archive: `artifacts/win001-toolkit/` (274 files, 79.9 MiB) and
-  `artifacts/win001-toolkit.zip` (36,943,099 bytes, SHA-256
-  `395d348a3bfbb36a5b0b2356271a19643edbbd10e3b6305a0a5f371fc7fc8dac`)
-- incremental update: `artifacts/win001-toolkit-update-f27a717.zip` against base
-  package `907032a` (18 entries, 285,289 bytes, SHA-256
-  `4a6ca0d2c70801f3ea61adb267dddd56481909e5ff7c1babfc1af0ee62d3cfc9`); it
+  `artifacts/win001-toolkit.zip` (36,943,228 bytes, SHA-256
+  `147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36`)
+- incremental update: `artifacts/win001-toolkit-update-0dac301.zip` against base
+  package `907032a` (18 entries, 285,424 bytes, SHA-256
+  `9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`); it
   contains the four changed scripts, two republished probe binaries, package
   docs, manifest/provenance/validation metadata and `UPDATE.md`, and no `results/`
   path

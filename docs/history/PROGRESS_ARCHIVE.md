@@ -851,8 +851,9 @@ the behavior they describe.
 ## WIN-001-C3 native probe foreground validation: 2026-12-04
 
 - Owner: Copilot SDK agent. Starting commit: `d857f42` on `development`.
-  Implementation commit: `6aeb6901505b11f69e50f016a914d37e7009967f`; package-label
-  metadata/package source commit: `f27a71745b73efcf256765883ca8c77c2a2b5f4d`. No
+  Implementation commit: `6aeb6901505b11f69e50f016a914d37e7009967f`; packaging
+  metadata commits: `f27a71745b73efcf256765883ca8c77c2a2b5f4d` (label) and
+  `0dac30176fd19f51b7c07fe1d49ed06d86737450` (option normalization). No
   `main` promotion, no production actuation, no force-push.
 - Scope: diagnose the native probe's active focus-guard abort; keep the guard
   fail-closed; add a pure focus classifier, deterministic cases and structured
@@ -911,16 +912,16 @@ the behavior they describe.
   compiled from `Add-Type -TypeDefinition`. The frontend, probe, policy/telemetry
   projects and Windows x64 publish of the changed tools succeeded. The C3 probe and
   new `-FocusPolicy` launcher wiring have not run on Windows.
-- Packages, built from clean worktree package-source commit `f27a717` against
+- Packages, built from clean worktree package-source commit `0dac301` against
   exact base package `907032a`: complete `artifacts/win001-toolkit` (274 files,
   79.9 MiB) and ZIP
-  `artifacts/win001-toolkit.zip` (36,943,099 bytes, SHA-256
-  `395d348a3bfbb36a5b0b2356271a19643edbbd10e3b6305a0a5f371fc7fc8dac`);
-  incremental `artifacts/win001-toolkit-update-f27a717.zip` (18 entries, 285,289
+  `artifacts/win001-toolkit.zip` (36,943,228 bytes, SHA-256
+  `147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36`);
+  incremental `artifacts/win001-toolkit-update-0dac301.zip` (18 entries, 285,424
   bytes, SHA-256
-  `4a6ca0d2c70801f3ea61adb267dddd56481909e5ff7c1babfc1af0ee62d3cfc9`, no `results/`
+  `9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`, no `results/`
   paths). Eleven tools were reused byte-for-byte from the C2 base; the probe and
-  probe-checks were republished from `f27a717`. Extracting the update over a copy
+  probe-checks were republished from `0dac301`. Extracting the update over a copy
   of the base reproduced every complete-package hash (0 differences). All 13
   apphosts are PE32+ x86-64; no `Lossless.dll` or PDB is packaged.
 - Limitations: the engine output window identity is unconfirmed; the opt-in policy

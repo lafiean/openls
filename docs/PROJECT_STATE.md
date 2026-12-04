@@ -310,12 +310,12 @@ diagnostic only. Production tolerances are unchanged and Q-024 remains open.
 Details: [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md),
 [TELEMETRY](./subsystems/TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04).
 
-Implementation is `6aeb690`; the package source commit is `f27a717` (the package
-label fix) on `development`. C3 complete package: 274 files,
+Implementation is `6aeb690`; the package source commit is `0dac301` (packaging
+label/option normalization) on `development`. C3 complete package: 274 files,
 ZIP SHA-256
-`395d348a3bfbb36a5b0b2356271a19643edbbd10e3b6305a0a5f371fc7fc8dac`; incremental
+`147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36`; incremental
 update against exact base `907032a`: 18 entries, SHA-256
-`4a6ca0d2c70801f3ea61adb267dddd56481909e5ff7c1babfc1af0ee62d3cfc9`. The C3 probe
+`9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`. The C3 probe
 and `-FocusPolicy` wiring have not executed on Windows.
 
 ## Evidence vocabulary
