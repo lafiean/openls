@@ -1345,6 +1345,10 @@ publication; ownership released after delivery. Starting commit
   validation, settings adoption or capture-continuity claim. This did not modify
   the unrelated C10 `telemetry-latency` issue; only `openls` was built/published.
   The pre-existing untracked `openls.code-workspace` was preserved.
-- Next action: implementation/package publication and ownership release are
-  recorded in the subsequent delivery handoff; any active-control/S3-S5 work
-  requires separate authorization and native identity/capability evidence.
+- Published delivery record: `f84e809c7b6024fb4d76cd595f19bba0a810229d`, pushed
+  to `origin/development`; no promotion.
+- Tracked ownership released after delivery. No active-control/S3-S5 work is
+  authorized by this task; future work requires separate authorization and
+  native identity/capability evidence.
+- Next owner/action: no active implementation owner. Windows/runtime validation
+  remains an operator gate under separate authorization.

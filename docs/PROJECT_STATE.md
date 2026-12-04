@@ -13,9 +13,10 @@ diagnostic restart-stop classification and strict reader fixtures, not executed 
 Windows; WIN-001-C10 adds a bounded diagnostic-only post-rejection observation
 and publishes complete/incremental packages from `48a1913` on `development`
 (delivery record `93849e3`; not executed on Windows; Windows telemetry delivery
-observations reported); PHASE4-S2 adds a shadow-only policy observer in `4a920f7`
-and a clean cross-published win-x64 application package, with no Windows/native
-execution). Load: always (Tier 0).
+observations reported); PHASE4-S2 adds a shadow-only policy observer in `4a920f7`,
+published with delivery record `f84e809` on `origin/development`, and a clean
+cross-published win-x64 application package, with no Windows/native execution).
+Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -51,7 +52,9 @@ unverified; C9's local run informed the diagnostic only.
 The S1/S2 preparation patch (SHA-256
 `8c97e2f705b798b151007ac1cea2463efa2d6d6fb95065f12cbc762a528ca23b`) was
 reviewed and applied to `development` at `3bb2431`; the source commit is
-`4a920f7827f9d87473e2b7fa9f62c764d1107624`. It adds a policy-only `--fg-shadow`
+`4a920f7827f9d87473e2b7fa9f62c764d1107624`; delivery record
+`f84e809c7b6024fb4d76cd595f19bba0a810229d` is pushed to
+`origin/development`, with no promotion. It adds a policy-only `--fg-shadow`
 observer, while legacy `AutoFrameGen` remains enabled by default. Use
 `--no-auto-fg --fg-shadow` to exclude that separate automatic selector from
 controlled shadow observations; manual hotkey/native behavior remains unchanged.
