@@ -753,7 +753,8 @@ baseline and capability matrix.
 
 ## WIN-001-C9 diagnostic restart-stop classification (2026-12-04)
 
-Implementation commit `12bfab0` on `development` from start `4d85108`; sole
+Implementation commits `12bfab0` (classifier, probe, reader, fixtures) and
+`27d186d` (reader evidence window) on `development` from start `4d85108`; sole
 tracked writer for this task. The accepted review is the ignored
 `artifacts/native-restart-review` folder. No production `openls/*`, controller,
 ABI, capture, telemetry, policy, manifest or watchdog behavior changed, and no
@@ -828,7 +829,8 @@ accepted, ordered `restart_stop`/`restart_start` pairs with
 `restart-stop-N`/`restart-start-N` ids, matching `call_end` return values,
 `restart_stop_precheck` ordered/overflow-free evidence, an allowed
 `ActiveTarget` pre-restart-stop focus with an active callback, the disabled
-callback inside the stop call, an allowed ownership-only pre-restart-apply focus,
+callback between the stop call start and its acceptance record, an allowed
+ownership-only pre-restart-apply focus,
 an allowed `TargetForeground` pre-restart-start focus, the active callback inside
 the start call, and an allowed `ActiveTarget` post-restart-start focus before
 acceptance. Missing, duplicate, unordered or rejected evidence, a paused
@@ -838,40 +840,44 @@ acceptance. Missing, duplicate, unordered or rejected evidence, a paused
 
 ### Fixtures and checks
 
-Eleven sanitized fixtures under `tools/win001/fixtures/journal/`:
+Twelve sanitized fixtures under `tools/win001/fixtures/journal/`:
 `success-restart`, `restart-stop-no-evidence`, `restart-stop-error`,
 `restart-stop-still-active`, `restart-stop-missing-start`,
 `restart-stop-exit3` (the original false-return/failure/exit-3 shape),
 `restart-dxgi-strict-paused`, `restart-duplicate-stop`, `restart-unordered`,
-`restart-record-in-noop` and `activate-false-noop`. Only the success fixture
-completes; every inconsistent fixture has a named problem.
+`restart-record-in-noop`, `activate-false-noop` and
+`restart-stop-callback-after-end` (a disabled callback that arrives after
+`call_end` but before acceptance, which is accepted). Only the two consistent
+success fixtures complete; every inconsistent fixture has a named problem.
 
 Build host: macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`.
 `openls` builds clean (`0` warnings, `0` errors); `probe` keeps its one
 pre-existing CS8632 warning; the native probe and checks build clean on a forced
 rebuild. Managed: `147` probe (48 new classifier cases), `102` workload, `37`
-marker, `153` telemetry, `1396` delivery, `4563` policy, `43` combined, `151`
-journal reader (58 new restart checks), `46/46` launcher, `24` scripts parsed,
+marker, `153` telemetry, `1396` delivery, `4563` policy, `43` combined, `155`
+journal reader (62 new restart checks), `46/46` launcher, `24` scripts parsed,
 `9` `test_analyze.py` and `6` present-summary Python cases.
 
 ### Packages
 
-Built from a detached, clean worktree at `12bfab0` (`dirty: false`); the probe
+Built from a detached, clean worktree at `27d186d` (`dirty: false`); the probe
 changed, so every win-x64 binary was republished
-(`publishPerformed: true`, `binarySourceCommit: 12bfab0`):
+(`publishPerformed: true`, `binarySourceCommit: 27d186d`):
 
-- complete package: `312` files, 80.6 MiB uncompressed, ZIP `37,137,405` bytes,
-  SHA-256 `f983d0a33dd3bdec0208c9907f5165b554f0c22a35e871467cfd79ccc848e874`
-- incremental update against exact base `598f3b9`: `49` files,
-  `1,420,835` bytes, SHA-256
-  `46e61a66a9a0cfe97ce9e3fe4d2fc8176e8bdc84cf78f8a74579b03ecc60bf88`
-- all `312` manifest hashes verify in the package; extracting the update over a
+- complete package: `313` files, 80.6 MiB uncompressed, ZIP `37,140,146` bytes,
+  SHA-256 `55ed836f27f943db229bfdbf31f13de838bba34a46db683193a7375867a0ca1f`
+- incremental update against exact base `598f3b9`: `50` files,
+  `1,423,622` bytes, SHA-256
+  `b071006f8bb421d957c740080bf20a0b35bffc78ac35e3f3e83473a88009779d`
+- all `313` manifest hashes verify in the package; extracting the update over a
   copy of the `598f3b9` package reproduces every complete-package hash (0
   differences); `unzip -t` reports no errors; no `Lossless.dll` or PDB is
   packaged and no `results/` path is included
 - staged uniquely in the shared builds directory as
-  `win001-toolkit-c9-12bfab0/`, `win001-toolkit-c9-12bfab0.zip` and
-  `win001-toolkit-update-c9-12bfab0.zip`; no existing archive was overwritten
+  `win001-toolkit-c9-27d186d/`, `win001-toolkit-c9-27d186d.zip` and
+  `win001-toolkit-update-c9-27d186d.zip`; no existing archive was overwritten.
+  An intermediate `12bfab0` build (before the post-call callback evidence
+  correction in `27d186d`) was discarded, so exactly one C9 package is staged
 
 ### Limitations and next action
 
@@ -884,7 +890,7 @@ teardown completion, adoption, capture continuity, seamless update, output FPS o
 latency change. No bypass or DXGI restart trial is part of C9.
 
 Next: apply this package on Windows, run `Test-Environment.ps1` (including the
-`151`-check journal suite) and a strict WGC `restart` run, review
+`155`-check journal suite) and a strict WGC `restart` run, review
 `restart_stop_precheck`/`focus` purposes and the two accepted pairs, then decide
 separately whether an `engine-output` rerun or any DXGI restart work is
 authorized. Keep failed trials in the denominator.
@@ -1014,9 +1020,9 @@ follow-up raises the launcher suite to `46/46`; WIN-001-C7 adds `126` matrix
 reporting checks (`19` stubbed end-to-end assertions, six detected mutants) and
 WIN-001-C8 adds `17` overhead checks, raising the parsed-script count to `24`.
 WIN-001-C9 raises the probe suite to `147` (intent-aware restart classification)
-and the journal suite to `151` (11 sanitized restart fixtures). Total build-host
+and the journal suite to `155` (12 sanitized restart fixtures). Total build-host
 managed checks are `153` telemetry, `1396` delivery, `4563` policy, `43`
-combined, `102` workload, `147` probe, `37` marker/reader, `151`
+combined, `102` workload, `147` probe, `37` marker/reader, `155`
 journal/watchdog, `46/46` launcher, `126/126` matrix reporting, `17/17` overhead,
 `9` `test_analyze.py` and `6` present-summary Python cases. These validate managed
 read/validation semantics, not Windows share-mode enforcement, PowerShell 5.1
