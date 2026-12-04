@@ -1251,6 +1251,13 @@ source deliverable only: Windows execution is the coordinator/operator gate, and
 no native adoption, capture continuity, output-FPS or input-latency result is
 claimed here.
 
+Operator-reported Windows conditions for the self-contained package (not rerun by
+this build-host task): standalone `--help` and `--probe` passed, the probe reported
+`11` exports, the core initialized on a Radeon RX 6700 XT, and DWM reported
+`~480 Hz`. These are operator-reported conditions, not source-verified runtime
+results from this task. The 480 Hz virtual display is intentional VibeShine
+transfer and must be preserved.
+
 Deliverables:
 
 - `tools/win001/scripts/Test-ShadowPolicy.ps1` — physical harness.
