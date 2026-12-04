@@ -937,9 +937,9 @@ the behavior they describe.
 ## WIN-001-C4 post-activation focus settlement: 2026-12-04
 
 - Owner: Copilot SDK agent. Starting commit: `1aa260e` on `development`.
-  Implementation/package-source commit: this C4 commit (exact SHA recorded with the
-  package record below). No `main` promotion, no production actuation, no
-  force-push.
+  Implementation/package-source commit:
+  `f2a2d72f9e8ecbe747bf6d54cf7067293c04e9db`. No `main` promotion, no production
+  actuation, no force-push.
 - Scope: explain and bound the null Win32 foreground observed immediately after
   native activation; add a pure settlement classifier and deterministic cases;
   keep the strict default and the engine-output identity checks; do not add
@@ -988,9 +988,24 @@ the behavior they describe.
   frontend/probe/checks builds with 0 errors, and the probe's Windows x64 publish.
   The frontend and all unchanged tools were not modified. These are managed
   checks, not Windows settlement evidence.
-- Packages: recorded with the published package in the follow-up package-record
-  commit (complete package and an incremental update against exact base `0dac301`,
-  never containing `results/`).
+- Packages built from clean worktree package-source commit `f2a2d72` on
+  `development` (working tree clean, `dirty: false`). Complete package:
+  `274` files, 79.9 MiB, 13 self-contained tools plus `createdump.exe`, ZIP
+  `36,955,102` bytes, SHA-256
+  `631f643c7b94ea5937db7f2073368df1732c59c6122a418ddd2e482adc185e89`.
+  Incremental update against the exact C3 package `0dac301` (base ZIP SHA-256
+  `147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36`): `11`
+  included files plus update metadata, 14 ZIP entries, `271,141` bytes, SHA-256
+  `5c0fe1c2cca7c453d773d25efb8995718d0f7874eff41024aefa03a8a8de6394`, no
+  `results/` paths. Eleven tools were reused byte-for-byte from the C3 package;
+  `native-fg-probe` and `native-fg-probe-checks` were republished from
+  `f2a2d72`. Extracting the update over a copy of the C3 base reproduced every
+  one of the 274 complete-package hashes (0 differences); no `Lossless.dll`,
+  PDB, user or SUO file is packaged; all 14 executables are PE32+ x86-64. Staged
+  at `/Volumes/Main-Data/OpenLS/builds/win001-toolkit-f2a2d72.zip` and
+  `/Volumes/Main-Data/OpenLS/builds/win001-toolkit-update-f2a2d72.zip`; the
+  staging copies were verified byte-identical by SHA-256 and no existing file was
+  overwritten.
 - Limitations: C4 has not executed on Windows. Settlement is diagnostic: a timeout
   proves only that Win32 foreground did not return within 250 ms, not capture loss
   or engine failure; a settled run does not prove the foreground stays valid for

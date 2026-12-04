@@ -16,8 +16,8 @@ limitations, and next action. Do not delete history.
 | WIN-001-C1 | Windows toolkit launcher correction — Copilot SDK agent 2026-12-03 (start `d2fbf54`) | `development` (content was delivered on now-retired `testing/win001-toolkit`; launcher fix `ca3ae2f`) | Fix empty `-ArgumentList`, unreliable exit codes, argument quoting and process cleanup in `tools/win001/scripts`; add launcher regression test; refresh package/manifests/provenance | Windows host evidence from WIN-001 initial session | Complete: corrected launchers ran on Windows (exit 0, 30/30 checks); see WIN-001-C2 |
 | WIN-001-C2 | Windows DXGI workload runtime correction — Copilot SDK agent 2026-12-03 (start `606077e`) | `development` (implementation `907032a`) | Correct the FLIP_DISCARD buffer-access strategy and D3D11 context vtable indices, add graphics diagnostics and a standalone smoke mode, fix Python-alias/unittest/Steam registry PowerShell defects, refresh regression checks and full/incremental packages | Complete: graphics smoke passed on Windows; native baseline exposed a probe foreground guard failure | See WIN-001-C3 |
 | WIN-001-C3 | Native probe foreground validation and Windows runtime corrections — Copilot SDK agent 2026-12-04 (start `d857f42`; implementation `6aeb690`; package `0dac301`) | `development` (implementation `6aeb690`, package source `0dac301`; no promotion) | Instrument the exact foreground/ownership/callback predicate, add a pure focus classifier and deterministic cases, keep the guard fail-closed by default with an opt-in engine-output policy, replace the two verified local PowerShell patches, refresh launchers/docs/packages | Complete: strict WGC baseline `20261204-010200-native-baseline-wgc-r1` produced the precise focus record (null Win32 foreground, engine-resolved target, active callback) | See WIN-001-C4 |
-| WIN-001-C4 | Post-activation focus settlement diagnostic — Copilot SDK agent 2026-12-04 (start `1aa260e`) | `development` (implementation on top of `1aa260e`; no promotion) | Add a pure bounded settlement classifier for a transient null Win32 foreground immediately after activation: only while the target/callback/engine identity remain valid, 250 ms deadline, 15 ms sampling, fail-closed timeout, no settings during settlement, no repeated grace later, restart treated separately; deterministic cases; docs and packages | WIN-001-C3 precise focus record; raw C3 evidence staged under `/Volumes/Main-Data/OpenLS/results/0dac301` | Build checks, publish complete/incremental packages from a unique commit-named archive, record handoff, commit/push; next Windows run must repeat the strict WGC baseline with the new probe |
-| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `0dac301`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; C3 package delivered | Apply the C3 update/complete package, run the graphics smoke gate, then the strict WGC/DXGI baseline diagnostics and reviewed focus policy, then the matrices; run the documented `--flush-ms 0` condition; publish sanitized engine-scoped evidence; measure Q-024 |
+| WIN-001-C4 | Post-activation focus settlement diagnostic — Copilot SDK agent 2026-12-04 (start `1aa260e`; implementation/package `f2a2d72`) | `development` (implementation `f2a2d72` from `1aa260e`; no promotion) | Add a pure bounded settlement classifier for a transient null Win32 foreground immediately after activation: only while the target/callback/engine identity remain valid, 250 ms deadline, 15 ms sampling, fail-closed timeout, no settings during settlement, no repeated grace later, restart treated separately; deterministic cases; docs and packages | Complete: `99` probe checks; packages `f2a2d72` staged; C4 probe not yet run on Windows | Run the C4 strict WGC (then DXGI) baseline, review `focus_settlement` records; do not retry a null foreground with `-FocusPolicy engine-output` |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `0dac301`; C4 probe/package `f2a2d72`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; C4 package staged | Apply the C4 update/complete package, run the graphics smoke gate, then the strict WGC/DXGI baseline and review `focus_settlement`; do not retry null foreground with `-FocusPolicy engine-output`; then the matrices; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, now on `development`), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
 
 WIN-001-C3 native probe foreground validation (Copilot SDK agent, 2026-12-04)
@@ -66,6 +66,36 @@ update `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd`
 ABI change. The corrected workload has not run on Windows. Implementation `907032a`;
 documentation/package record `7e020f1` on `origin/development`. Handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c2-workload-runtime-correction-2026-12-03).
+
+WIN-001-C4 post-activation focus settlement (Copilot SDK agent, 2026-12-04)
+delivered implementation/package-source `f2a2d72` on `development` from start
+`1aa260e`. The C3 package `0dac301` ran on Windows: environment verification
+passed (274 manifest entries, 37/37 launcher, 15 Python, 77 probe and 102 workload
+checks, `GRAPHICS_SMOKE=PASS`), and strict WGC
+`20261204-010200-native-baseline-wgc-r1` recorded the precise transition. About
+4.5 ms after `Activate` returned true, the target HWND `1705782`/PID `11856` was
+valid and visible, the callback was `status=2 error=0` age 2 ms, and engine
+`GetForegroundWindowEx` resolved the exact target, but Win32 foreground was HWND
+`0` with no window; `UnInit` was clean and probe/watchdog exited 3. This is not
+evidence of an engine-owned output HWND and cannot be repaired by the
+engine-output policy. C4 adds a pure `FocusSettlement` classifier and one bounded
+window per initial activation (250 ms, 15 ms samples): continue only while
+foreground is null, ownership and active/error-free callback hold, and the engine
+resolves the target; hand any actual foreground to the unchanged `FocusGuard`;
+abort immediately on identity/callback/cancel errors; abort at the deadline so
+sustained null is never accepted; never submit settings; do not re-enter during
+ordinary active phases; keep restart separate. `focus_settlement_begin`/
+`focus_settlement` records log every transition and timeout. Checks: `99` probe
+(22 new), 102 workload, 153 telemetry, 1396 delivery, 4563 policy, 43 combined,
+37/37 launcher on PowerShell 7.7.0, 17 scripts parsed, 9 + 6 Python cases,
+frontend/probe builds and Windows x64 publish. Complete package ZIP SHA-256
+`631f643c7b94ea5937db7f2073368df1732c59c6122a418ddd2e482adc185e89`; incremental
+update against exact base `0dac301` SHA-256
+`5c0fe1c2cca7c453d773d25efb8995718d0f7874eff41024aefa03a8a8de6394` (274-file
+manifest reproduced with 0 differences); staged under
+`/Volumes/Main-Data/OpenLS/builds/` with commit-named archives. No production
+wiring, ABI, telemetry or tolerance change; C4 has not run on Windows. Handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04).
 
 **Recently completed:** CONSOLIDATION-001 (Copilot SDK agent, 2026-12-03)
 created the permanent `development` branch at `d61db95` (fast-forward of the

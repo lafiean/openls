@@ -393,11 +393,20 @@ cases; frontend, probe, checks and Windows x64 publish succeed. The frontend was
 not changed. These are managed checks, not Windows settlement evidence; the
 settlement path has not executed on Windows yet.
 
-Package artifacts and their exact SHA-256 are recorded in
-[PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04)
-and in the C4 handoff. The complete package is built from the C4 commit; the
-incremental update is computed against the exact C3 package `0dac301` and never
-contains `results/`.
+Package built from clean worktree package-source commit `f2a2d72` (branch
+`development`, `dirty: false`): complete `274` files, 79.9 MiB, ZIP
+`36,955,102` bytes, SHA-256
+`631f643c7b94ea5937db7f2073368df1732c59c6122a418ddd2e482adc185e89`;
+incremental update against exact C3 package `0dac301`: 11 included files plus
+update metadata (14 ZIP entries), `271,141` bytes, SHA-256
+`5c0fe1c2cca7c453d773d25efb8995718d0f7874eff41024aefa03a8a8de6394`, with no
+`results/` paths. Eleven tools are byte-for-byte from the C3 package; the probe
+and probe-checks are republished from `f2a2d72`. Extracting the update over a copy
+of the C3 base reproduced all 274 complete-package hashes (0 differences). Staged
+in `/Volumes/Main-Data/OpenLS/builds/` as `win001-toolkit-f2a2d72.zip` and
+`win001-toolkit-update-f2a2d72.zip`; staged copies were SHA-256 verified and no
+existing file was overwritten. Exact hashes also appear in the
+[C4 handoff](../history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04).
 
 ### Limitations and next action
 

@@ -142,9 +142,13 @@ unverified. C3 packages were built from `0dac301` (implementation `6aeb690`):
 complete ZIP SHA-256
 `147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36` and update ZIP
 SHA-256 `9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`
-against base `907032a`. C4 package hashes are recorded in
+against base `907032a`. C4 package `f2a2d72`: complete ZIP SHA-256
+`631f643c7b94ea5937db7f2073368df1732c59c6122a418ddd2e482adc185e89` and update
+ZIP SHA-256 `5c0fe1c2cca7c453d773d25efb8995718d0f7874eff41024aefa03a8a8de6394`
+against exact base `0dac301` (274-file manifest reproduced, 0 differences). See
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#win-001-c4-post-activation-focus-settlement-2026-12-04)
-and the progress handoff; see
+and the [C4 handoff](../history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04);
+package layout:
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#package).
 
 ## Windows handoff and evidence checklist

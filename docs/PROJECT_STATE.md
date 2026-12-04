@@ -361,7 +361,11 @@ workload, 153 telemetry, 1396 delivery, 4563 policy, 43 combined, 37/37 launcher
 9 `test_analyze.py` and 6 present-summary Python cases; frontend, probe and x64
 publish succeed on the macOS build host. These are managed checks, not Windows
 settlement evidence; C4 has not run on Windows. No production wiring, ABI,
-telemetry or tolerance change and no main promotion. Details:
+telemetry or tolerance change and no main promotion. Package `f2a2d72`: complete
+ZIP SHA-256
+`631f643c7b94ea5937db7f2073368df1732c59c6122a418ddd2e482adc185e89`; update ZIP
+SHA-256 `5c0fe1c2cca7c453d773d25efb8995718d0f7874eff41024aefa03a8a8de6394`
+against exact base `0dac301`. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c4-post-activation-focus-settlement-2026-12-04),
 [D-041](./reference/DECISIONS.md#post-activation-focus-settlement-2026-12-04),
 [handoff](./history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04).
