@@ -751,6 +751,144 @@ Next: apply the `598f3b9` update over the `d914cca` installation, run
 checks and a real matrix on Windows PowerShell 5.1, then the strict WGC/DXGI
 baseline and capability matrix.
 
+## WIN-001-C9 diagnostic restart-stop classification (2026-12-04)
+
+Implementation commit `12bfab0` on `development` from start `4d85108`; sole
+tracked writer for this task. The accepted review is the ignored
+`artifacts/native-restart-review` folder. No production `openls/*`, controller,
+ABI, capture, telemetry, policy, manifest or watchdog behavior changed, and no
+Windows actuation was performed.
+
+### Evidence that motivated the correction
+
+In the operator's WGC restart run
+(`20261204-025054-native-capabilities-wgc`, package `d914cca`), the intentional
+toggle-off `restart-stop-1` returned `false` 28.4 ms after the call started while
+a fresh `status=0 error=0 hwnd=0` callback arrived 0.126 ms after it. The generic
+probe `Call` rejects any `false`, so the restart control aborted before its 1 s
+wait, unchanged apply and reactivation; the `CoreInvokeException` HRESULT was
+the probe's own wrapper around its `InvalidOperationException`, not an engine
+code. Legacy production code ignores the stop return and never verifies the
+disabled callback. `false` alone therefore was neither acceptable as success nor
+diagnostically correct to reject.
+
+### Diagnostic classifier
+
+`experiments/native-fg-probe/ActivateOutcome.cs` is a pure, intent-aware
+classifier. An accepted disengagement requires all of: `false` return, no
+thread-local native error, target still a window owned by the expected PID, an
+allowed `ActiveTarget` pre-stop decision, an active pre-stop callback with
+QPC/sequence evidence, a **first fresh** `status=0 error=0 hwnd=0` callback, an
+ordered tail with no contradictory late callback, and the actual callback
+arrival (native-call-start QPC delta) within a bounded five-second deadline.
+`true`, missing/QPC-less/stale callbacks, `status=1`/`2`, nonzero error or HWND,
+target loss, denied precheck, native error and timeout are rejected.
+
+Engagement keeps the generic `false` rejection and requires a fresh
+`status=2 error=0 hwnd=<target>` callback. Only the stop call may return `false`
+(`rejectFalse: false` appears once).
+
+### Ordering, overflow and logging
+
+- The pre-stop focus guard and the observed-status sequence check execute on the
+  native STA inside the same dispatch as `Native.Activate`; the sequence read is
+  repeated after the `restart_stop_precheck` journal write so the only work
+  between the check and the call is the timestamp and the call. A sequence change
+  aborts with "retry the guard instead of bypassing it".
+- Status callbacks carry a monotonic sequence and QPC into a bounded 256-entry
+  history. `WaitFirstFresh` rejects an overflow **before** accepting any item,
+  and `DrainHistory` fails closed on the same condition, so a dropped callback
+  can never be silently skipped.
+- Transition validation is ordered: pre-stop callback QPC/sequence before the
+  fresh callback, fresh callback at or after the call start, and every late
+  callback ordered after the accepted one. A contradictory late callback (for
+  example re-engagement during the stop interval, or a pause after activation)
+  rejects the transition.
+- A rejected classification writes `restart_stop_rejected` /
+  `restart_start_rejected` with the code, detail, call start, actual elapsed,
+  deadline and before/after/late callbacks before the exception is raised.
+  Accepted transitions write `restart_stop`/`restart_start`.
+
+### Focus, apply and reactivation
+
+`restart-apply-N` gains an explicit ownership-only pre-call guard (the generic
+`ApplySettings` branch skipped restart-prefixed ids). Reactivation requires the
+exact target foreground immediately before `Activate` (the ordinary
+`TargetForeground` requirement), and the ordinary `ActiveTarget` policy
+immediately after, before the accepted record is written. No settlement grace is
+reused and no relaxed foreground kind is substituted, so an engine-output
+foreground under strict policy fails the restart trial closed. The native thread
+error capture and the watchdog timeout/termination behavior are unchanged.
+
+### Journal reader
+
+`Get-ProbeJournalStats` now collects restart records, focus purposes, per-call
+records and ordered callbacks. For a `restart` trial it requires exactly two
+accepted, ordered `restart_stop`/`restart_start` pairs with
+`restart-stop-N`/`restart-start-N` ids, matching `call_end` return values,
+`restart_stop_precheck` ordered/overflow-free evidence, an allowed
+`ActiveTarget` pre-restart-stop focus with an active callback, the disabled
+callback inside the stop call, an allowed ownership-only pre-restart-apply focus,
+an allowed `TargetForeground` pre-restart-start focus, the active callback inside
+the start call, and an allowed `ActiveTarget` post-restart-start focus before
+acceptance. Missing, duplicate, unordered or rejected evidence, a paused
+`2 -> 1` callback transition (the DXGI strict failure shape) and any `false`
+`Activate` return outside an accepted `restart-stop-N` fail the journal.
+`FailedCalls` keeps its original meaning (exception or native error only).
+
+### Fixtures and checks
+
+Eleven sanitized fixtures under `tools/win001/fixtures/journal/`:
+`success-restart`, `restart-stop-no-evidence`, `restart-stop-error`,
+`restart-stop-still-active`, `restart-stop-missing-start`,
+`restart-stop-exit3` (the original false-return/failure/exit-3 shape),
+`restart-dxgi-strict-paused`, `restart-duplicate-stop`, `restart-unordered`,
+`restart-record-in-noop` and `activate-false-noop`. Only the success fixture
+completes; every inconsistent fixture has a named problem.
+
+Build host: macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`.
+`openls` builds clean (`0` warnings, `0` errors); `probe` keeps its one
+pre-existing CS8632 warning; the native probe and checks build clean on a forced
+rebuild. Managed: `147` probe (48 new classifier cases), `102` workload, `37`
+marker, `153` telemetry, `1396` delivery, `4563` policy, `43` combined, `151`
+journal reader (58 new restart checks), `46/46` launcher, `24` scripts parsed,
+`9` `test_analyze.py` and `6` present-summary Python cases.
+
+### Packages
+
+Built from a detached, clean worktree at `12bfab0` (`dirty: false`); the probe
+changed, so every win-x64 binary was republished
+(`publishPerformed: true`, `binarySourceCommit: 12bfab0`):
+
+- complete package: `312` files, 80.6 MiB uncompressed, ZIP `37,137,405` bytes,
+  SHA-256 `f983d0a33dd3bdec0208c9907f5165b554f0c22a35e871467cfd79ccc848e874`
+- incremental update against exact base `598f3b9`: `49` files,
+  `1,420,835` bytes, SHA-256
+  `46e61a66a9a0cfe97ce9e3fe4d2fc8176e8bdc84cf78f8a74579b03ecc60bf88`
+- all `312` manifest hashes verify in the package; extracting the update over a
+  copy of the `598f3b9` package reproduces every complete-package hash (0
+  differences); `unzip -t` reports no errors; no `Lossless.dll` or PDB is
+  packaged and no `results/` path is included
+- staged uniquely in the shared builds directory as
+  `win001-toolkit-c9-12bfab0/`, `win001-toolkit-c9-12bfab0.zip` and
+  `win001-toolkit-update-c9-12bfab0.zip`; no existing archive was overwritten
+
+### Limitations and next action
+
+The correction has not executed on Windows: managed checks, sanitized fixtures
+and a macOS publish are not native focus, capture, GPU or latency evidence. The
+stop-return semantics remain unproven beyond one observed sample; `hwnd=0` for
+the disabled callback is the one observed shape; the explicit-target stop form is
+not proven equivalent to legacy `Activate(0)`; and a passing pair still proves no
+teardown completion, adoption, capture continuity, seamless update, output FPS or
+latency change. No bypass or DXGI restart trial is part of C9.
+
+Next: apply this package on Windows, run `Test-Environment.ps1` (including the
+`151`-check journal suite) and a strict WGC `restart` run, review
+`restart_stop_precheck`/`focus` purposes and the two accepted pairs, then decide
+separately whether an `engine-output` rerun or any DXGI restart work is
+authorized. Keep failed trials in the denominator.
+
 ## Source layout
 
 | Path | Role |
@@ -875,8 +1013,10 @@ journal/watchdog checks and raises the parsed-script count to `19`. WIN-001-C6
 follow-up raises the launcher suite to `46/46`; WIN-001-C7 adds `126` matrix
 reporting checks (`19` stubbed end-to-end assertions, six detected mutants) and
 WIN-001-C8 adds `17` overhead checks, raising the parsed-script count to `24`.
-Total build-host managed checks are `153` telemetry, `1396` delivery, `4563`
-policy, `43` combined, `102` workload, `99` probe, `37` marker/reader, `93`
+WIN-001-C9 raises the probe suite to `147` (intent-aware restart classification)
+and the journal suite to `151` (11 sanitized restart fixtures). Total build-host
+managed checks are `153` telemetry, `1396` delivery, `4563` policy, `43`
+combined, `102` workload, `147` probe, `37` marker/reader, `151`
 journal/watchdog, `46/46` launcher, `126/126` matrix reporting, `17/17` overhead,
 `9` `test_analyze.py` and `6` present-summary Python cases. These validate managed
 read/validation semantics, not Windows share-mode enforcement, PowerShell 5.1

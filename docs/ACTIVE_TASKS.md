@@ -21,8 +21,49 @@ limitations, and next action. Do not delete history.
 | WIN-001-C6 | Native capability launcher/journal correctness — Copilot SDK agent 2026-12-04 (start `b52e318`) | `development` (from `b52e318`; no promotion) | Fix `Get-ProbeJournalStats`/`Test-NativeCapabilities`: real JSONL schema mapping, terminal `session_end`+`journal_end` semantics, fail-closed malformed/truncated/duplicated/dropped/inconsistent evidence, PowerShell 5.1-safe collection, per-trial evidence retention, nonzero exit on error/zero trials, baseline gate policy/API/hash validation, sanitized regression fixtures | C5 complete; operator evidence in ignored `artifacts/win001-evidence/f2a2d72` | Complete: implementation/package source `d914cca`, packages staged and pushed to `origin/development`; Windows PowerShell 5.1 rerun is the coordinator's gate |
 | WIN-001-C6F-C8 | Consolidated C6 follow-up, C7 matrix reporting and C8 overhead integration — Copilot SDK agent 2026-12-04 (start `bb5b4e2`; package base `d914cca`) | `development` (commits `d4e50a9`, `57e678c`, `598f3b9`; no promotion) | Initialize the baseline watchdog sidecar path and add a launcher-level undefined-variable regression; integrate the reviewed telemetry matrix reporting patch, helper, fixtures and fail-closed response policy (D-043); integrate the overhead liveness/duration/summary-validation patch and checks (D-044); refresh packages and records | Complete: C6 baseline/noop/target schedules passed on Windows PowerShell 5.1; C7 Windows PowerShell 5.1 and real matrix still pending; C6 native settings adoption/content unverified | Apply the `598f3b9` update over the `d914cca` installation, run `Test-Environment.ps1`, the C7 checks and a real matrix on Windows PowerShell 5.1, then the strict WGC/DXGI baseline/capability matrix |
 | WIN-001-C9 | Diagnostic restart-stop classification correction — Copilot SDK agent S1 (sole tracked writer) 2026-12-04 (start `4d85108`) | `development` from `4d85108`; isolated ignored artifacts in `artifacts/win001-c9-s1`; no promotion | Fail-closed restart diagnostics only: intent-aware `ActivateOutcome` classifier, STA pre-stop guard/sequence check, callback-history overflow rejection, ordered transition with contradictory late callbacks and actual elapsed deadline, rejected-classification logging before throwing, target-foreground guard before restart activation, no settlement grace, journal reader requiring exactly two accepted stop/start pairs and rejecting missing/duplicate/inconsistent evidence | `artifacts/native-restart-review` read; no Windows actuation in this task | Complete (see below); Windows restart rerun is the operator gate |
-| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `0dac301`; C4 probe/package `f2a2d72`; C5 `c08e3cd`; C6 `d914cca`; C6F/C7/C8 `598f3b9`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; `598f3b9` package staged | Apply the `598f3b9` update/complete package (supersedes C4/C5/C6), run `Test-Environment.ps1` including the journal, matrix-reporting and overhead checks and the graphics gate, then the strict WGC/DXGI baseline and review `focus_settlement`; do not retry a null foreground with `-FocusPolicy engine-output`; then the C7 checks and a real matrix; publish sanitized engine-scoped evidence; measure Q-024 |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `0dac301`; C4 probe/package `f2a2d72`; C5 `c08e3cd`; C6 `d914cca`; C6F/C7/C8 `598f3b9`; C9 `12bfab0`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; `598f3b9` package staged | Apply the `598f3b9` update/complete package (supersedes C4/C5/C6), run `Test-Environment.ps1` including the journal, matrix-reporting and overhead checks and the graphics gate, then the strict WGC/DXGI baseline and review `focus_settlement`; do not retry a null foreground with `-FocusPolicy engine-output`; then the C7 checks and a real matrix; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, now on `development`), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
+
+WIN-001-C9 diagnostic restart-stop classification (Copilot SDK agent S1, sole
+tracked writer, 2026-12-04) delivered implementation `12bfab0` on `development`
+from start `4d85108`; ignored artifacts stay in the isolated `artifacts/win001-c9-s1`
+directory. The accepted review (`artifacts/native-restart-review`) showed the WGC
+restart control aborting on the intentional toggle-off: `restart-stop-1` returned
+`false` while a fresh `status=0 error=0 hwnd=0` callback arrived 0.126 ms after the
+call started, and the probe's generic `Call` rejects every `false`. The probe now
+classifies that one stop with a pure `ActivateOutcome` gate instead of accepting
+`false` or rejecting it blindly: only `restart-stop-N` may return `false`, and
+acceptance additionally requires no native error, target identity, an allowed
+`ActiveTarget` precheck, an active pre-stop callback with QPC/sequence evidence, a
+first fresh disabled callback, an ordered tail with no contradictory late
+callback, and the actual arrival inside a bounded 5 s deadline. The pre-stop guard
+and status-sequence check run on the native STA in the same dispatch as
+`Native.Activate` (the sequence is re-read after the precheck journal write); a
+sequence change or callback-history overflow aborts before any item is accepted.
+Rejected classifications are journaled (`restart_stop_rejected`/
+`restart_start_rejected`) before the failure. `restart-apply` gains an explicit
+ownership check, and `restart-start` keeps the generic `false` rejection, requires
+a fresh active callback and the exact target foreground, then the ordinary
+`ActiveTarget` policy immediately with no settlement grace or relaxed foreground
+kind. Native thread error capture and the watchdog are unchanged. The journal
+reader now requires exactly two accepted, ordered stop/start pairs with focus and
+callback evidence and rejects missing, duplicate, unordered, rejected or paused
+`2 -> 1` evidence and any non-restart `false` `Activate`; 11 sanitized fixtures
+(`151` checks, 58 new). Checks: `147` probe (48 new), `151` journal, `46/46`
+launcher, `153` + `1396` telemetry, `4563` policy, `43` combined, `102` workload,
+`37` marker, `24` scripts parsed, `9` + `6` Python; `openls` and `probe` builds
+clean. Packages built from a clean `12bfab0` worktree with republished win-x64
+binaries: complete `312` files, ZIP SHA-256
+`f983d0a33dd3bdec0208c9907f5165b554f0c22a35e871467cfd79ccc848e874`; incremental
+update against exact base `598f3b9`, `49` files, SHA-256
+`46e61a66a9a0cfe97ce9e3fe4d2fc8176e8bdc84cf78f8a74579b03ecc60bf88` (overlay
+reproduced all `312` manifest hashes); staged uniquely as
+`win001-toolkit-c9-12bfab0` on the shared builds volume. No production
+`openls/*`, controller, ABI, capture, telemetry, policy, manifest or watchdog code
+changed; no bypass or DXGI trial was added; C9 has not run on Windows, so restart
+capability, teardown completion, adoption, continuity, output FPS and latency
+remain unverified. Handoff:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c9-diagnostic-restart-stop-classification-2026-12-04).
 
 WIN-001-C3 native probe foreground validation (Copilot SDK agent, 2026-12-04)
 delivered implementation `6aeb690` and package-source metadata `0dac301` on
