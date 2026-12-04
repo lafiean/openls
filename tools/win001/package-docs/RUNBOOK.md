@@ -437,6 +437,19 @@ counts, the 20/100/1000 sample rule for medians and percentiles, the
 automatic-only provisional expectation, and a child-process check that a rejected
 record set exits nonzero. `Test-Environment.ps1` runs the same checks.
 
+### Overhead launcher regression
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-OverheadChecks.ps1
+```
+
+`17` checks over `OverheadSupport.ps1`. They cover the workload-duration
+calculation and its bounds, the startup/settling/collection liveness guard,
+missing/malformed/partial/non-finite/negative/fractional collector summaries,
+short collection windows, collector exit codes and the missing-summary path. A
+failed check means the diagnostic overhead numbers must not be used.
+`Test-Environment.ps1` runs the same checks in a child process.
+
 ### Graphics smoke gate
 
 ```powershell

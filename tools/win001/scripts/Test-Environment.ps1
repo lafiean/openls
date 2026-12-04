@@ -136,6 +136,38 @@ try {
     Add-Failure "Telemetry matrix reporting regression checks could not run: $($_.Exception.Message)"
 }
 
+Write-Section 'Overhead launcher regression checks'
+$overheadChecks = $null
+try {
+    $hostExe = (Get-Process -Id $PID).Path
+    if (-not $hostExe) { throw 'Could not resolve the current PowerShell host path.' }
+    $overheadArguments = @('-NoProfile')
+    if ($env:OS -eq 'Windows_NT') { $overheadArguments += @('-ExecutionPolicy', 'Bypass') }
+    $overheadArguments += @('-File', (Join-Path $PSScriptRoot 'Test-OverheadChecks.ps1'))
+    $overheadResult = Invoke-ToolProcess -FilePath $hostExe -Arguments $overheadArguments `
+        -LogBase (Join-Path $run 'overhead-checks')
+    $overheadStdout = ''
+    if ($overheadResult.StdOut -and (Test-Path -LiteralPath $overheadResult.StdOut -PathType Leaf)) {
+        $overheadStdout = Get-Content -Raw -LiteralPath $overheadResult.StdOut
+    }
+    $overheadMatch = [regex]::Match($overheadStdout, 'Passed:\s*(\d+);\s*failed:\s*(\d+)')
+    $overheadChecks = [pscustomobject]@{
+        exitCode = $overheadResult.ExitCode
+        passed = if ($overheadMatch.Success) { [int]$overheadMatch.Groups[1].Value } else { $null }
+        failed = if ($overheadMatch.Success) { [int]$overheadMatch.Groups[2].Value } else { $null }
+        stdout = $overheadResult.StdOut
+        stderr = $overheadResult.StdErr
+    }
+    Write-JsonFile -Path (Join-Path $run 'overhead-checks.json') -Object $overheadChecks
+    if ($overheadResult.ExitCode -eq 0) {
+        Write-Pass "Overhead launcher checks passed ($($overheadChecks.passed) checks)."
+    } else {
+        Add-Failure "Overhead launcher checks failed (exit $($overheadResult.ExitCode)); see overhead-checks.stderr.txt."
+    }
+} catch {
+    Add-Failure "Overhead launcher regression checks could not run: $($_.Exception.Message)"
+}
+
 Write-Section 'Workload configuration and tool startup'
 $workloadExe = Join-Path $script:Win001Tools 'presentation-workload.exe'
 $config = Join-Path $script:Win001Configs 'session-baseline.json'
@@ -230,6 +262,7 @@ $summary = [pscustomobject]@{
     telemetryMatrixReportingChecks = if ($matrixReporting) {
         [pscustomobject]@{ passed = $matrixReporting.passed; failed = $matrixReporting.failed }
     } else { $null }
+    overheadChecks = $overheadChecks
     runDirectory = $run
     note = 'This verifies packaging/dependencies only. It is not Windows native capability or telemetry evidence.'
 }
