@@ -13,7 +13,9 @@ diagnostic restart-stop classification and strict reader fixtures, not executed 
 Windows; WIN-001-C10 adds a bounded diagnostic-only post-rejection observation
 and publishes complete/incremental packages from `48a1913` on `development`
 (delivery record `93849e3`; not executed on Windows; Windows telemetry delivery
-observations reported). Load: always (Tier 0).
+observations reported); PHASE4-S2 adds a shadow-only policy observer in `4a920f7`
+and a clean cross-published win-x64 application package, with no Windows/native
+execution). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -43,6 +45,31 @@ record:
 [C10 toolkit record](./reference/WIN001_TOOLKIT.md#win-001-c10-diagnostic-restart-focus-observation-2026-12-04).
 The C10 delivery owner has released tracked ownership. Windows behavior remains
 unverified; C9's local run informed the diagnostic only.
+
+## PHASE4-S2 shadow-only source and package
+
+The S1/S2 preparation patch (SHA-256
+`8c97e2f705b798b151007ac1cea2463efa2d6d6fb95065f12cbc762a528ca23b`) was
+reviewed and applied to `development` at `3bb2431`; the source commit is
+`4a920f7827f9d87473e2b7fa9f62c764d1107624`. It adds a policy-only `--fg-shadow`
+observer, while legacy `AutoFrameGen` remains enabled by default. Use
+`--no-auto-fg --fg-shadow` to exclude that separate automatic selector from
+controlled shadow observations; manual hotkey/native behavior remains unchanged.
+The shadow observer does not exercise the S1 `FrameGenController` or native
+actuator. Callback identity remains receipt-tagged and non-authoritative.
+
+Checks on macOS ARM64 with .NET SDK 11.0.100: 250 controller, 4563 policy, 43
+combined, 153 telemetry and 1396 delivery checks pass; clean Windows-target
+application build and `win-x64` publish pass with zero warnings/errors. The
+framework-dependent package is staged under the shared `OpenLS/builds/` path as
+`phase4-s2-shadow-4a920f7/` and `phase4-s2-shadow-4a920f7.zip`. ZIP SHA-256:
+`fa90801413a48c676f3b7d851e6f7fae9c3c0a37634367fe6c3af30b5079344b`;
+package manifest SHA-256:
+`569d5abb28390173d386b9be29704b592e14eeed2d64b5fee5840b280fb595a9`.
+The package contains no `Lossless.dll` or PDBs. These are managed build and
+packaging results only: it was not run on Windows and no native actuation occurred.
+The C10 all-project republish issue in `telemetry-latency` was not changed; this
+delivery built/published the application project only.
 
 ## Branch model as of 2026-12-03
 

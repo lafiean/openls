@@ -1305,3 +1305,46 @@ publication; ownership released after delivery. Starting commit
   Package delivery does not establish native focus, settings adoption, or capture
   continuity. Telemetry matrix and PresentMon follow-up are recorded separately
   in the toolkit record and are not C10 evidence.
+
+## PHASE4-S2 shadow-only S1/S2 integration: 2026-12-04
+
+- Owner: Copilot SDK agent, sole tracked writer. Starting branch/head:
+  `development` at `3bb243195c455cae6f480dead4e155e5966ee31e`.
+- Prepared patch base: `cbfd05ac16f8bd1af2d7cb29a8c9403355a8424a`;
+  patch SHA-256
+  `8c97e2f705b798b151007ac1cea2463efa2d6d6fb95065f12cbc762a528ca23b`.
+  `git apply --check` passed against the fetched `development` head before
+  applying. Implementation commit: `4a920f7827f9d87473e2b7fa9f62c764d1107624`.
+- Scope: add S1 portable controller contracts/tests and the independent S2
+  `ShadowPolicyController` / `ShadowPolicyHost`. The host does not instantiate
+  the S1 `FrameGenController`, dispatcher, actuator or pre-activation path.
+  No S3-S5, active mode, native submission, profile application or capture
+  lifecycle operation was added to shadow. `--fg-shadow` is additive;
+  `AutoFrameGen` remains enabled by default. Controlled shadow observations use
+  `--no-auto-fg --fg-shadow`; the manual hotkey is unchanged and remains capable
+  of native calls.
+- Callback safety: the host checks session epoch, target generation and HWND,
+  rejects future/error observations, cancels in-flight evaluation on boundary,
+  serializes evaluation and throttles changed decision lines. The callback
+  provides no originating PID, timestamp or session token. Receipt-time tagging
+  cannot distinguish delayed pre-boundary callbacks or same-HWND process reuse;
+  logs explicitly disclose this and remain non-authoritative.
+- Checks on macOS ARM64, .NET SDK 11.0.100: `250` deterministic controller
+  checks; `4563` policy; `43` combined telemetry/policy; `153` telemetry;
+  `1396` delivery checks. Clean Windows-target application build completed with
+  zero warnings/errors. A clean archive of the implementation commit was restored
+  and published for `win-x64` (`net10.0-windows`, framework-dependent), also with
+  zero warnings/errors. `git diff --check` passed.
+- Package: `OpenLS/builds/phase4-s2-shadow-4a920f7/` and
+  `OpenLS/builds/phase4-s2-shadow-4a920f7.zip`; 11 files including the app, MIT
+  license, README, provenance and manifest. No engine DLL or PDBs. ZIP SHA-256
+  `fa90801413a48c676f3b7d851e6f7fae9c3c0a37634367fe6c3af30b5079344b`;
+  manifest SHA-256
+  `569d5abb28390173d386b9be29704b592e14eeed2d64b5fee5840b280fb595a9`.
+- Limits: no Windows execution, native engine load/actuation, ETW runtime
+  validation, settings adoption or capture-continuity claim. This did not modify
+  the unrelated C10 `telemetry-latency` issue; only `openls` was built/published.
+  The pre-existing untracked `openls.code-workspace` was preserved.
+- Next action: implementation/package publication and ownership release are
+  recorded in the subsequent delivery handoff; any active-control/S3-S5 work
+  requires separate authorization and native identity/capability evidence.
