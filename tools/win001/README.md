@@ -9,6 +9,7 @@ instructions ship inside the package (`package-docs/START-HERE.md`), not here.
 |---|---|
 | `scripts/` | PowerShell 5.1-compatible launchers (environment, workload, native, telemetry, policy, overhead, results) |
 | `fixtures/journal/` | Sanitized probe JSONL/watchdog fixtures (real schema, synthetic identities) for the journal-reader regression |
+| `fixtures/telemetry-matrix/` | C5-shaped and edge-case response artifacts plus the reporting exit-status harness for the telemetry matrix reporting regression |
 | `configs/` | Controlled workload timelines |
 | `python/` | Workload present-summary utility and tests |
 | `package-docs/` | START-HERE / QUICK-START / RUNBOOK templates rendered into the package |

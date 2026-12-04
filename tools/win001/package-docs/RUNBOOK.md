@@ -424,6 +424,19 @@ The capability and baseline launchers fail a trial unless the journal is complet
 has no dropped/failure records and its session identity matches the run. A completed
 observation schedule is not adoption evidence.
 
+### Telemetry matrix reporting regression
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-TelemetryMatrixReporting.ps1
+```
+
+`126` checks over `fixtures\telemetry-matrix\`. They cover independent flush and
+buffer grouping, buffer-key presence, collection-exception and missing/unparsable
+response retention in every denominator, eligibility/measurement/unobserved
+counts, the 20/100/1000 sample rule for medians and percentiles, the
+automatic-only provisional expectation, and a child-process check that a rejected
+record set exits nonzero. `Test-Environment.ps1` runs the same checks.
+
 ### Graphics smoke gate
 
 ```powershell

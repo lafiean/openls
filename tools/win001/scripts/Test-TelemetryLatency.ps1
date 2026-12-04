@@ -12,6 +12,7 @@ param(
 )
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
+. (Join-Path $PSScriptRoot 'TelemetryMatrixReporting.ps1')
 
 Assert-WindowsHost
 Write-Section 'Telemetry delivery/drop-response matrix'
@@ -36,6 +37,15 @@ if ($IncludeBufferMatrix) {
 
 Write-Note "Jobs: $($jobs.Count); scenario: $Scenario; collector seconds: $Seconds; CPU load: $CpuLoad; GPU load: $GpuLoad."
 Write-Note ("Estimated duration: {0:N0} minutes. Ctrl+C stops the current run and leaves prior evidence intact." -f (($jobs.Count * ($Seconds + 8)) / 60))
+Write-Note 'Flush and buffer matrices are aggregated separately; buffer trials never enter a flush comparison.'
+
+function Format-MatrixMeasurement($Statistic, [string]$Label) {
+    if (-not $Statistic -or $Statistic.Count -eq 0) { return "$Label unavailable" }
+    if ($Statistic.MedianAvailable) {
+        return ("{0} min/med/max {1:N1}/{2:N1}/{3:N1} ms (n={4})" -f $Label, $Statistic.Minimum, $Statistic.Median, $Statistic.Maximum, $Statistic.Count)
+    }
+    return ("{0} min/obs-med/max {1:N1}/{2:N1}/{3:N1} ms (n={4}; median needs {5})" -f $Label, $Statistic.Minimum, $Statistic.ObservedMedian, $Statistic.Maximum, $Statistic.Count, 20)
+}
 
 $runs = New-Object System.Collections.Generic.List[object]
 $allOk = $true
@@ -45,155 +55,151 @@ foreach ($job in $jobs) {
     Write-Section ("Job {0}/{1}: flush={2}ms buffer={3}KB matrix={4} rep={5}" -f $index, $jobs.Count,
         $job.FlushMs, $job.BufferKb, $job.Matrix, $job.Repetition)
     $run = New-RunDirectory ("telemetry-{0}-f{1}-b{2}-r{3}" -f $job.Matrix, $job.FlushMs, $job.BufferKb, $job.Repetition)
+    $collection = $null
     try {
         $collection = Invoke-TelemetryCollection -RunDirectory $run -Scenario $Scenario -FlushMs $job.FlushMs `
             -BufferKb $job.BufferKb -Seconds $Seconds -ConfirmedDelayMs $ConfirmedDelayMs `
             -CpuLoad $CpuLoad -GpuLoad $GpuLoad -IncludeSteps
     } catch {
-        Write-Fail $_.Exception.Message
-        Write-JsonFile -Path (Join-Path $run 'result.json') -Object ([pscustomobject]@{
-                schema = 1; ok = $false; error = $_.Exception.Message; job = $job; runDirectory = $run
-            })
+        # Keep the failure in the run list so every denominator still shows the attempted job.
+        $failureMessage = $_.Exception.Message
+        Write-Fail $failureMessage
+        $failedRecord = New-TelemetryMatrixRunRecord -Matrix $job.Matrix -FlushMs $job.FlushMs -BufferKb $job.BufferKb `
+            -Repetition $job.Repetition -GateOk $false -ExitCode $null -ProvisionalAvailable $false -Stats $null `
+            -Measurement $null -CollectionError $failureMessage -RunDirectory $run -Csv $null
+        Add-Member -InputObject $failedRecord -NotePropertyName kind -NotePropertyValue 'telemetry-matrix-run'
+        Add-Member -InputObject $failedRecord -NotePropertyName scenario -NotePropertyValue $Scenario
+        Add-Member -InputObject $failedRecord -NotePropertyName error -NotePropertyValue $failureMessage
+        Write-JsonFile -Path (Join-Path $run 'result.json') -Object $failedRecord
+        $runs.Add($failedRecord)
         $allOk = $false
+        Start-Sleep -Milliseconds 500
         continue
     }
 
-    $stats = $collection.stats
-    $exitOk = ($collection.collector.ExitCode -eq 0)
-    $confirmedOk = ($stats -and $stats.ValidConfirmedRows -gt 0)
-    $healthy = ($stats -and $stats.HealthyRows -gt 0)
-    $provisionalAvailable = if ($stats) { $stats.ProvisionalAvailableRows -gt 0 } else { $false }
-    $provisionalModeOk = if ($job.FlushMs -eq 0) { -not $provisionalAvailable } else { $true }
-    $ok = ($exitOk -and $confirmedOk -and $healthy -and $provisionalModeOk)
-    if (-not $ok) { $allOk = $false }
+    $stats = Get-TelemetryProperty -Object $collection -Name 'stats'
+    $collector = Get-TelemetryProperty -Object $collection -Name 'collector'
+    $exitCode = Get-TelemetryProperty -Object $collector -Name 'ExitCode'
+    $csv = Get-TelemetryProperty -Object $collection -Name 'csv'
+    $responsesPath = $null
+    if ($csv) { $responsesPath = $csv + '.responses.json' }
+    $measurement = Read-TelemetryMatrixResponse -Responses (Get-TelemetryProperty -Object $collection -Name 'responses') `
+        -ResponsesPath $responsesPath
 
-    $fastDrop = New-Object System.Collections.Generic.List[double]
-    $fastRecovery = New-Object System.Collections.Generic.List[double]
-    $confirmedDrop = New-Object System.Collections.Generic.List[double]
-    $confirmedRecovery = New-Object System.Collections.Generic.List[double]
-    if ($collection.responses -and $collection.responses.PSObject.Properties['Trials']) {
-        foreach ($trial in @($collection.responses.Trials)) {
-            $isDrop = [bool]$trial.Below
-            if ([bool]$trial.FastEligible -and $null -ne $trial.FastMilliseconds) {
-                if ($isDrop) { $fastDrop.Add([double]$trial.FastMilliseconds) } else { $fastRecovery.Add([double]$trial.FastMilliseconds) }
-            }
-            if ([bool]$trial.ConfirmedEligible -and $null -ne $trial.ConfirmedMilliseconds) {
-                if ($isDrop) { $confirmedDrop.Add([double]$trial.ConfirmedMilliseconds) } else { $confirmedRecovery.Add([double]$trial.ConfirmedMilliseconds) }
-            }
-        }
+    $validConfirmedRows = [int](0 + (Get-TelemetryProperty -Object $stats -Name 'ValidConfirmedRows'))
+    $healthyRows = [int](0 + (Get-TelemetryProperty -Object $stats -Name 'HealthyRows'))
+    $provisionalAvailableRows = [int](0 + (Get-TelemetryProperty -Object $stats -Name 'ProvisionalAvailableRows'))
+    $healthy = ($healthyRows -gt 0)
+    $provisionalAvailable = ($provisionalAvailableRows -gt 0)
+    $provisionalModeOk = $true
+    if ($job.FlushMs -eq 0) { $provisionalModeOk = (-not $provisionalAvailable) }
+    $gateOk = (($exitCode -eq 0) -and ($validConfirmedRows -gt 0) -and $healthy -and $provisionalModeOk)
+
+    $record = New-TelemetryMatrixRunRecord -Matrix $job.Matrix -FlushMs $job.FlushMs -BufferKb $job.BufferKb `
+        -Repetition $job.Repetition -GateOk $gateOk -ExitCode $exitCode -ProvisionalAvailable $provisionalAvailable `
+        -Stats $stats -Measurement $measurement -CollectionError '' -RunDirectory $run -Csv $csv
+    if (-not $record.ok) { $allOk = $false }
+
+    Add-Member -InputObject $record -NotePropertyName kind -NotePropertyValue 'telemetry-matrix-run'
+    Add-Member -InputObject $record -NotePropertyName scenario -NotePropertyValue $Scenario
+    Add-Member -InputObject $record -NotePropertyName confirmedDelayMs -NotePropertyValue $ConfirmedDelayMs
+    Add-Member -InputObject $record -NotePropertyName provisionalModeOk -NotePropertyValue $provisionalModeOk
+    Add-Member -InputObject $record -NotePropertyName measurement -NotePropertyValue $measurement
+    Add-Member -InputObject $record -NotePropertyName responses -NotePropertyValue (Get-TelemetryProperty -Object $collection -Name 'responses')
+    Add-Member -InputObject $record -NotePropertyName summary -NotePropertyValue (Get-TelemetryProperty -Object $collection -Name 'summary')
+    Add-Member -InputObject $record -NotePropertyName confirmedRate -NotePropertyValue (Get-TelemetryProperty -Object $collection -Name 'confirmedRate')
+    Add-Member -InputObject $record -NotePropertyName provisionalRate -NotePropertyValue (Get-TelemetryProperty -Object $collection -Name 'provisionalRate')
+    Add-Member -InputObject $record -NotePropertyName workloadPresentSummary -NotePropertyValue (Get-TelemetryProperty -Object $collection -Name 'workloadPresentSummary')
+    Add-Member -InputObject $record -NotePropertyName note -NotePropertyValue 'Response is marker-to-telemetry-threshold, not native actuation. Failed and exception jobs stay in the denominator.'
+    Write-JsonFile -Path (Join-Path $run 'result.json') -Object $record
+    $runs.Add($record)
+
+    $healthText = 'unavailable'
+    $healthValues = @((Get-TelemetryProperty -Object $stats -Name 'HealthValues') | Where-Object { $_ })
+    if ($healthValues.Count -gt 0) { $healthText = $healthValues -join ',' }
+    $state = 'FAIL'
+    if ($record.ok) { $state = 'PASS' }
+    Write-Note ("{0} exit={1} health={2} validConfirmed={3} provisionalAvailable={4} trials={5} fast eligible/measured={6}/{7} confirmed eligible/measured={8}/{9}" -f
+        $state, $exitCode, $healthText, $validConfirmedRows, $provisionalAvailable,
+        $record.trialsTotal, $record.fastEligible, $record.fastMeasured, $record.confirmedEligible, $record.confirmedMeasured)
+    Write-Note ("     {0}; {1}" -f
+        (Format-MatrixMeasurement (Get-TelemetrySampleStatistics -Values $record.fastDropMs) 'fast drop'),
+        (Format-MatrixMeasurement (Get-TelemetrySampleStatistics -Values $record.confirmedDropMs) 'confirmed drop'))
+    foreach ($problem in @($record.problems)) {
+        if ($problem) { Write-Warn ("problem: " + $problem) }
     }
-
-    $result = [pscustomobject]@{
-        schema = 1
-        kind = 'telemetry-matrix-run'
-        ok = $ok
-        matrix = $job.Matrix
-        flushMs = $job.FlushMs
-        bufferKb = $job.BufferKb
-        repetition = $job.Repetition
-        scenario = $Scenario
-        exitCode = $collection.collector.ExitCode
-        stats = $stats
-        confirmedRate = $collection.confirmedRate
-        provisionalRate = $collection.provisionalRate
-        provisionalAvailable = $provisionalAvailable
-        provisionalModeOk = $provisionalModeOk
-        fastDropMs = @($fastDrop)
-        fastRecoveryMs = @($fastRecovery)
-        confirmedDropMs = @($confirmedDrop)
-        confirmedRecoveryMs = @($confirmedRecovery)
-        summary = $collection.summary
-        responses = $collection.responses
-        csv = $collection.csv
-        workloadPresentSummary = $collection.workloadPresentSummary
-        runDirectory = $run
-        note = 'Response is marker-to-telemetry-threshold, not native actuation. Keep failed trials in the denominator.'
-    }
-    Write-JsonFile -Path (Join-Path $run 'result.json') -Object $result
-    $runs.Add($result)
-
-    $healthText = if ($stats) { $stats.HealthValues -join ',' } else { 'unavailable' }
-    $state = if ($ok) { 'PASS' } else { 'FAIL' }
-    Write-Note ("$state exit={0} health={1} validConfirmed={2} provisionalAvailable={3} fastDrop={4} confirmedDrop={5}" -f
-        $collection.collector.ExitCode, $healthText, $(if ($stats) { $stats.ValidConfirmedRows } else { 0 }),
-        $provisionalAvailable, (@($fastDrop) -join '/'), (@($confirmedDrop) -join '/'))
-    if ($job.FlushMs -ne 0 -and -not $provisionalAvailable) {
-        Write-Warn 'Provisional data was unavailable for this explicit-flush run; check delivery/loss health.'
+    if ($gateOk -and -not $record.measurementAvailable) {
+        Write-Warn 'Response evidence was unavailable, so this run is not counted as passing.'
     }
     Start-Sleep -Milliseconds 500
 }
 
-function Aggregate-ByFlush($Items) {
-    $output = @()
-    foreach ($group in ($Items | Group-Object { $_.flushMs } | Sort-Object { [int]$_.Name })) {
-        $entries = @($group.Group)
-        $fastDrop = @($entries | ForEach-Object { $_.fastDropMs } | Where-Object { $null -ne $_ })
-        $fastRecovery = @($entries | ForEach-Object { $_.fastRecoveryMs } | Where-Object { $null -ne $_ })
-        $confirmedDrop = @($entries | ForEach-Object { $_.confirmedDropMs } | Where-Object { $null -ne $_ })
-        $confirmedRecovery = @($entries | ForEach-Object { $_.confirmedRecoveryMs } | Where-Object { $null -ne $_ })
-        $output += [pscustomobject]@{
-            flushMs = [int]$group.Name
-            runs = $entries.Count
-            passed = @($entries | Where-Object { $_.ok }).Count
-            fastDrop = Get-Statistics -Values $fastDrop
-            fastRecovery = Get-Statistics -Values $fastRecovery
-            confirmedDrop = Get-Statistics -Values $confirmedDrop
-            confirmedRecovery = Get-Statistics -Values $confirmedRecovery
-        }
+$report = $null
+try {
+    $report = Invoke-TelemetryMatrixReport -Runs $runs -Scenario $Scenario -ConfirmedDelayMs $ConfirmedDelayMs `
+        -Seconds $Seconds -CpuLoad $CpuLoad -GpuLoad $GpuLoad -TotalJobs $jobs.Count
+} catch {
+    $reportingMessage = $_.Exception.Message
+    Write-Fail ("Matrix reporting failed: " + $reportingMessage)
+    try {
+        Write-JsonFile -Path (Join-Path $script:Win001Results 'telemetry-matrix-reporting-error.json') -Object ([pscustomobject]@{
+                schema = 2
+                kind = 'telemetry-matrix-reporting-error'
+                atUtc = (Get-Date).ToUniversalTime().ToString('o')
+                error = $reportingMessage
+                totalJobs = $jobs.Count
+                collectedRuns = $runs.Count
+            })
+    } catch {
+        Write-Warn 'Could not write the reporting-error artifact.'
     }
-    return $output
+    exit 1
 }
 
-$summary = [pscustomobject]@{
-    schema = 1
-    kind = 'telemetry-delivery-matrix'
-    atUtc = (Get-Date).ToUniversalTime().ToString('o')
-    scenario = $Scenario
-    confirmedDelayMs = $ConfirmedDelayMs
-    seconds = $Seconds
-    cpuLoad = $CpuLoad
-    gpuLoad = $GpuLoad
-    jobs = $jobs.Count
-    completedRuns = $runs.Count
-    failedRuns = @($runs | Where-Object { -not $_.ok }).Count
-    byFlush = @(Aggregate-ByFlush $runs)
-    byBuffer = @(Aggregate-ByFlush @($runs | Where-Object { $_.matrix -eq 'buffer' }))
-    runs = @($runs | ForEach-Object {
-            [pscustomobject]@{
-                matrix = $_.matrix; flushMs = $_.flushMs; bufferKb = $_.bufferKb; repetition = $_.repetition
-                ok = $_.ok; exitCode = $_.exitCode; provisionalAvailable = $_.provisionalAvailable
-                validConfirmedRows = if ($_.stats) { $_.stats.ValidConfirmedRows } else { 0 }
-                fastDropMs = $_.fastDropMs; fastRecoveryMs = $_.fastRecoveryMs
-                confirmedDropMs = $_.confirmedDropMs; confirmedRecoveryMs = $_.confirmedRecoveryMs
-                runDirectory = $_.runDirectory
-            }
-        })
-    measurementSeparations = @(
-        'event-to-callback, callback-to-queue, consumption-to-publication and publication-to-read are separate diagnostics',
-        'marker-to-threshold includes delivery plus averaging, window coverage and evaluation cadence',
-        'native actuation is not measured or performed by this toolkit'
-    )
-    note = 'Percentiles require sufficient samples (20 median, 100 p95, 1000 p99). Null means insufficient evidence.'
+if (-not $report.Ok) {
+    Write-Fail ('Matrix reporting rejected the collected records: ' + ($report.Errors -join ', '))
+    try {
+        Write-JsonFile -Path (Join-Path $script:Win001Results 'telemetry-matrix-reporting-error.json') -Object ([pscustomobject]@{
+                schema = 2
+                kind = 'telemetry-matrix-reporting-error'
+                atUtc = (Get-Date).ToUniversalTime().ToString('o')
+                errors = $report.Errors
+                totalJobs = $jobs.Count
+                collectedRuns = $runs.Count
+                summary = $report.Summary
+            })
+    } catch {
+        Write-Warn 'Could not write the reporting-error artifact.'
+    }
+    exit 1
 }
+
+$summary = $report.Summary
 Write-JsonFile -Path (Join-Path $script:Win001Results 'telemetry-matrix-latest.json') -Object $summary
 
 Write-Section 'Matrix summary'
-foreach ($entry in $summary.byFlush) {
-    $fast = if ($entry.fastDrop.Count -gt 0) { '{0:N1}/{1:N1}/{2:N1} ms (n={3})' -f $entry.fastDrop.Minimum, $entry.fastDrop.Median, $entry.fastDrop.Maximum, $entry.fastDrop.Count } else { 'unavailable' }
-    $conf = if ($entry.confirmedDrop.Count -gt 0) { '{0:N1}/{1:N1}/{2:N1} ms (n={3})' -f $entry.confirmedDrop.Minimum, $entry.confirmedDrop.Median, $entry.confirmedDrop.Maximum, $entry.confirmedDrop.Count } else { 'unavailable' }
-    Write-Note ("flush {0,3}ms  runs {1}/{2} pass  fast drop min/med/max {3}  confirmed drop min/med/max {4}" -f
-        $entry.flushMs, $entry.passed, $entry.runs, $fast, $conf)
+foreach ($entry in @($summary.byFlush)) {
+    Write-Note ("flush {0,3}ms  runs {1}/{2} pass  fast eligible/measured {3}/{4}  {5}  {6}" -f
+        $entry.flushMs, $entry.passed, $entry.runs, $entry.fastEligible, $entry.fastMeasured,
+        (Format-MatrixMeasurement $entry.fastDrop 'fast drop'),
+        (Format-MatrixMeasurement $entry.confirmedDrop 'confirmed drop'))
 }
-if ($summary.byBuffer.Count -gt 0) {
-    Write-Note 'Buffer matrix (20 ms flush):'
-    foreach ($entry in $summary.byBuffer) {
-        Write-Note ("  buffer {0,2}KB  runs {1}/{2} pass" -f $entry.bufferKb, $entry.passed, $entry.runs)
+if (@($summary.byBuffer).Count -gt 0) {
+    Write-Note 'Buffer matrix (20 ms flush; buffer trials are not part of the flush comparison):'
+    foreach ($entry in @($summary.byBuffer)) {
+        Write-Note ("  buffer {0,2}KB  runs {1}/{2} pass  fast eligible/measured {3}/{4}  {5}" -f
+            $entry.bufferKb, $entry.passed, $entry.runs, $entry.fastEligible, $entry.fastMeasured,
+            (Format-MatrixMeasurement $entry.fastDrop 'fast drop'))
     }
 }
+foreach ($warning in @($report.Warnings)) {
+    if ($warning) { Write-Warn $warning }
+}
 Write-Note ("Matrix summary: {0}" -f (Join-Path $script:Win001Results 'telemetry-matrix-latest.json'))
-if ($allOk) {
-    Write-Pass 'All matrix runs completed with healthy confirmed telemetry and expected provisional mode.'
+Write-Note 'Medians need 20 samples, p95 100 and p99 1000; smaller samples are descriptive only and are never labelled as percentiles.'
+if ($allOk -and $summary.failedRuns -eq 0) {
+    Write-Pass 'All matrix runs completed with healthy confirmed telemetry, expected provisional mode and usable response evidence.'
     exit 0
 }
-Write-Fail 'At least one matrix run failed. Keep it in the denominator and locate the failing stage before accepting defaults.'
+Write-Fail 'At least one matrix run or reporting step failed. Keep it in the denominator and locate the failing stage before accepting defaults.'
 exit 1

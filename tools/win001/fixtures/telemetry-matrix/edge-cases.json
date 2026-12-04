@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "kind": "c7-telemetry-matrix-fixture",
+  "provenance": "Synthetic. No Windows run produced these records. They encode the artifact states the reporting layer must keep distinct: automatic-only provisional mode, a collection exception, missing/unparsable/invalid response artifacts, malformed and inconsistent trials, an unobserved trial, and a marker/trial count mismatch.",
+  "matrixJobCount": 11,
+  "runs": [
+    {
+      "id": "flush-0-r1",
+      "matrix": "flush",
+      "flushMs": 0,
+      "bufferKb": 64,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": false,
+      "stats": { "ValidConfirmedRows": 800, "HealthyRows": 800, "ProvisionalAvailableRows": 0 },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          { "Time": 1000, "Below": true, "Threshold": 45, "FastEligible": false, "ConfirmedEligible": true, "FastMilliseconds": null, "ConfirmedMilliseconds": 1300.0 },
+          { "Time": 2000, "Below": false, "Threshold": 50, "FastEligible": false, "ConfirmedEligible": true, "FastMilliseconds": null, "ConfirmedMilliseconds": 1400.0 }
+        ]
+      }
+    },
+    {
+      "id": "flush-0-r2",
+      "matrix": "flush",
+      "flushMs": 0,
+      "bufferKb": 64,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": false,
+      "stats": { "ValidConfirmedRows": 800, "HealthyRows": 800, "ProvisionalAvailableRows": 0 },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          { "Time": 1000, "Below": true, "Threshold": 45, "FastEligible": false, "ConfirmedEligible": true, "FastMilliseconds": null, "ConfirmedMilliseconds": 1310.0 },
+          { "Time": 2000, "Below": false, "Threshold": 50, "FastEligible": false, "ConfirmedEligible": true, "FastMilliseconds": null, "ConfirmedMilliseconds": 1410.0 }
+        ]
+      }
+    },
+    {
+      "id": "flush-20-collection-exception",
+      "matrix": "flush",
+      "flushMs": 20,
+      "bufferKb": 64,
+      "repetition": 1,
+      "exitCode": null,
+      "gateOk": false,
+      "provisionalAvailable": false,
+      "stats": null,
+      "responsesState": "missing",
+      "collectionError": "collector start failed",
+      "responses": null
+    },
+    {
+      "id": "flush-20-missing-responses",
+      "matrix": "flush",
+      "flushMs": 20,
+      "bufferKb": 64,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "missing",
+      "responses": null
+    },
+    {
+      "id": "flush-20-unparsable-responses",
+      "matrix": "flush",
+      "flushMs": 20,
+      "bufferKb": 64,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "unparsable",
+      "responses": null
+    },
+    {
+      "id": "buffer-16-invalid-shape",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 16,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "invalid-shape",
+      "responses": { "Markers": 2, "FastObserved": 2, "ConfirmedObserved": 2 }
+    },
+    {
+      "id": "buffer-16-malformed-trial",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 16,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 1,
+        "ConfirmedObserved": 1,
+        "Trials": [
+          { "Time": 1000, "Below": true, "Threshold": 45, "FastEligible": true, "ConfirmedEligible": true, "FastMilliseconds": 90.0, "ConfirmedMilliseconds": 1350.0 },
+          { "Time": 2000, "Below": false, "Threshold": 50, "FastEligible": true, "ConfirmedEligible": true, "FastMilliseconds": 95.0 }
+        ]
+      }
+    },
+    {
+      "id": "buffer-16-inconsistent-trial",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 16,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 1,
+        "FastObserved": 0,
+        "ConfirmedObserved": 1,
+        "Trials": [
+          { "Time": 1000, "Below": true, "Threshold": 45, "FastEligible": false, "ConfirmedEligible": true, "FastMilliseconds": 90.0, "ConfirmedMilliseconds": 1350.0 }
+        ]
+      }
+    },
+    {
+      "id": "buffer-32-unobserved-trial",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 32,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 1,
+        "ConfirmedObserved": 1,
+        "Trials": [
+          { "Time": 1000, "Below": true, "Threshold": 45, "FastEligible": true, "ConfirmedEligible": true, "FastMilliseconds": 88.0, "ConfirmedMilliseconds": 1360.0 },
+          { "Time": 2000, "Below": false, "Threshold": 50, "FastEligible": null, "ConfirmedEligible": null, "FastMilliseconds": null, "ConfirmedMilliseconds": null }
+        ]
+      }
+    },
+    {
+      "id": "buffer-32-marker-mismatch",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 32,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 3,
+        "FastObserved": 1,
+        "ConfirmedObserved": 1,
+        "Trials": [
+          { "Time": 1000, "Below": true, "Threshold": 45, "FastEligible": true, "ConfirmedEligible": true, "FastMilliseconds": 92.0, "ConfirmedMilliseconds": 1340.0 }
+        ]
+      }
+    },
+    {
+      "id": "buffer-32-observed-mismatch",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 32,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": { "ValidConfirmedRows": 700, "HealthyRows": 800, "ProvisionalAvailableRows": 800 },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 1,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          { "Time": 1000, "Below": true, "Threshold": 45, "FastEligible": true, "ConfirmedEligible": true, "FastMilliseconds": 92.0, "ConfirmedMilliseconds": 1340.0 },
+          { "Time": 2000, "Below": false, "Threshold": 50, "FastEligible": true, "ConfirmedEligible": true, "FastMilliseconds": 96.0, "ConfirmedMilliseconds": 1440.0 }
+        ]
+      }
+    }
+  ]
+}

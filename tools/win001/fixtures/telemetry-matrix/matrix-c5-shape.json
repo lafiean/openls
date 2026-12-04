@@ -1,0 +1,869 @@
+{
+  "schema": 1,
+  "kind": "c7-telemetry-matrix-fixture",
+  "provenance": "Response values transcribed from the ignored C5 Windows evidence (artifacts/win001-evidence/c08e3cd, package source c08e3cd). Run directories, timestamps, host identities and QPC values were replaced. The original evidence remains authoritative; this fixture exists only to make the reporting regression reproducible without private data.",
+  "matrixJobCount": 21,
+  "runs": [
+    {
+      "id": "flush-f10-b64-r1",
+      "matrix": "flush",
+      "flushMs": 10,
+      "bufferKb": 64,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 791,
+        "HealthyRows": 900,
+        "ProvisionalAvailableRows": 829
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 101.141,
+            "ConfirmedMilliseconds": 1405.9368
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 246.1907,
+            "ConfirmedMilliseconds": 1504.9482
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f10-b64-r2",
+      "matrix": "flush",
+      "flushMs": 10,
+      "bufferKb": 64,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 801,
+        "HealthyRows": 908,
+        "ProvisionalAvailableRows": 832
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 91.6683,
+            "ConfirmedMilliseconds": 1388.6166
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 252.0924,
+            "ConfirmedMilliseconds": 1482.2791
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f10-b64-r3",
+      "matrix": "flush",
+      "flushMs": 10,
+      "bufferKb": 64,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 804,
+        "HealthyRows": 910,
+        "ProvisionalAvailableRows": 832
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 119.287,
+            "ConfirmedMilliseconds": 1361.1596
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 234.6983,
+            "ConfirmedMilliseconds": 1463.3145
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f20-b64-r1",
+      "matrix": "flush",
+      "flushMs": 20,
+      "bufferKb": 64,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 814,
+        "HealthyRows": 916,
+        "ProvisionalAvailableRows": 839
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 80.3917,
+            "ConfirmedMilliseconds": 1353.9373
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 269.9407,
+            "ConfirmedMilliseconds": 1459.8113
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f20-b64-r2",
+      "matrix": "flush",
+      "flushMs": 20,
+      "bufferKb": 64,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 811,
+        "HealthyRows": 916,
+        "ProvisionalAvailableRows": 842
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 78.4076,
+            "ConfirmedMilliseconds": 1355.4187
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 244.5209,
+            "ConfirmedMilliseconds": 1467.875
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f20-b64-r3",
+      "matrix": "flush",
+      "flushMs": 20,
+      "bufferKb": 64,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 803,
+        "HealthyRows": 908,
+        "ProvisionalAvailableRows": 832
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 98.8927,
+            "ConfirmedMilliseconds": 1359.8113
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 243.0106,
+            "ConfirmedMilliseconds": 1470.9509
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f50-b64-r1",
+      "matrix": "flush",
+      "flushMs": 50,
+      "bufferKb": 64,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 805,
+        "HealthyRows": 913,
+        "ProvisionalAvailableRows": 137
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1347.5162
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1461.4283
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f50-b64-r2",
+      "matrix": "flush",
+      "flushMs": 50,
+      "bufferKb": 64,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 799,
+        "HealthyRows": 903,
+        "ProvisionalAvailableRows": 107
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1346.235
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1474.6609
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f50-b64-r3",
+      "matrix": "flush",
+      "flushMs": 50,
+      "bufferKb": 64,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 812,
+        "HealthyRows": 916,
+        "ProvisionalAvailableRows": 176
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1444.1229
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1443.447
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f100-b64-r1",
+      "matrix": "flush",
+      "flushMs": 100,
+      "bufferKb": 64,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": false,
+      "stats": {
+        "ValidConfirmedRows": 799,
+        "HealthyRows": 903,
+        "ProvisionalAvailableRows": 0
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1343.7024
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1451.803
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f100-b64-r2",
+      "matrix": "flush",
+      "flushMs": 100,
+      "bufferKb": 64,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": false,
+      "stats": {
+        "ValidConfirmedRows": 794,
+        "HealthyRows": 901,
+        "ProvisionalAvailableRows": 0
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1356.6063
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1472.3565
+          }
+        ]
+      }
+    },
+    {
+      "id": "flush-f100-b64-r3",
+      "matrix": "flush",
+      "flushMs": 100,
+      "bufferKb": 64,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": false,
+      "stats": {
+        "ValidConfirmedRows": 798,
+        "HealthyRows": 902,
+        "ProvisionalAvailableRows": 0
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 0,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1350.3634
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": false,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": null,
+            "ConfirmedMilliseconds": 1473.5856
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b4-r1",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 4,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 803,
+        "HealthyRows": 909,
+        "ProvisionalAvailableRows": 832
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 94.3815,
+            "ConfirmedMilliseconds": 1356.4852
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 264.6792,
+            "ConfirmedMilliseconds": 1457.8589
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b4-r2",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 4,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 807,
+        "HealthyRows": 911,
+        "ProvisionalAvailableRows": 837
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 94.9643,
+            "ConfirmedMilliseconds": 1437.0767
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 283.4968,
+            "ConfirmedMilliseconds": 1452.7806
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b4-r3",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 4,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 798,
+        "HealthyRows": 902,
+        "ProvisionalAvailableRows": 827
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 82.2188,
+            "ConfirmedMilliseconds": 1351.7295
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 262.5121,
+            "ConfirmedMilliseconds": 1453.1075
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b16-r1",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 16,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 805,
+        "HealthyRows": 909,
+        "ProvisionalAvailableRows": 835
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 96.5002,
+            "ConfirmedMilliseconds": 1362.623
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 267.1104,
+            "ConfirmedMilliseconds": 1463.6542
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b16-r2",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 16,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 806,
+        "HealthyRows": 908,
+        "ProvisionalAvailableRows": 830
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 92.4665,
+            "ConfirmedMilliseconds": 1358.8661
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 244.6629,
+            "ConfirmedMilliseconds": 1474.8702
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b16-r3",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 16,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 794,
+        "HealthyRows": 900,
+        "ProvisionalAvailableRows": 832
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 121.2849,
+            "ConfirmedMilliseconds": 1356.1821
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 250.7656,
+            "ConfirmedMilliseconds": 1472.2664
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b32-r1",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 32,
+      "repetition": 1,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 799,
+        "HealthyRows": 907,
+        "ProvisionalAvailableRows": 834
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 95.6554,
+            "ConfirmedMilliseconds": 1360.5666
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 250.7982,
+            "ConfirmedMilliseconds": 1474.0495
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b32-r2",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 32,
+      "repetition": 2,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 803,
+        "HealthyRows": 905,
+        "ProvisionalAvailableRows": 829
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 92.3928,
+            "ConfirmedMilliseconds": 1362.9446
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 238.6018,
+            "ConfirmedMilliseconds": 1471.5841
+          }
+        ]
+      }
+    },
+    {
+      "id": "buffer-f20-b32-r3",
+      "matrix": "buffer",
+      "flushMs": 20,
+      "bufferKb": 32,
+      "repetition": 3,
+      "exitCode": 0,
+      "gateOk": true,
+      "provisionalAvailable": true,
+      "stats": {
+        "ValidConfirmedRows": 801,
+        "HealthyRows": 902,
+        "ProvisionalAvailableRows": 829
+      },
+      "responsesState": "present",
+      "responses": {
+        "Markers": 2,
+        "FastObserved": 2,
+        "ConfirmedObserved": 2,
+        "Trials": [
+          {
+            "Time": 72400000000,
+            "Below": true,
+            "Threshold": 45,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 83.5815,
+            "ConfirmedMilliseconds": 1344.0626
+          },
+          {
+            "Time": 72450000000,
+            "Below": false,
+            "Threshold": 50,
+            "FastEligible": true,
+            "ConfirmedEligible": true,
+            "FastMilliseconds": 242.6636,
+            "ConfirmedMilliseconds": 1465.5133
+          }
+        ]
+      }
+    }
+  ]
+}

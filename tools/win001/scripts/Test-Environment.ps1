@@ -118,6 +118,24 @@ try {
     Add-Failure "Journal reader regression checks could not run: $($_.Exception.Message)"
 }
 
+Write-Section 'Telemetry matrix reporting regression checks'
+. (Join-Path $PSScriptRoot 'TelemetryMatrixReporting.ps1')
+. (Join-Path $PSScriptRoot 'TelemetryMatrixReportingChecks.ps1')
+$matrixReporting = $null
+try {
+    $matrixReporting = Invoke-TelemetryMatrixReportingChecks
+    Write-JsonFile -Path (Join-Path $run 'telemetry-matrix-reporting-checks.json') -Object $matrixReporting
+    if ($matrixReporting.failed -eq 0) {
+        Write-Pass "Telemetry matrix reporting checks passed ($($matrixReporting.passed) checks)."
+    } else {
+        foreach ($check in @($matrixReporting.checks | Where-Object { -not $_.passed })) {
+            Add-Failure "Telemetry matrix reporting check failed: $($check.name) $($check.detail)"
+        }
+    }
+} catch {
+    Add-Failure "Telemetry matrix reporting regression checks could not run: $($_.Exception.Message)"
+}
+
 Write-Section 'Workload configuration and tool startup'
 $workloadExe = Join-Path $script:Win001Tools 'presentation-workload.exe'
 $config = Join-Path $script:Win001Configs 'session-baseline.json'
@@ -208,6 +226,9 @@ $summary = [pscustomobject]@{
     graphicsSmokeRequested = [bool]$RunGraphicsSmoke
     journalReaderChecks = if ($journalReader) {
         [pscustomobject]@{ passed = $journalReader.passed; failed = $journalReader.failed }
+    } else { $null }
+    telemetryMatrixReportingChecks = if ($matrixReporting) {
+        [pscustomobject]@{ passed = $matrixReporting.passed; failed = $matrixReporting.failed }
     } else { $null }
     runDirectory = $run
     note = 'This verifies packaging/dependencies only. It is not Windows native capability or telemetry evidence.'
