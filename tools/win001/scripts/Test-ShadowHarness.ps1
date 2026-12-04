@@ -63,7 +63,7 @@ try {
         $activation = Get-ShadowActivationCallback -Summary $summary -ExpectedHwnd 0x1A2B3C40
         if (-not $activation) { throw 'Stable 45 fixture has no activation callback.' }
         $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 `
-            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20 -AfterIndex (@($summary.Decisions)[0].Index)
         if (-not $sequence.Ok) { throw ($sequence.Problems -join '; ') }
         Assert-Equal 'terminal epoch' 2 $sequence.ActivationEpoch
         Assert-Equal 'terminal mode' 'Generating' $sequence.Terminal.PolicyMode
@@ -82,7 +82,7 @@ try {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'stable60.log')
         Assert-Equal 'decision count' 4 $summary.DecisionCount
         $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable60' -ExpectedHwnd 0x1A2B3C40 `
-            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20 -AfterIndex (@($summary.Decisions)[0].Index)
         if (-not $sequence.Ok) { throw ($sequence.Problems -join '; ') }
         Assert-Equal 'terminal reason' 'NativeSufficient' $sequence.Terminal.PolicyReason
         Assert-Equal 'terminal request' 'none' $sequence.Terminal.RequestedOutputFps
@@ -93,7 +93,7 @@ try {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'drop-recovery.log')
         Assert-Equal 'decision count' 6 $summary.DecisionCount
         $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'drop-recovery' -ExpectedHwnd 0x1A2B3C40 `
-            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20 -AfterIndex (@($summary.Decisions)[0].Index)
         if (-not $sequence.Ok) { throw ($sequence.Problems -join '; ') }
         if ($null -eq $sequence.BaselineDecision -or $null -eq $sequence.DropDecision -or $null -eq $sequence.RecoveryDecision) {
             throw 'Drop/recovery ordered decisions were not all identified.'
@@ -142,21 +142,21 @@ try {
     Add-Check 'A Running decision targeting another window fails closed' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'wrong-decision-target.log')
         $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable60' -ExpectedHwnd 0x1A2B3C40 `
-            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20 -AfterIndex (@($summary.Decisions)[0].Index)
         if ($sequence.Ok) { throw 'A decision targeting another HWND was accepted.' }
         Assert-Contains 'problems' 'every Running decision targets the workload' @($sequence.Problems)
     }
     Add-Check 'Incorrect stable45 policy evidence fails closed' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'incorrect-policy.log')
         $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 `
-            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20 -AfterIndex (@($summary.Decisions)[0].Index)
         if ($sequence.Ok) { throw 'A NativeSufficient decision was accepted for the stable45 terminal requirement.' }
         Assert-Contains 'problems' 'terminal decision observed' @($sequence.Problems)
     }
     Add-Check 'Generation before the minimum dwell fails closed' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'early-generation.log')
         $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 `
-            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20 -AfterIndex (@($summary.Decisions)[0].Index)
         if ($sequence.Ok) { throw 'Generation before the 20s dwell was accepted.' }
         Assert-Contains 'problems' 'generation respects the minimum dwell' @($sequence.Problems)
     }

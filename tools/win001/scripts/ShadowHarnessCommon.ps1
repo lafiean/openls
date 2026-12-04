@@ -479,7 +479,8 @@ function Test-ShadowScenarioDecisionSequence {
         [Parameter(Mandatory = $true)][ValidateSet('stable45', 'stable60', 'drop-recovery')][string]$Scenario,
         [int64]$ExpectedHwnd = 0,
         [double]$ExpectedTargetFps = 60,
-        [double]$MinimumDwellSeconds = 20
+        [double]$MinimumDwellSeconds = 20,
+        [int]$AfterIndex = 0
     )
     $checks = New-Object System.Collections.ArrayList
     $problems = New-Object System.Collections.ArrayList
@@ -489,7 +490,7 @@ function Test-ShadowScenarioDecisionSequence {
         if (-not $Ok) { [void]$problems.Add(($Name + ': ' + $Detail)) }
     }
 
-    $activation = Get-ShadowActivationCallback -Summary $Summary -ExpectedHwnd $ExpectedHwnd
+    $activation = Get-ShadowActivationCallback -Summary $Summary -ExpectedHwnd $ExpectedHwnd -AfterIndex $AfterIndex
     & $add 'post-activation anchor callback' ($null -ne $activation) 'no matching activation callback was observed'
     $decisionResult = [pscustomobject]@{
         Ok = $false
@@ -517,7 +518,11 @@ function Test-ShadowScenarioDecisionSequence {
     }
 
     $decisionResult.ActivationSeconds = Get-ShadowLineTimestampSeconds $activation.Raw
-    $post = @($Summary.Decisions | Where-Object { $_.Index -gt $activation.Index })
+    # A concurrent evaluation can log a decision between the native SetTarget call
+    # and the [cb] line. Anchor by the activation-request index when supplied so a
+    # semantically post-activation decision is not discarded by log ordering.
+    $anchorIndex = if ($AfterIndex -gt 0) { $AfterIndex } else { $activation.Index }
+    $post = @($Summary.Decisions | Where-Object { $_.Index -gt $anchorIndex })
     $decisionResult.PostActivationDecisions = $post.Count
     & $add 'post-activation decisions' ($post.Count -gt 0) 'no fg-shadow decision was logged after the activation callback'
 
@@ -533,7 +538,7 @@ function Test-ShadowScenarioDecisionSequence {
     $activationEpoch = 0
     if ($epochs.Count -gt 0) { $activationEpoch = [int64]($epochs | Select-Object -First 1) }
     $decisionResult.ActivationEpoch = $activationEpoch
-    $preDecisions = @($Summary.Decisions | Where-Object { $_.Index -lt $activation.Index })
+    $preDecisions = @($Summary.Decisions | Where-Object { $_.Index -lt $anchorIndex })
     $preEpochs = @($preDecisions | ForEach-Object { $_.Epoch } | Sort-Object -Unique)
     $epochAdvanced = $true
     if ($preEpochs.Count -gt 0) {

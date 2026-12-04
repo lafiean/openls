@@ -538,7 +538,7 @@ foreach ($definition in $definitionList) {
 
             $firstRunning = Wait-ShadowProbe {
                 $summary = Get-ShadowLogSummary $stdout
-                return (Get-ShadowFirstRunningDecision -Summary $summary -ExpectedHwnd $workload.Hwnd -AfterIndex $activationIndex)
+                return (Get-ShadowFirstRunningDecision -Summary $summary -ExpectedHwnd $workload.Hwnd -AfterIndex $preActivationLineCount)
             } $DecisionTimeoutSeconds
             $checks['postActivationRunningSeen'] = ($null -ne $firstRunning)
             if (-not $firstRunning) { throw 'No post-activation Running decision was logged within the bounded deadline.' }
@@ -549,20 +549,23 @@ foreach ($definition in $definitionList) {
             $decisionAcceptance = Wait-ShadowProbe {
                 $summary = Get-ShadowLogSummary $stdout
                 $acceptance = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario $definition.Name `
-                    -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds
+                    -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds `
+                    -AfterIndex $preActivationLineCount
                 if ($acceptance.Ok) { return $acceptance }
                 return $null
             } $TerminalTimeoutSeconds
             if (-not $decisionAcceptance) {
                 $decisionAcceptance = Test-ShadowScenarioDecisionSequence -Summary (Get-ShadowLogSummary $stdout) `
-                    -Scenario $definition.Name -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds
+                    -Scenario $definition.Name -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds `
+                    -AfterIndex $preActivationLineCount
                 throw ('The ordered terminal decision was not established within the bounded deadline: ' + (@($decisionAcceptance.Problems) -join '; '))
             }
             $terminalObservedUtc = (Get-Date).ToUniversalTime().ToString('o')
             Write-Note ('Terminal decision established; holding {0}s to require the terminal state beyond the one-second log throttle.' -f $PostTerminalHoldSeconds)
             Start-Sleep -Seconds $PostTerminalHoldSeconds
             $decisionAcceptance = Test-ShadowScenarioDecisionSequence -Summary (Get-ShadowLogSummary $stdout) `
-                -Scenario $definition.Name -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds
+                -Scenario $definition.Name -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds `
+                -AfterIndex $preActivationLineCount
             if (-not $decisionAcceptance.Ok) {
                 throw ('The terminal decision did not persist through the post-terminal hold: ' + (@($decisionAcceptance.Problems) -join '; '))
             }
