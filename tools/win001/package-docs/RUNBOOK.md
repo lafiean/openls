@@ -328,10 +328,10 @@ a desired decision as engine behavior, and do not infer adoption.
 
 This is a separate harness for the self-contained `4a920f7` application package.
 It always runs the app with an explicit engine path, `--capture wgc`,
-`--no-auto-fg`, `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25` and
-`--fg-band 5`. The packet's 480 Hz virtual display is intentional (VibeShine
-transfer); never change display mode, resolution, refresh or the virtual display
-configuration for this harness.
+`--no-auto-fg`, `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25`,
+`--fg-band 5` and `--fps-line 1000`. The packet's 480 Hz virtual display is
+intentional (VibeShine transfer); never change display mode, resolution, refresh
+or the virtual display configuration for this harness.
 
 ```powershell
 # Deterministic parser/fixture/package checks; no Windows or native execution.
@@ -344,22 +344,36 @@ configuration for this harness.
   -Capture wgc -Scenario all
 ```
 
-The harness runs stable 45 FPS, stable 60 FPS and 60 -> 20 -> 60 FPS drop/recovery
-scenarios with bounded startup, activation, decision, manual-stop, scenario and
-shutdown deadlines. For each run it verifies the workload foreground HWND and
-owner PID, the activation callback HWND/PID, a shadow decision targeting that
-HWND, and a manual-stop `status=0` callback. The only native activation is the
-existing hotkey path, sent synthetically while the controlled workload is
-foreground.
+The deterministic checks must report `Passed: 36; failed: 0`. The harness runs
+stable 45 FPS, stable 60 FPS and 60 -> 20 -> 60 FPS drop/recovery scenarios. Every
+config ends in a marked hold segment; the harness never waits for workload exit
+before the manual stop. For each run it verifies the workload foreground HWND and
+owner PID, the policy-only/submission-disabled/legacy-disabled startup markers,
+the activation callback HWND/PID, ordered post-activation Running decisions that
+target the workload, the scenario terminal evidence, and a new manual-stop
+`status=0` callback followed by a changed-epoch `Stopped/UserStopped` decision
+with no later Running decision.
+
+Terminal evidence uses the app's default 20s dwell (the harness does not pass
+`--fg-dwell`). Stable45 must reach `Generating/Generating` with
+`requestedOutputFps=60.0` after at least 20s; stable60 must reach
+`Bypassed/NativeSufficient` with `none`; drop/recovery must show baseline
+`NativeSufficient`, a `BelowNativeFloor` or `ProvisionalProtection` drop, then
+recovered `NativeSufficient`. Intermediate averaging, throttle-coalesced reasons
+and protective precedence are allowed; do not require one exact intermediate
+sequence. The 60.0 request is hypothetical: it is not a 1.33x multiplier,
+adoption, output-FPS or latency result.
 
 A result is shadow evidence only. It records `adoption=Unknown`,
 `nativeSubmission=NotAttempted` and `outputFpsInference=NotAttempted`; output FPS,
 engine adoption, capture continuity and input latency are not inferred. The
-package manifest must cover the expected self-contained source; when a ZIP is
-available, pass `-PackageArchive` to verify the published SHA-256. Keep every run
-directory, including failures. Graceful shutdown is attempted only for a distinct
-owned main window; otherwise forced termination after manual stop is recorded, not
-called clean.
+result keeps `schedule` separate from `policyAcceptance` and records `--fps-line`
+present-rate context without treating it as output-FPS acceptance. The package
+manifest must cover the expected self-contained source; when a ZIP is available,
+pass `-PackageArchive` to verify the published SHA-256. Keep every run directory,
+including failures. Graceful shutdown is attempted only for a distinct owned main
+window; otherwise forced termination after manual stop is recorded, not called
+clean.
 
 ## 8. Diagnostic overhead
 

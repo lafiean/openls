@@ -16,21 +16,21 @@ function Get-ShadowScenarioCatalog {
             Config = 'shadow-stable-45.json'
             PlannedFps = 45.0
             RequiresPacingGate = $true
-            Description = 'Stable 45 FPS workload: below the 60 target but above the 25 floor.'
+            Description = 'Stable 45 FPS workload held long enough for the 20s dwell and a bounded manual stop.'
         }
         stable60 = [pscustomobject]@{
             Name = 'stable60'
             Config = 'shadow-stable-60.json'
             PlannedFps = 60.0
             RequiresPacingGate = $true
-            Description = 'Stable 60 FPS workload: at the 60 target.'
+            Description = 'Stable 60 FPS workload at the target, held long enough for a bounded manual stop.'
         }
         'drop-recovery' = [pscustomobject]@{
             Name = 'drop-recovery'
             Config = 'shadow-drop-recovery.json'
             PlannedFps = $null
             RequiresPacingGate = $false
-            Description = '60 FPS baseline, deliberate drop to 20 FPS (below the 25 floor), then recovery to 60 FPS.'
+            Description = '60 FPS baseline, deliberate drop to 20 FPS below the floor, then recovery to 60 FPS and a hold through the bounded manual stop.'
         }
     }
 }
@@ -66,7 +66,8 @@ function Get-ShadowOpenLsArguments {
         '--fg-shadow',
         '--fg-target', $TargetFps.ToString('0.###', $invariant),
         '--fg-threshold', $FloorFps.ToString('0.###', $invariant),
-        '--fg-band', $BandFps.ToString('0.###', $invariant)
+        '--fg-band', $BandFps.ToString('0.###', $invariant),
+        '--fps-line', '1000'
     )
 }
 
@@ -96,6 +97,7 @@ function Get-ShadowLogSummary([string]$Path) {
     $callbacks = New-Object System.Collections.ArrayList
     $decisions = New-Object System.Collections.ArrayList
     $fpsLines = New-Object System.Collections.ArrayList
+    $fpsReadings = New-Object System.Collections.ArrayList
 
     $summary = [pscustomobject]@{
         Available = $false
@@ -109,9 +111,14 @@ function Get-ShadowLogSummary([string]$Path) {
         EtwProblem = $false
         ShadowStarted = $false
         ShadowRecording = $false
+        ShadowSubmissionDisabled = $false
+        LegacyAutoFgDisabled = $false
+        LegacyAutoFgEnabled = $false
         HotkeyRegistered = $false
         ActivationRequested = $false
         DeactivationRequested = $false
+        DeactivationIndex = 0
+        OffIndex = 0
         ScalingSeen = $false
         OffSeen = $false
         ShutdownStarted = $false
@@ -136,6 +143,7 @@ function Get-ShadowLogSummary([string]$Path) {
         DecisionTargets = @()
         FpsLineCount = 0
         FpsLines = @()
+        FpsReadings = @()
         Problems = @()
         Note = 'Shadow logs are hypothetical policy decisions only. adoption=Unknown and nativeSubmission=NotAttempted are required; output FPS and adoption are never inferred here.'
     }
@@ -168,11 +176,14 @@ function Get-ShadowLogSummary([string]$Path) {
         elseif ($line -match 'FPS: ') { $summary.EtwProblem = $true }
         if ($line -match 'fg-shadow: policy-only observer started') { $summary.ShadowStarted = $true }
         if ($line -match 'fg-shadow: records hypothetical policy decisions only') { $summary.ShadowRecording = $true }
+        if ($line -match 'fg-shadow: native capability is unknown, submission is disabled, adoption remains unknown') { $summary.ShadowSubmissionDisabled = $true }
+        if ($line -match 'fg-shadow: legacy AutoFrameGen remains disabled') { $summary.LegacyAutoFgDisabled = $true }
+        if ($line -match 'fg-shadow: legacy AutoFrameGen remains enabled') { $summary.LegacyAutoFgEnabled = $true }
         if ($line -match 'hotkey engine:') { $summary.HotkeyRegistered = $true }
         if ($line -match 'applying DEFAULT profile') { $summary.ActivationRequested = $true }
-        if ($line -match '^\[[^\]]+\] deactivating$') { $summary.DeactivationRequested = $true }
+        if ($line -match '^\[[^\]]+\] deactivating$') { $summary.DeactivationRequested = $true; $summary.DeactivationIndex = $index }
         if ($line -match 'SCALING ') { $summary.ScalingSeen = $true }
-        if ($line -match '^\[[^\]]+\] off$') { $summary.OffSeen = $true }
+        if ($line -match '^\[[^\]]+\] off$') { $summary.OffSeen = $true; $summary.OffIndex = $index }
         if ($line -match 'shutting down \(') { $summary.ShutdownStarted = $true }
         if ($line -match 'fg-shadow: worker did not stop') { $summary.ShutdownProblem = $true }
         if ($line -match 'fg-shadow: evaluation rejected|fg-shadow: evaluation failed') { $summary.EvaluationProblem = $true }
@@ -233,6 +244,24 @@ function Get-ShadowLogSummary([string]$Path) {
 
         if ($line -match '^\[[^\]]+\] native .* \| output .* \| ') {
             [void]$fpsLines.Add($line)
+            if ($line -match '^\[[^\]]+\] native (?<native>n/a|-?\d+(?:\.\d+)?) fps \((?<process>[^()]*) (?<pid>\d+)\) \| output (?<output>n/a|-?\d+(?:\.\d+)?) fps \| (?<mode>.*) \| eff (?<eff>\S+) \| telemetry (?<telemetry>\S+)$') {
+                $fpsPid = [int]$Matches['pid']
+                $fpsNative = $null
+                if ($Matches['native'] -ne 'n/a') { $fpsNative = [double]::Parse($Matches['native'], [Globalization.CultureInfo]::InvariantCulture) }
+                $fpsOutput = $null
+                if ($Matches['output'] -ne 'n/a') { $fpsOutput = [double]::Parse($Matches['output'], [Globalization.CultureInfo]::InvariantCulture) }
+                [void]$fpsReadings.Add([pscustomobject]@{
+                        Index = $index
+                        Native = $fpsNative
+                        Output = $fpsOutput
+                        Pid = $fpsPid
+                        Process = $Matches['process']
+                        Mode = $Matches['mode']
+                        EffectiveRatio = $Matches['eff']
+                        Telemetry = $Matches['telemetry']
+                        Raw = $line
+                    })
+            }
         }
     }
 
@@ -258,6 +287,7 @@ function Get-ShadowLogSummary([string]$Path) {
     }
     $summary.FpsLines = @($fpsLines.ToArray())
     $summary.FpsLineCount = $fpsLines.Count
+    $summary.FpsReadings = @($fpsReadings.ToArray())
     $summary.Problems = @($problems.ToArray())
     return $summary
 }
@@ -284,6 +314,8 @@ function Test-ShadowEvidence {
     & $add 'ETW telemetry started' ([bool]$Summary.EtwStarted) 'FPS: ETW collection started line was not observed'
     & $add 'shadow observer started' ([bool]$Summary.ShadowStarted) 'fg-shadow observer start line was not observed'
     & $add 'shadow recording enabled' ([bool]$Summary.ShadowRecording) 'fg-shadow recording line was not observed'
+    & $add 'shadow native submission disabled' ([bool]$Summary.ShadowSubmissionDisabled) 'fg-shadow submission-disabled startup line was not observed'
+    & $add 'legacy AutoFrameGen disabled' ([bool]$Summary.LegacyAutoFgDisabled) 'fg-shadow legacy AutoFrameGen disabled line was not observed'
     & $add 'no ETW startup problem' (-not [bool]$Summary.EtwProblem) 'an FPS startup/error line was observed'
     & $add 'no core crash' (-not [bool]$Summary.CoreCrash) 'a core crash or callback error line was observed'
     & $add 'no evaluation failure' (-not [bool]$Summary.EvaluationProblem) 'fg-shadow evaluation rejected/failed line was observed'
@@ -353,6 +385,355 @@ function Test-ShadowEvidence {
         Problems = @($problems.ToArray())
         ActivationCallback = $activation
         ManualStopCallback = $manualStop
+    }
+}
+
+function Get-ShadowLineTimestampSeconds([string]$Line) {
+    if ($Line -match '^\[(?<hour>\d{2}):(?<minute>\d{2}):(?<second>\d{2})\.(?<millis>\d{3})\]') {
+        return ([double]$Matches['hour'] * 3600.0 + [double]$Matches['minute'] * 60.0 +
+            [double]$Matches['second'] + ([double]$Matches['millis'] / 1000.0))
+    }
+    return $null
+}
+
+function Get-ShadowElapsedSeconds([double]$From, [double]$To) {
+    $elapsed = $To - $From
+    while ($elapsed -lt 0) { $elapsed += 86400.0 }
+    return $elapsed
+}
+
+function Test-ShadowFpsToken([string]$Value, [double]$Expected, [double]$Tolerance = 0.05) {
+    if ([string]::IsNullOrWhiteSpace($Value) -or $Value -eq 'none') { return $false }
+    $parsed = 0.0
+    if (-not [double]::TryParse($Value, [Globalization.NumberStyles]::Float,
+            [Globalization.CultureInfo]::InvariantCulture, [ref]$parsed)) { return $false }
+    return ([Math]::Abs($parsed - $Expected) -le $Tolerance)
+}
+
+function Get-ShadowActivationCallback {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [int64]$ExpectedHwnd = 0,
+        [int]$AfterIndex = 0
+    )
+    foreach ($callback in @($Summary.ActivationCallbacks)) {
+        if ($callback.Index -le $AfterIndex) { continue }
+        if ($ExpectedHwnd -gt 0 -and [int64]$callback.Hwnd -ne $ExpectedHwnd) { continue }
+        if ($callback.Error -ne 0) { continue }
+        return $callback
+    }
+    return $null
+}
+
+function Get-ShadowStopCallbackAfter {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [int]$AfterIndex = 0
+    )
+    foreach ($callback in @($Summary.StopCallbacks)) {
+        if ($callback.Index -gt $AfterIndex) { return $callback }
+    }
+    return $null
+}
+
+function Get-ShadowFirstRunningDecision {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [int64]$ExpectedHwnd = 0,
+        [int]$AfterIndex = 0
+    )
+    foreach ($decision in @($Summary.Decisions)) {
+        if ($decision.Index -le $AfterIndex) { continue }
+        if ($decision.Intent -ne 'Running') { continue }
+        if ($ExpectedHwnd -gt 0 -and ($null -eq $decision.TargetHwnd -or [int64]$decision.TargetHwnd -ne $ExpectedHwnd)) { continue }
+        return $decision
+    }
+    return $null
+}
+
+function Test-ShadowScenarioTerminalDecision {
+    param(
+        [Parameter(Mandatory = $true)]$Decision,
+        [Parameter(Mandatory = $true)][ValidateSet('stable45', 'stable60', 'drop-recovery')][string]$Scenario,
+        [double]$ExpectedTargetFps = 60
+    )
+    if ($Decision.Intent -ne 'Running') { return $false }
+    if ($Scenario -eq 'stable45') {
+        return ($Decision.PolicyMode -eq 'Generating' -and $Decision.PolicyReason -eq 'Generating' -and
+            (Test-ShadowFpsToken $Decision.RequestedOutputFps $ExpectedTargetFps) -and $Decision.Suitable -eq 'True')
+    }
+    return ($Decision.PolicyMode -eq 'Bypassed' -and $Decision.PolicyReason -eq 'NativeSufficient' -and
+        $Decision.RequestedOutputFps -eq 'none' -and $Decision.Suitable -eq 'True')
+}
+
+function Test-ShadowDropDecision {
+    param([Parameter(Mandatory = $true)]$Decision)
+    if ($Decision.Intent -ne 'Running') { return $false }
+    if ($Decision.PolicyMode -ne 'Bypassed' -or $Decision.RequestedOutputFps -ne 'none') { return $false }
+    return ($Decision.PolicyReason -eq 'BelowNativeFloor' -or $Decision.PolicyReason -eq 'ProvisionalProtection')
+}
+
+function Test-ShadowScenarioDecisionSequence {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [Parameter(Mandatory = $true)][ValidateSet('stable45', 'stable60', 'drop-recovery')][string]$Scenario,
+        [int64]$ExpectedHwnd = 0,
+        [double]$ExpectedTargetFps = 60,
+        [double]$MinimumDwellSeconds = 20
+    )
+    $checks = New-Object System.Collections.ArrayList
+    $problems = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Name, [bool]$Ok, [string]$Detail)
+        [void]$checks.Add([pscustomobject]@{ Name = $Name; Passed = $Ok; Detail = $Detail })
+        if (-not $Ok) { [void]$problems.Add(($Name + ': ' + $Detail)) }
+    }
+
+    $activation = Get-ShadowActivationCallback -Summary $Summary -ExpectedHwnd $ExpectedHwnd
+    & $add 'post-activation anchor callback' ($null -ne $activation) 'no matching activation callback was observed'
+    $decisionResult = [pscustomobject]@{
+        Ok = $false
+        Scenario = $Scenario
+        Activation = $activation
+        ActivationIndex = if ($activation) { $activation.Index } else { 0 }
+        ActivationEpoch = 0
+        ActivationSeconds = $null
+        PostActivationDecisions = 0
+        RunningDecisions = 0
+        Terminal = $null
+        TerminalIndex = 0
+        TerminalElapsedSeconds = $null
+        BaselineDecision = $null
+        DropDecision = $null
+        RecoveryDecision = $null
+        Checks = @()
+        Problems = @()
+    }
+    if (-not $activation) {
+        & $add 'post-activation decisions' $false 'cannot evaluate decisions without an activation callback'
+        $decisionResult.Checks = @($checks.ToArray())
+        $decisionResult.Problems = @($problems.ToArray())
+        return $decisionResult
+    }
+
+    $decisionResult.ActivationSeconds = Get-ShadowLineTimestampSeconds $activation.Raw
+    $post = @($Summary.Decisions | Where-Object { $_.Index -gt $activation.Index })
+    $decisionResult.PostActivationDecisions = $post.Count
+    & $add 'post-activation decisions' ($post.Count -gt 0) 'no fg-shadow decision was logged after the activation callback'
+
+    $running = @($post | Where-Object { $_.Intent -eq 'Running' })
+    $decisionResult.RunningDecisions = $running.Count
+    & $add 'post-activation Running decisions' ($running.Count -gt 0) 'no Running decision was logged after activation'
+
+    $wrongTarget = @($running | Where-Object { $null -eq $_.TargetHwnd -or [int64]$_.TargetHwnd -ne $ExpectedHwnd })
+    & $add 'every Running decision targets the workload' ($wrongTarget.Count -eq 0) (("observed targets: " + (@($running | ForEach-Object { $_.Target }) -join ',')))
+
+    $epochs = @($running | ForEach-Object { $_.Epoch } | Sort-Object -Unique)
+    & $add 'single activation session epoch' ($epochs.Count -le 1) (("observed epochs: " + ($epochs -join ',')))
+    $activationEpoch = 0
+    if ($epochs.Count -gt 0) { $activationEpoch = [int64]($epochs | Select-Object -First 1) }
+    $decisionResult.ActivationEpoch = $activationEpoch
+    $preDecisions = @($Summary.Decisions | Where-Object { $_.Index -lt $activation.Index })
+    $preEpochs = @($preDecisions | ForEach-Object { $_.Epoch } | Sort-Object -Unique)
+    $epochAdvanced = $true
+    if ($preEpochs.Count -gt 0) {
+        $maxPre = [int64]($preEpochs | Select-Object -Last 1)
+        $epochAdvanced = ($epochs.Count -gt 0 -and $activationEpoch -gt $maxPre)
+    }
+    & $add 'activation advanced the session epoch' $epochAdvanced ("activation epoch " + $activationEpoch)
+
+    $badRequests = @($post | Where-Object {
+            $_.RequestedOutputFps -ne 'none' -and -not (Test-ShadowFpsToken $_.RequestedOutputFps $ExpectedTargetFps)
+        })
+    & $add 'requests are the target estimate or none' ($badRequests.Count -eq 0) (("observed requests: " + (@($post | ForEach-Object { $_.RequestedOutputFps } | Sort-Object -Unique) -join ',')))
+
+    $terminal = $null
+    if ($Scenario -eq 'stable45' -or $Scenario -eq 'stable60') {
+        $terminalMatches = @($post | Where-Object { Test-ShadowScenarioTerminalDecision -Decision $_ -Scenario $Scenario -ExpectedTargetFps $ExpectedTargetFps })
+        $terminal = $terminalMatches | Select-Object -First 1
+        & $add 'terminal decision observed' ($null -ne $terminal) ('no terminal ' + $Scenario + ' decision was observed')
+        if ($terminal) {
+            $decisionResult.Terminal = $terminal
+            $decisionResult.TerminalIndex = $terminal.Index
+            $terminalSeconds = Get-ShadowLineTimestampSeconds $terminal.Raw
+            if ($null -ne $terminalSeconds -and $null -ne $decisionResult.ActivationSeconds) {
+                $decisionResult.TerminalElapsedSeconds = [Math]::Round((Get-ShadowElapsedSeconds $decisionResult.ActivationSeconds $terminalSeconds), 3)
+            }
+        }
+    } else {
+        $nativeSufficient = @($post | Where-Object { Test-ShadowScenarioTerminalDecision -Decision $_ -Scenario 'drop-recovery' -ExpectedTargetFps $ExpectedTargetFps })
+        $baseline = $nativeSufficient | Select-Object -First 1
+        & $add 'baseline NativeSufficient decision' ($null -ne $baseline) 'no NativeSufficient decision was observed at the 60 FPS baseline'
+        if ($baseline) {
+            $decisionResult.BaselineDecision = $baseline
+            $drop = $post | Where-Object { $_.Index -gt $baseline.Index -and (Test-ShadowDropDecision $_) } | Select-Object -First 1
+            & $add 'drop protective decision' ($null -ne $drop) 'no BelowNativeFloor/ProvisionalProtection decision was observed after the baseline'
+            if ($drop) {
+                $decisionResult.DropDecision = $drop
+                $recovery = $nativeSufficient | Where-Object { $_.Index -gt $drop.Index } | Select-Object -First 1
+                & $add 'recovered NativeSufficient decision' ($null -ne $recovery) 'native sufficiency did not return after the drop'
+                if ($recovery) {
+                    $decisionResult.RecoveryDecision = $recovery
+                    $decisionResult.Terminal = $recovery
+                    $decisionResult.TerminalIndex = $recovery.Index
+                }
+            }
+        }
+    }
+
+    $generating = @($post | Where-Object { $_.PolicyMode -eq 'Generating' })
+    if ($generating.Count -gt 0) {
+        $early = @($generating | Where-Object {
+                $stamp = Get-ShadowLineTimestampSeconds $_.Raw
+                $null -ne $stamp -and $null -ne $decisionResult.ActivationSeconds -and
+                (Get-ShadowElapsedSeconds $decisionResult.ActivationSeconds $stamp) -lt ($MinimumDwellSeconds - 0.05)
+            })
+        & $add 'generation respects the minimum dwell after activation' ($early.Count -eq 0) (("Generation appeared before " + $MinimumDwellSeconds + "s from activation"))
+    }
+    if ($Scenario -eq 'stable45' -and $null -ne $decisionResult.TerminalElapsedSeconds) {
+        & $add 'terminal generation observed after the minimum dwell' ($decisionResult.TerminalElapsedSeconds -ge ($MinimumDwellSeconds - 0.05)) (("terminal elapsed " + $decisionResult.TerminalElapsedSeconds + "s"))
+    }
+
+    $decisionResult.Ok = ($problems.Count -eq 0)
+    $decisionResult.Checks = @($checks.ToArray())
+    $decisionResult.Problems = @($problems.ToArray())
+    return $decisionResult
+}
+
+function Test-ShadowStopSequence {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [int64]$ExpectedHwnd = 0,
+        [int]$ActivationIndex = 0,
+        [int]$StopRequestIndex = 0,
+        [long]$ActivationEpoch = 0
+    )
+    $checks = New-Object System.Collections.ArrayList
+    $problems = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Name, [bool]$Ok, [string]$Detail)
+        [void]$checks.Add([pscustomobject]@{ Name = $Name; Passed = $Ok; Detail = $Detail })
+        if (-not $Ok) { [void]$problems.Add(($Name + ': ' + $Detail)) }
+    }
+
+    $result = [pscustomobject]@{
+        Ok = $false
+        StopCallback = $null
+        StopDecision = $null
+        StopDecisionIndex = 0
+        StopEpoch = 0
+        EpochChanged = $false
+        LateRunning = @()
+        LateActivation = @()
+        Checks = @()
+        Problems = @()
+    }
+
+    $activation = $null
+    foreach ($candidate in @($Summary.ActivationCallbacks)) {
+        if ($candidate.Index -eq $ActivationIndex) { $activation = $candidate; break }
+    }
+    if ($null -eq $activation -and $ActivationIndex -le 0) {
+        $activation = Get-ShadowActivationCallback -Summary $Summary -ExpectedHwnd $ExpectedHwnd
+        if ($activation) { $ActivationIndex = $activation.Index }
+    }
+    & $add 'activation callback present' ($null -ne $activation) 'activation callback was not found for the stop sequence'
+    & $add 'stop request precedes the stop evidence' ($StopRequestIndex -gt 0) 'no stop-request boundary was supplied'
+
+    $earlyStops = @($Summary.StopCallbacks | Where-Object { $_.Index -gt $ActivationIndex -and $_.Index -lt $StopRequestIndex })
+    & $add 'no stop callback before the manual stop request' ($earlyStops.Count -eq 0) (("early status=0 indexes: " + (@($earlyStops | ForEach-Object { $_.Index }) -join ',')))
+
+    $stopCallback = Get-ShadowStopCallbackAfter -Summary $Summary -AfterIndex $StopRequestIndex
+    $result.StopCallback = $stopCallback
+    & $add 'new manual-stop callback observed' ($null -ne $stopCallback) 'no status=0 callback was logged after the stop request'
+    if ($stopCallback) {
+        & $add 'manual-stop callback err=0' ($stopCallback.Error -eq 0) ("err=" + $stopCallback.Error)
+    }
+
+    $postBoundary = @($Summary.Decisions | Where-Object { $_.Index -gt $StopRequestIndex })
+    $stopped = $postBoundary | Where-Object {
+        $_.Intent -eq 'Stopped' -and $_.PolicyMode -eq 'Stopped' -and $_.PolicyReason -eq 'UserStopped' -and
+        $_.RequestedOutputFps -eq 'none' -and ($ActivationEpoch -le 0 -or $_.Epoch -gt $ActivationEpoch)
+    } | Select-Object -First 1
+    $result.StopDecision = $stopped
+    & $add 'post-stop Stopped/UserStopped decision observed' ($null -ne $stopped) 'no Stopped/UserStopped decision with a changed epoch was logged after the stop request'
+    if ($stopped) {
+        $result.StopDecisionIndex = $stopped.Index
+        $result.StopEpoch = $stopped.Epoch
+        $result.EpochChanged = ($ActivationEpoch -gt 0 -and $stopped.Epoch -gt $ActivationEpoch)
+        & $add 'post-stop session epoch changed' $result.EpochChanged ("activation epoch " + $ActivationEpoch + ", stop epoch " + $stopped.Epoch)
+        $lateRunning = @($Summary.Decisions | Where-Object { $_.Index -gt $stopped.Index -and $_.Intent -eq 'Running' })
+        $result.LateRunning = $lateRunning
+        & $add 'no Running decision after Stopped' ($lateRunning.Count -eq 0) (("later Running indexes: " + (@($lateRunning | ForEach-Object { $_.Index }) -join ',')))
+        $lateActivation = @($Summary.ActivationCallbacks | Where-Object { $_.Index -gt $stopped.Index })
+        $result.LateActivation = $lateActivation
+        & $add 'no activation callback after Stopped' ($lateActivation.Count -eq 0) (("later status=1/2 indexes: " + (@($lateActivation | ForEach-Object { $_.Index }) -join ',')))
+    }
+    $postBoundaryRunning = @($Summary.Decisions | Where-Object { $_.Index -gt $StopRequestIndex -and $_.Intent -eq 'Running' -and $_.Epoch -gt $ActivationEpoch })
+    & $add 'no post-boundary Running decision' ($postBoundaryRunning.Count -eq 0) (("post-boundary Running indexes: " + (@($postBoundaryRunning | ForEach-Object { $_.Index }) -join ',')))
+
+    $result.Ok = ($problems.Count -eq 0)
+    $result.Checks = @($checks.ToArray())
+    $result.Problems = @($problems.ToArray())
+    return $result
+}
+
+function Get-ShadowFpsLineEvidence {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [int]$ActivationIndex = 0,
+        [int]$ExpectedPid = 0
+    )
+    $readings = @($Summary.FpsReadings | Where-Object { $_.Index -gt $ActivationIndex })
+    if ($ExpectedPid -gt 0) { $readings = @($readings | Where-Object { $_.Pid -eq $ExpectedPid }) }
+    $nativeValues = @($readings | Where-Object { $null -ne $_.Native } | ForEach-Object { [double]$_.Native })
+    $outputValues = @($readings | Where-Object { $null -ne $_.Output } | ForEach-Object { [double]$_.Output })
+    $nativeMin = $null
+    $nativeMax = $null
+    $outputMin = $null
+    $outputMax = $null
+    if ($nativeValues.Count -gt 0) {
+        $nativeMin = ($nativeValues | Measure-Object -Minimum).Minimum
+        $nativeMax = ($nativeValues | Measure-Object -Maximum).Maximum
+    }
+    if ($outputValues.Count -gt 0) {
+        $outputMin = ($outputValues | Measure-Object -Minimum).Minimum
+        $outputMax = ($outputValues | Measure-Object -Maximum).Maximum
+    }
+    return [pscustomobject]@{
+        Available = ($readings.Count -gt 0)
+        Count = $readings.Count
+        ExpectedPid = $ExpectedPid
+        NativeMin = $nativeMin
+        NativeMax = $nativeMax
+        OutputMin = $outputMin
+        OutputMax = $outputMax
+        Readings = $readings
+        Note = 'Native and output values are process present-rate estimates from --fps-line. Output includes all output presentations, not only synthetic frames. They are contextual evidence, not adoption, output-FPS acceptance or input-latency proof.'
+    }
+}
+
+function Get-ShadowWorkloadTimeline([string]$ConfigPath) {
+    if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) { throw "Workload config not found: $ConfigPath" }
+    $config = Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json
+    $segments = @($config.segments)
+    $total = 0.0
+    $hold = 0.0
+    $holdMarked = $false
+    foreach ($segment in $segments) {
+        $total += [double]$segment.seconds
+        if ($segment.PSObject.Properties['hold'] -and [bool]$segment.hold) {
+            $hold += [double]$segment.seconds
+            $holdMarked = $true
+        }
+    }
+    return [pscustomobject]@{
+        Name = $config.name
+        SegmentCount = $segments.Count
+        TimelineSeconds = $total
+        HoldSeconds = $hold
+        HoldMarked = $holdMarked
+        Segments = $segments
     }
 }
 

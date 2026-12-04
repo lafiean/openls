@@ -2,6 +2,6 @@
   "name": "shadow-stable-45",
   "segments": [
     { "name": "warmup", "seconds": 10, "fps": 45 },
-    { "name": "stable", "seconds": 15, "fps": 45 }
+    { "name": "dwell", "seconds": 50, "fps": 45, "hold": true }
   ]
 }

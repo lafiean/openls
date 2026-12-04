@@ -1,14 +1,18 @@
-[10:03:00.100] Core initialized (status listener live).
-[10:03:00.120] FPS: ETW collection started (window 5s; 20ms flush requests, 100ms confirmed snapshots, experimental 1.25s confirmation delay). native/output = process present-start estimates.
-[10:03:00.130] fg-shadow: records hypothetical policy decisions only; it never applies a profile or changes capture.
-[10:03:00.150] fg-shadow: policy-only observer started; callback identity is receipt-only, so delayed same-HWND callbacks cannot be distinguished.
-[10:03:00.160] fg-shadow: native capability is unknown, submission is disabled, adoption remains unknown.
-[10:03:01.000] hotkey engine: RegisterHotKey — active: Ctrl+Alt+S
-[10:03:02.000] applying DEFAULT profile, activating on focused window ("Another window")
-[10:03:02.100] Activate() ok — scaling should be engaging now
-[10:03:02.150] [cb] status=2 hwnd=DEADBEEF 1920x1080->2560x1440 resized=False scale=1.333 err=0
-[10:03:02.500] fg-shadow: epoch=0 target=1/DEADBEEF intent=Generate policy=Adaptive/TelemetrySufficient requestedOutputFps=60.0 suitable=True provisionalFresh=True callbackIdentity=receipt-only nativeCapability=unknown nativeSubmission=NotAttempted adoption=Unknown
-[10:03:10.000] deactivating
-[10:03:10.100] [cb] status=0 hwnd=0 0x0->0x0 resized=False scale=0.000 err=0
-[10:03:10.110] off
-[10:03:10.200] shutting down (exit)
+[10:06:00.000] Core initialized (status listener live).
+[10:06:00.010] Windows build >=19041: True | DWM refresh ~480 Hz
+[10:06:00.020] FPS: ETW collection started (window 5s; 20ms flush requests, 100ms confirmed snapshots, experimental 1.25s confirmation delay). native/output = process present-start estimates.
+[10:06:00.050] fg-shadow: policy-only observer started; callback identity is receipt-only, so delayed same-HWND callbacks cannot be distinguished.
+[10:06:00.060] fg-shadow: native capability is unknown, submission is disabled, adoption remains unknown.
+[10:06:00.070] fg-shadow: records hypothetical policy decisions only; it never applies a profile or changes capture.
+[10:06:00.080] fg-shadow: legacy AutoFrameGen remains disabled by the existing --auto-fg setting; it remains separate to preserve existing behavior.
+[10:06:00.900] hotkey engine: RegisterHotKey — active: Ctrl+Alt+S
+[10:06:01.500] fg-shadow: epoch=1 target=unknown intent=Stopped policy=Stopped/UserStopped requestedOutputFps=none suitable=False provisionalFresh=False callbackIdentity=receipt-only nativeCapability=unknown nativeSubmission=NotAttempted adoption=Unknown
+[10:06:02.000] applying DEFAULT profile, activating on focused window ("Another window")
+[10:06:02.100] Activate() ok — scaling should be engaging now
+[10:06:02.150] [cb] status=2 hwnd=DEADBEEF 1920x1080->2560x1440 resized=False scale=1.333 err=0
+[10:06:02.160] SCALING "Another window": 1920x1080 -> 2560x1440 x1.33
+[10:06:03.000] fg-shadow: epoch=2 target=1/DEADBEEF intent=Running policy=Bypassed/NativeSufficient requestedOutputFps=none suitable=True provisionalFresh=False callbackIdentity=receipt-only nativeCapability=unknown nativeSubmission=NotAttempted adoption=Unknown
+[10:06:20.000] deactivating
+[10:06:20.100] [cb] status=0 hwnd=0 0x0->0x0 resized=False scale=0.000 err=0
+[10:06:20.110] off
+[10:06:20.200] fg-shadow: epoch=3 target=unknown intent=Stopped policy=Stopped/UserStopped requestedOutputFps=none suitable=False provisionalFresh=False callbackIdentity=receipt-only nativeCapability=unknown nativeSubmission=NotAttempted adoption=Unknown

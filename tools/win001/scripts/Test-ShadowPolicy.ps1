@@ -13,9 +13,12 @@ param(
     [int]$ActivationTimeoutSeconds = 20,
     [int]$DecisionTimeoutSeconds = 20,
     [int]$ManualStopTimeoutSeconds = 15,
-    [int]$ObserveSeconds = 10,
-    [int]$ScenarioTimeoutSeconds = 60,
+    [int]$TerminalTimeoutSeconds = 90,
+    [int]$ScenarioTimeoutSeconds = 120,
     [int]$ShutdownTimeoutSeconds = 15,
+    [int]$PostTerminalHoldSeconds = 3,
+    [int]$PostStopHoldSeconds = 2,
+    [double]$MinimumDwellSeconds = 20,
     [int]$PacingTolerancePercent = 20,
     [switch]$SkipManualStop,
     [switch]$SkipPacingGate,
@@ -32,16 +35,19 @@ $ErrorActionPreference = 'Stop'
 
 Assert-WindowsHost
 if ($Repetitions -lt 1) { throw 'Repetitions must be at least 1.' }
-foreach ($value in @($StartupTimeoutSeconds, $CoreTimeoutSeconds, $ActivationTimeoutSeconds, $DecisionTimeoutSeconds, $ManualStopTimeoutSeconds, $ScenarioTimeoutSeconds, $ShutdownTimeoutSeconds)) {
+foreach ($value in @($StartupTimeoutSeconds, $CoreTimeoutSeconds, $ActivationTimeoutSeconds, $DecisionTimeoutSeconds, $ManualStopTimeoutSeconds, $TerminalTimeoutSeconds, $ScenarioTimeoutSeconds, $ShutdownTimeoutSeconds)) {
     if ($value -lt 1) { throw 'All bounded deadlines must be at least one second.' }
 }
-if ($ObserveSeconds -lt 0) { throw 'ObserveSeconds must be non-negative.' }
+if ($PostTerminalHoldSeconds -lt 1) { throw 'PostTerminalHoldSeconds must be at least one second so the one-second decision throttle can emit.' }
+if ($PostStopHoldSeconds -lt 1) { throw 'PostStopHoldSeconds must be at least one second so the one-second decision throttle can emit.' }
+if (-not (Test-ShadowFinite $MinimumDwellSeconds) -or $MinimumDwellSeconds -lt 0) { throw 'MinimumDwellSeconds must be finite and non-negative.' }
 if ($PacingTolerancePercent -lt 0 -or $PacingTolerancePercent -gt 50) { throw 'PacingTolerancePercent must be between 0 and 50.' }
 
 Write-Section 'PHASE4-S2 shadow-only physical validation harness'
 Write-Note 'The app runs with --no-auto-fg --fg-shadow. The shadow observer never submits settings and never applies a profile.'
 Write-Note 'The only native activation/deactivation is the existing manual hotkey path, exercised on the synthetic workload.'
 Write-Note 'No output FPS or native adoption is inferred. Radar, display mode and display refresh are never changed.'
+Write-Note ('Policy acceptance requires post-activation ordered decisions; the default ' + $MinimumDwellSeconds + 's dwell is the app default, not a harness-imposed switch.')
 
 function Resolve-ShadowAppDirectory([string]$Path) {
     $candidates = New-Object System.Collections.ArrayList
@@ -261,6 +267,27 @@ function Wait-ShadowLogPattern([string]$Path, [string]$Pattern, [int]$TimeoutSec
     return $false
 }
 
+function Get-ShadowLogLineCount([string]$Path) {
+    return @(Read-ShadowLogLines $Path).Count
+}
+
+function Wait-ShadowProbe {
+    param(
+        [Parameter(Mandatory = $true)][scriptblock]$Probe,
+        [Parameter(Mandatory = $true)][int]$TimeoutSeconds,
+        [int]$PollMilliseconds = 200
+    )
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $limit = $TimeoutSeconds * 1000
+    while ($stopwatch.ElapsedMilliseconds -le $limit) {
+        $value = $null
+        try { $value = & $Probe } catch { $value = $null }
+        if ($value) { return $value }
+        Start-Sleep -Milliseconds $PollMilliseconds
+    }
+    return $null
+}
+
 function Wait-ShadowForeground($Workload, [int]$TimeoutSeconds) {
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $limit = $TimeoutSeconds * 1000
@@ -399,7 +426,6 @@ Write-Note ('Explicit app arguments: ' + $argumentLine)
 
 $definitionList = @(Get-ShadowScenarioList $Scenario)
 $results = New-Object System.Collections.Generic.List[object]
-$allOk = $true
 
 foreach ($definition in $definitionList) {
     for ($rep = 1; $rep -le $Repetitions; $rep++) {
@@ -419,7 +445,6 @@ foreach ($definition in $definitionList) {
             activationSeconds = $ActivationTimeoutSeconds
             decisionSeconds = $DecisionTimeoutSeconds
             manualStopSeconds = $ManualStopTimeoutSeconds
-            observeSeconds = $ObserveSeconds
             scenarioSeconds = $ScenarioTimeoutSeconds
             shutdownSeconds = $ShutdownTimeoutSeconds
         }
@@ -429,10 +454,32 @@ foreach ($definition in $definitionList) {
         $checks['explicitCapture'] = $Capture
         $checks['autoFgDisabled'] = $true
         $checks['shadowOnly'] = $true
+        $timeline = $null
+        $decisionAcceptance = $null
+        $stopAcceptance = $null
+        $fpsEvidence = $null
+        $activationIndex = 0
+        $stopRequestIndex = 0
+        $terminalObservedUtc = $null
+        $workloadAliveBeforeStop = $null
+        $workloadAliveAfterStop = $null
+        $appAliveBeforeStop = $null
+        $appAliveAfterStop = $null
 
         try {
             $configPath = Get-WorkloadConfig $definition.Config
             $checks['workloadConfig'] = $configPath
+            $timeline = Get-ShadowWorkloadTimeline $configPath
+            $checks['workloadTimelineSeconds'] = $timeline.TimelineSeconds
+            $checks['workloadHoldSeconds'] = $timeline.HoldSeconds
+            $checks['workloadHoldMarked'] = $timeline.HoldMarked
+            if ($timeline.HoldSeconds -lt ($MinimumDwellSeconds + $PostTerminalHoldSeconds + $ManualStopTimeoutSeconds)) {
+                throw ('Workload hold of ' + $timeline.HoldSeconds + 's cannot keep the workload alive through the ' +
+                    $MinimumDwellSeconds + 's dwell, terminal hold and bounded manual stop.')
+            }
+            if ($timeline.TimelineSeconds -gt $ScenarioTimeoutSeconds) {
+                throw ('Workload timeline of ' + $timeline.TimelineSeconds + 's exceeds the ' + $ScenarioTimeoutSeconds + 's scenario bound.')
+            }
             $workload = Start-WorkloadProcess -RunDirectory $run -Config $configPath
             $checks['workloadPid'] = $workload.Pid
             $checks['workloadHwnd'] = $workload.Hwnd
@@ -463,50 +510,108 @@ foreach ($definition in $definitionList) {
             $shadow = Wait-ShadowLogPattern $stdout 'fg-shadow: policy-only observer started' $CoreTimeoutSeconds
             $checks['shadowObserverStarted'] = $shadow
             if (-not $shadow) { throw 'The shadow observer did not start within the bounded deadline.' }
+            $startupMarkers = Wait-ShadowProbe {
+                $summary = Get-ShadowLogSummary $stdout
+                if ($summary.ShadowSubmissionDisabled -and $summary.LegacyAutoFgDisabled) { return $true }
+                return $null
+            } $CoreTimeoutSeconds
+            $checks['startupMarkers'] = [bool]$startupMarkers
+            if (-not $startupMarkers) { throw 'The shadow submission-disabled and legacy AutoFrameGen-disabled startup markers were not both observed.' }
 
             $foreground = Wait-ShadowForeground $workload $StartupTimeoutSeconds
             $checks['preActivationForegroundVerified'] = $foreground.Ok
             if (-not $foreground.Ok) { throw ('Target foreground was lost before activation: ' + $foreground.Note) }
 
+            $preActivationLineCount = Get-ShadowLogLineCount $stdout
             $activationSend = Send-ShadowHotkey
             $checks['activationHotkeySent'] = $activationSend.Ok
             $checks['activationHotkeyInputs'] = $activationSend.Sent
             if (-not $activationSend.Ok) { throw ("SendInput returned " + $activationSend.Sent + ' of 6 keyboard inputs.') }
-            $activationPattern = '\[cb\] status=(1|2) hwnd=' + [regex]::Escape(('{0:X}' -f [int64]$workload.Hwnd))
-            $activationSeen = Wait-ShadowLogPattern $stdout $activationPattern $ActivationTimeoutSeconds
-            $checks['activationCallbackSeen'] = $activationSeen
-            if (-not $activationSeen) { throw 'No activation callback for the workload HWND was observed within the bounded deadline.' }
+            $activation = Wait-ShadowProbe {
+                $summary = Get-ShadowLogSummary $stdout
+                return (Get-ShadowActivationCallback -Summary $summary -ExpectedHwnd $workload.Hwnd -AfterIndex $preActivationLineCount)
+            } $ActivationTimeoutSeconds
+            $checks['activationCallbackSeen'] = ($null -ne $activation)
+            if (-not $activation) { throw 'No new activation callback for the workload HWND was observed within the bounded deadline.' }
+            $activationIndex = [int]$activation.Index
+            $checks['activationCallbackIndex'] = $activationIndex
 
-            $decisionSeen = Wait-ShadowLogPattern $stdout 'fg-shadow: epoch=' $DecisionTimeoutSeconds
-            $checks['shadowDecisionSeen'] = $decisionSeen
-            if (-not $decisionSeen) { throw 'No shadow policy decision was logged within the bounded deadline.' }
+            $firstRunning = Wait-ShadowProbe {
+                $summary = Get-ShadowLogSummary $stdout
+                return (Get-ShadowFirstRunningDecision -Summary $summary -ExpectedHwnd $workload.Hwnd -AfterIndex $activationIndex)
+            } $DecisionTimeoutSeconds
+            $checks['postActivationRunningSeen'] = ($null -ne $firstRunning)
+            if (-not $firstRunning) { throw 'No post-activation Running decision was logged within the bounded deadline.' }
+            $checks['firstPostActivationRunningIndex'] = $firstRunning.Index
 
             if ($appProcess.HasExited) { throw ("Application exited during the scenario (exit " + (Get-ProcessExitCode -Process $appProcess) + ").") }
-
-            if ($definition.Name -eq 'drop-recovery') {
-                Write-Note 'Waiting for the controlled drop/recovery workload to finish (bounded).'
-                [void]$workload.Process.WaitForExit($ScenarioTimeoutSeconds * 1000)
-            } elseif ($ObserveSeconds -gt 0) {
-                Write-Note ("Observing shadow decisions for {0}s." -f $ObserveSeconds)
-                Start-Sleep -Seconds $ObserveSeconds
+            Write-Note ('Waiting up to {0}s for the ordered terminal {1} decision (minimum dwell {2}s).' -f $TerminalTimeoutSeconds, $definition.Name, $MinimumDwellSeconds)
+            $decisionAcceptance = Wait-ShadowProbe {
+                $summary = Get-ShadowLogSummary $stdout
+                $acceptance = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario $definition.Name `
+                    -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds
+                if ($acceptance.Ok) { return $acceptance }
+                return $null
+            } $TerminalTimeoutSeconds
+            if (-not $decisionAcceptance) {
+                $decisionAcceptance = Test-ShadowScenarioDecisionSequence -Summary (Get-ShadowLogSummary $stdout) `
+                    -Scenario $definition.Name -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds
+                throw ('The ordered terminal decision was not established within the bounded deadline: ' + (@($decisionAcceptance.Problems) -join '; '))
+            }
+            $terminalObservedUtc = (Get-Date).ToUniversalTime().ToString('o')
+            Write-Note ('Terminal decision established; holding {0}s to require the terminal state beyond the one-second log throttle.' -f $PostTerminalHoldSeconds)
+            Start-Sleep -Seconds $PostTerminalHoldSeconds
+            $decisionAcceptance = Test-ShadowScenarioDecisionSequence -Summary (Get-ShadowLogSummary $stdout) `
+                -Scenario $definition.Name -ExpectedHwnd $workload.Hwnd -ExpectedTargetFps $TargetFps -MinimumDwellSeconds $MinimumDwellSeconds
+            if (-not $decisionAcceptance.Ok) {
+                throw ('The terminal decision did not persist through the post-terminal hold: ' + (@($decisionAcceptance.Problems) -join '; '))
             }
 
-            $partialSummary = Get-ShadowLogSummary $stdout
-            $checks['shadowDecisionCount'] = $partialSummary.DecisionCount
-            $checks['shadowIntents'] = @($partialSummary.Intents)
-            $checks['shadowPolicyModes'] = @($partialSummary.PolicyModes)
-            $checks['shadowRequestedOutputFps'] = @($partialSummary.RequestedOutputFps)
-            $checks['appProcessAliveBeforeManualStop'] = (-not $appProcess.HasExited)
+            $foreground = Wait-ShadowForeground $workload 5
+            $checks['foregroundBeforeManualStop'] = $foreground.Ok
+            if (-not $foreground.Ok) { throw ('Target foreground was lost before the manual stop: ' + $foreground.Note) }
+            $workloadAliveBeforeStop = ((-not $workload.Process.HasExited) -and
+                [Win001.ShadowHarnessNative]::IsWindow([IntPtr]::new([int64]$workload.Hwnd)))
+            $appAliveBeforeStop = (-not $appProcess.HasExited)
+            $checks['workloadAliveBeforeManualStop'] = $workloadAliveBeforeStop
+            $checks['appProcessAliveBeforeManualStop'] = $appAliveBeforeStop
 
             if (-not $SkipManualStop) {
-                if ($appProcess.HasExited) { throw 'Application exited before the manual-stop test.' }
+                if (-not $appAliveBeforeStop) { throw 'Application exited before the manual-stop test.' }
+                if (-not $workloadAliveBeforeStop) { throw 'Workload exited before the manual-stop test; the workload must stay alive through the bounded stop.' }
+                $stopRequestIndex = Get-ShadowLogLineCount $stdout
+                $checks['manualStopRequestIndex'] = $stopRequestIndex
                 $stopSend = Send-ShadowHotkey
                 $checks['manualStopHotkeySent'] = $stopSend.Ok
                 $checks['manualStopHotkeyInputs'] = $stopSend.Sent
                 if (-not $stopSend.Ok) { throw ("Manual-stop SendInput returned " + $stopSend.Sent + ' of 6 keyboard inputs.') }
-                $stopSeen = Wait-ShadowLogPattern $stdout '\[cb\] status=0 hwnd=0' $ManualStopTimeoutSeconds
-                $checks['manualStopCallbackSeen'] = $stopSeen
-                if (-not $stopSeen) { throw 'Manual-stop status=0 callback was not observed within the bounded deadline.' }
+                $activationEpoch = if ($decisionAcceptance) { [int64]$decisionAcceptance.ActivationEpoch } else { [int64]0 }
+                $stopAcceptance = Wait-ShadowProbe {
+                    $summary = Get-ShadowLogSummary $stdout
+                    $acceptance = Test-ShadowStopSequence -Summary $summary -ExpectedHwnd $workload.Hwnd `
+                        -ActivationIndex $activationIndex -StopRequestIndex $stopRequestIndex -ActivationEpoch $activationEpoch
+                    if ($acceptance.Ok) { return $acceptance }
+                    return $null
+                } $ManualStopTimeoutSeconds
+                if (-not $stopAcceptance) {
+                    $stopAcceptance = Test-ShadowStopSequence -Summary (Get-ShadowLogSummary $stdout) -ExpectedHwnd $workload.Hwnd `
+                        -ActivationIndex $activationIndex -StopRequestIndex $stopRequestIndex -ActivationEpoch $activationEpoch
+                    throw ('Manual-stop evidence was not established within the bounded deadline: ' + (@($stopAcceptance.Problems) -join '; '))
+                }
+                $checks['manualStopCallbackSeen'] = ($null -ne $stopAcceptance.StopCallback)
+                Start-Sleep -Seconds $PostStopHoldSeconds
+                $stopAcceptance = Test-ShadowStopSequence -Summary (Get-ShadowLogSummary $stdout) -ExpectedHwnd $workload.Hwnd `
+                    -ActivationIndex $activationIndex -StopRequestIndex $stopRequestIndex -ActivationEpoch $activationEpoch
+                if (-not $stopAcceptance.Ok) {
+                    throw ('Post-stop evidence changed during the hold: ' + (@($stopAcceptance.Problems) -join '; '))
+                }
+                $appAliveAfterStop = (-not $appProcess.HasExited)
+                $workloadAliveAfterStop = ((-not $workload.Process.HasExited) -and
+                    [Win001.ShadowHarnessNative]::IsWindow([IntPtr]::new([int64]$workload.Hwnd)))
+                $checks['appProcessAliveAfterManualStop'] = $appAliveAfterStop
+                $checks['workloadAliveAfterManualStop'] = $workloadAliveAfterStop
+                if (-not $appAliveAfterStop) { throw 'Application exited during manual stop; the stop path must leave the process running.' }
+                if (-not $workloadAliveAfterStop) { throw 'Workload exited during manual stop; the harness requires the workload to stay alive through the stop evidence.' }
             } else {
                 $checks['manualStopCallbackSeen'] = $null
                 $checks['manualStopSkipped'] = $true
@@ -541,6 +646,11 @@ foreach ($definition in $definitionList) {
             $expectedHwnd = [int64]$workload.Hwnd
             $expectedPid = [int]$workload.Pid
         }
+        $checks['shadowDecisionCount'] = $logSummary.DecisionCount
+        $checks['shadowIntents'] = @($logSummary.Intents)
+        $checks['shadowPolicyModes'] = @($logSummary.PolicyModes)
+        $checks['shadowRequestedOutputFps'] = @($logSummary.RequestedOutputFps)
+
         $evidence = Test-ShadowEvidence -Summary $logSummary -ExpectedHwnd $expectedHwnd `
             -RequireActivation -RequireDecision -RequireManualStop:(-not $SkipManualStop) -RequireNoNativeError
         $checks['shadowEvidenceOk'] = $evidence.Ok
@@ -560,6 +670,81 @@ foreach ($definition in $definitionList) {
             }
         }
 
+        if ($null -eq $decisionAcceptance) {
+            $checks['policyAcceptanceOk'] = $false
+            [void]$problems.Add('policy acceptance: no ordered post-activation decision evidence was available')
+        } else {
+            $checks['policyAcceptanceOk'] = $decisionAcceptance.Ok
+            $checks['policyAcceptanceChecks'] = @($decisionAcceptance.Checks)
+            $checks['policyAcceptanceProblems'] = @($decisionAcceptance.Problems)
+            $checks['policyTerminal'] = $decisionAcceptance.Terminal
+            $checks['policyActivationEpoch'] = $decisionAcceptance.ActivationEpoch
+            $checks['policyTerminalElapsedSeconds'] = $decisionAcceptance.TerminalElapsedSeconds
+            if (-not $decisionAcceptance.Ok) {
+                foreach ($problem in @($decisionAcceptance.Problems)) { [void]$problems.Add('policy acceptance: ' + $problem) }
+            }
+        }
+
+        if (-not $SkipManualStop) {
+            if ($null -eq $stopAcceptance) {
+                $checks['manualStopAcceptanceOk'] = $false
+                [void]$problems.Add('manual-stop acceptance: no post-boundary stop evidence was available')
+            } else {
+                $checks['manualStopAcceptanceOk'] = $stopAcceptance.Ok
+                $checks['manualStopAcceptanceChecks'] = @($stopAcceptance.Checks)
+                $checks['manualStopAcceptanceProblems'] = @($stopAcceptance.Problems)
+                $checks['manualStopEpoch'] = $stopAcceptance.StopEpoch
+                $checks['manualStopEpochChanged'] = $stopAcceptance.EpochChanged
+                if (-not $stopAcceptance.Ok) {
+                    foreach ($problem in @($stopAcceptance.Problems)) { [void]$problems.Add('manual-stop acceptance: ' + $problem) }
+                }
+            }
+        } else {
+            $checks['manualStopAcceptanceOk'] = $null
+        }
+
+        $fpsEvidence = Get-ShadowFpsLineEvidence -Summary $logSummary -ActivationIndex $activationIndex -ExpectedPid $expectedPid
+        $checks['fpsLineEvidenceAvailable'] = $fpsEvidence.Available
+        $checks['fpsLineEvidenceCount'] = $fpsEvidence.Count
+        $checks['fpsLineNativeMin'] = $fpsEvidence.NativeMin
+        $checks['fpsLineNativeMax'] = $fpsEvidence.NativeMax
+        $checks['fpsLineOutputMin'] = $fpsEvidence.OutputMin
+        $checks['fpsLineOutputMax'] = $fpsEvidence.OutputMax
+        $fpsEvidenceOk = ($fpsEvidence.Available -and $fpsEvidence.Count -ge 5)
+        if (-not $fpsEvidence.Available) {
+            [void]$problems.Add('fps-line evidence: no post-activation --fps-line reading matched the workload PID')
+        } elseif ($fpsEvidence.Count -lt 5) {
+            [void]$problems.Add(('fps-line evidence: only ' + $fpsEvidence.Count + ' post-activation readings matched the workload PID; at least 5 are required for a stable-condition check'))
+        }
+        if ($definition.RequiresPacingGate -and $fpsEvidence.Available -and $null -ne $fpsEvidence.NativeMin) {
+            $plannedRate = [double]$definition.PlannedFps
+            $lowRate = $plannedRate * 0.9
+            $highRate = $plannedRate * 1.1
+            $nativeStable = ($fpsEvidence.NativeMin -ge $lowRate) -and ($fpsEvidence.NativeMax -le $highRate)
+            $checks['fpsLineNativeStable'] = $nativeStable
+            if (-not $nativeStable) {
+                [void]$problems.Add(('fps-line evidence: native estimate range {0}..{1} is outside the +/-10% stable-condition band for planned {2} FPS' -f $fpsEvidence.NativeMin, $fpsEvidence.NativeMax, $plannedRate))
+            }
+        } else {
+            $checks['fpsLineNativeStable'] = $null
+        }
+        $checks['fpsLineEvidenceOk'] = $fpsEvidenceOk
+        $checks['measurementEvidenceOk'] = $fpsEvidenceOk
+
+        $scheduleOk = ($null -ne $timeline) -and ($activationIndex -gt 0) -and
+            ($appAliveBeforeStop -eq $true) -and ($workloadAliveBeforeStop -eq $true)
+        if (-not $SkipManualStop) {
+            $scheduleOk = $scheduleOk -and ($appAliveAfterStop -eq $true) -and ($workloadAliveAfterStop -eq $true) -and
+                ($null -ne $stopAcceptance) -and ($null -ne $stopAcceptance.StopCallback)
+        }
+        $checks['scheduleOk'] = $scheduleOk
+        $policyAcceptanceOk = ($null -ne $decisionAcceptance) -and $decisionAcceptance.Ok
+        if (-not $SkipManualStop) {
+            $policyAcceptanceOk = $policyAcceptanceOk -and ($null -ne $stopAcceptance) -and $stopAcceptance.Ok
+        }
+        $checks['policySequenceOk'] = $policyAcceptanceOk
+        $measurementEvidenceOk = $fpsEvidenceOk
+
         $presentation = $null
         try { $presentation = Get-ShadowPresentationEvidence -RunDirectory $run -Workload $workload -Definition $definition -SkipGate:$SkipPacingGate -TolerancePercent $PacingTolerancePercent }
         catch { [void]$problems.Add('presentation evidence: ' + $_.Exception.Message) }
@@ -567,7 +752,7 @@ foreach ($definition in $definitionList) {
             [void]$problems.Add(('workload pacing ratio {0} is outside the +/-{1}% gate for planned {2} FPS' -f $presentation.Ratio, $PacingTolerancePercent, $presentation.PlannedFps))
         }
 
-        $ok = (@($problems).Count -eq 0)
+        $ok = ((@($problems).Count -eq 0) -and $scheduleOk -and $policyAcceptanceOk -and $measurementEvidenceOk)
         $checks['scenarioOk'] = $ok
         $checks['adoption'] = 'Unknown'
         $checks['nativeSubmission'] = 'NotAttempted'
@@ -600,7 +785,7 @@ foreach ($definition in $definitionList) {
             command = [pscustomobject]@{
                 explicitArguments = $arguments
                 argumentLine = $argumentLine
-                note = 'Explicit --dll, --capture, --no-auto-fg, --fg-shadow, --fg-target, --fg-threshold and --fg-band arguments are fixed by this harness.'
+                note = 'Explicit --dll, --capture, --no-auto-fg, --fg-shadow, --fg-target, --fg-threshold, --fg-band and --fps-line arguments are fixed by this harness.'
             }
             policy = [pscustomobject]@{
                 capture = $Capture
@@ -609,9 +794,43 @@ foreach ($definition in $definitionList) {
                 targetFps = $TargetFps
                 floorFps = $FloorFps
                 bandFps = $BandFps
+                minimumDwellSeconds = $MinimumDwellSeconds
+                minimumDwellSource = 'application default --fg-dwell 20; the harness does not pass --fg-dwell'
             }
             deadlines = [pscustomobject]$deadlines
             checks = [pscustomobject]$checks
+            schedule = [pscustomobject]@{
+                ok = $scheduleOk
+                scenario = $definition.Name
+                timelineSeconds = if ($timeline) { $timeline.TimelineSeconds } else { $null }
+                holdSeconds = if ($timeline) { $timeline.HoldSeconds } else { $null }
+                holdMarked = if ($timeline) { $timeline.HoldMarked } else { $false }
+                terminalObservedUtc = $terminalObservedUtc
+                postTerminalHoldSeconds = $PostTerminalHoldSeconds
+                postStopHoldSeconds = $PostStopHoldSeconds
+                activationCallbackIndex = $activationIndex
+                manualStopRequestIndex = $stopRequestIndex
+                appAliveBeforeManualStop = $appAliveBeforeStop
+                appAliveAfterManualStop = $appAliveAfterStop
+                workloadAliveBeforeManualStop = $workloadAliveBeforeStop
+                workloadAliveAfterManualStop = $workloadAliveAfterStop
+                note = 'Schedule evidence only: the workload stayed alive through the bounded manual stop. It does not establish policy acceptance.'
+            }
+            policyAcceptance = [pscustomobject]@{
+                ok = $policyAcceptanceOk
+                scope = 'ordered hypothetical shadow decisions only; no settings were submitted'
+                scenario = $definition.Name
+                activationEpoch = if ($decisionAcceptance) { $decisionAcceptance.ActivationEpoch } else { $null }
+                terminalElapsedSeconds = if ($decisionAcceptance) { $decisionAcceptance.TerminalElapsedSeconds } else { $null }
+                decision = $decisionAcceptance
+                manualStop = $stopAcceptance
+                note = 'Acceptance means the expected ordered post-activation decision evidence was observed. It does not establish engine adoption, output FPS or input latency.'
+            }
+            measurementEvidence = [pscustomobject]@{
+                ok = $measurementEvidenceOk
+                fpsLine = $fpsEvidence
+                note = '--fps-line present-rate estimates are contextual only. Output includes all output presentations, not only synthetic frames.'
+            }
             shutdown = $shutdown
             presentation = $presentation
             log = [pscustomobject]@{
@@ -623,14 +842,16 @@ foreach ($definition in $definitionList) {
                 evidence = $evidence
             }
             labels = [pscustomobject]@{
+                schedule = 'bounded timeline, activation and manual-stop path with the workload alive through the stop'
                 desiredRequest = 'hypothetical shadow policy request; not a native application'
                 actualEngine = 'not observed by the shadow observer; no settings were submitted'
-                outputFps = 'not measured or inferred by this harness; workload Present pacing is not output FPS'
+                outputFps = 'not measured or inferred by this harness; --fps-line output includes all output presentations and workload Present pacing is not output FPS'
                 adoption = 'Unknown; the shadow observer does not apply a profile'
                 nativeSubmission = 'NotAttempted by the shadow observer; manual hotkey activation/deactivation is separate'
+                shutdown = 'forced termination after manual stop is cleanup, not a graceful-shutdown claim'
             }
             problems = @($problems.ToArray())
-            note = 'Preserve this directory even when ok=false. A run is evidence of the schedule and logs, not proof of native adoption or input latency.'
+            note = 'Preserve this directory even when ok=false. Schedule and policy acceptance are reported separately; neither proves native adoption or input latency.'
         }
         Write-JsonFile -Path (Join-Path $run 'result.json') -Object $result
         $results.Add($result)
@@ -656,6 +877,9 @@ $summary = [pscustomobject]@{
                 scenario = $_.scenario
                 repetition = $_.repetition
                 ok = $_.ok
+                scheduleOk = $_.schedule.ok
+                policyAcceptanceOk = $_.policyAcceptance.ok
+                measurementEvidenceOk = $_.measurementEvidence.ok
                 elapsedSeconds = $_.elapsedSeconds
                 runDirectory = $_.runDirectory
                 adoption = 'Unknown'
@@ -665,11 +889,14 @@ $summary = [pscustomobject]@{
         })
     labels = [pscustomobject]@{
         shadow = 'hypothetical policy decisions only; no native submission by the shadow observer'
-        manualStop = 'existing hotkey path exercised on the synthetic workload'
-        gracefulShutdown = 'bounded close is attempted only for a distinct owned main window; otherwise forced termination is recorded'
+        schedule = 'bounded timeline and manual-stop path only'
+        policyAcceptance = 'ordered observed hypothetical decisions only; not native adoption'
+        measurement = '--fps-line present-rate context only; not output-FPS acceptance or input-latency proof'
+        manualStop = 'existing hotkey path exercised while the workload stays alive'
+        gracefulShutdown = 'bounded close is attempted only for a distinct owned main window; otherwise forced termination after manual stop is recorded, not claimed as clean'
         output = 'no output FPS or native adoption inference'
     }
-    note = 'A passing run proves the bounded schedule, logs and manual-stop path. It does not prove native settings adoption, capture continuity or input latency.'
+    note = 'A passing run proves the bounded schedule, ordered hypothetical decision evidence and the manual-stop path. It does not prove native settings adoption, capture continuity or input latency.'
 }
 Write-JsonFile -Path (Join-Path $script:Win001Results 'phase4-s2-shadow-harness-latest.json') -Object $summary
 

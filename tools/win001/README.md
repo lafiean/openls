@@ -90,22 +90,39 @@ download by roughly ten. There is no .NET runtime requirement on the gaming PC.
 
 `Test-ShadowPolicy.ps1` validates the self-contained `4a920f7` application package
 in shadow-only mode. It always passes an explicit engine path, `--capture wgc`,
-`--no-auto-fg`, `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25` and
-`--fg-band 5`. The three bounded scenarios are stable 45 FPS, stable 60 FPS and a
-60 -> 20 -> 60 FPS drop/recovery.
+`--no-auto-fg`, `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25`,
+`--fg-band 5` and `--fps-line 1000`. The three bounded scenarios are stable 45
+FPS, stable 60 FPS and a 60 -> 20 -> 60 FPS drop/recovery. Each config ends in a
+marked hold segment so the workload stays alive through the bounded manual stop;
+the hold is not a decision window and the harness never waits for workload exit
+before stopping.
 
-Each scenario verifies the workload foreground HWND and owner PID, the activation
-callback HWND/PID, a shadow decision targeting that HWND, and (unless
-`-SkipManualStop`) a manual-stop `status=0` callback. The manual stop is the
-existing hotkey path, sent synthetically only while the controlled workload is
-foreground. The shadow observer does not submit settings, apply a profile or
-change capture. The harness never changes display mode, resolution or refresh.
+Each scenario verifies the workload foreground HWND and owner PID, the startup
+policy-only/submission-disabled/legacy-disabled markers, the activation callback
+HWND/PID, ordered post-activation Running decisions targeting that HWND, the
+scenario-specific terminal evidence, and (unless `-SkipManualStop`) a new
+`status=0` callback plus a changed-epoch `Stopped/UserStopped` decision with no
+later Running decision. Evidence indices must follow the activation or stop
+request, so a pre-activation callback or an old-epoch line cannot satisfy a gate.
+The manual stop is the existing hotkey path, sent synthetically only while the
+controlled workload is foreground. The harness never changes display mode,
+resolution or refresh.
+
+Terminal expectations use the application's default 20s dwell (the harness does
+not pass `--fg-dwell`): stable45 requires a `Generating/Generating` request of
+`requestedOutputFps=60.0` after at least 20s, stable60 requires
+`Bypassed/NativeSufficient` with `none`, and drop/recovery requires baseline
+`NativeSufficient`, a `BelowNativeFloor` or `ProvisionalProtection` drop, then
+recovered `NativeSufficient`. Intermediate reasons are allowed; a transient
+hypothetical 60.0 request is not a 1.33x multiplier claim, adoption, output FPS or
+input-latency proof.
 
 The package gate hashes the complete `MANIFEST.sha256.json` (197 covered files for
 the staged package), requires source commit `4a920f7`, and records the published
 ZIP SHA-256 only when `-PackageArchive` is supplied. Output FPS and native adoption
 are never inferred: results record `adoption=Unknown`,
-`nativeSubmission=NotAttempted` and `outputFpsInference=NotAttempted`.
+`nativeSubmission=NotAttempted` and `outputFpsInference=NotAttempted`, and keep
+`schedule` separate from `policyAcceptance`.
 
 Graceful process shutdown is attempted only when the owned app has a distinct
 main window. The console app is launched hidden so it cannot steal the target
@@ -118,7 +135,7 @@ Run the deterministic checks first (they need no Windows host):
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-ShadowHarness.ps1
 ```
 
-Then, on the Windows host:
+Require `Passed: 36; failed: 0`. Then, on the Windows host:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-ShadowPolicy.ps1 `
@@ -128,8 +145,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-ShadowPol
 ```
 
 If the ZIP is available, add `-PackageArchive 'D:\OpenLS\phase4-s2-selfcontained.zip'`.
-Keep every run directory, including failures. A passing schedule is not native
-settings adoption, capture continuity, output FPS or input-latency evidence.
+Keep every run directory, including failures. A passing schedule and observed
+hypothetical decision sequence are not native settings adoption, capture
+continuity, output FPS or input-latency evidence.
 
 ## Windows-pending validation
 

@@ -57,36 +57,137 @@ try {
         }
     }
 
-    Add-Check 'Stable 45 fixture produces activation, decisions and manual stop' {
+    Add-Check 'Stable 45 fixture has the exact ordered decision and stop evidence' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'stable45.log')
-        Assert-Equal 'decision count' 2 $summary.DecisionCount
-        Assert-Equal 'first intent' 'Generate' @($summary.Intents)[0]
-        Assert-Equal 'requested output' '60.0' @($summary.RequestedOutputFps)[0]
-        Assert-Equal 'adoption values' 'Unknown' @($summary.AdoptionValues)[0]
+        Assert-Equal 'decision count' 6 $summary.DecisionCount
+        $activation = Get-ShadowActivationCallback -Summary $summary -ExpectedHwnd 0x1A2B3C40
+        if (-not $activation) { throw 'Stable 45 fixture has no activation callback.' }
+        $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 `
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+        if (-not $sequence.Ok) { throw ($sequence.Problems -join '; ') }
+        Assert-Equal 'terminal epoch' 2 $sequence.ActivationEpoch
+        Assert-Equal 'terminal mode' 'Generating' $sequence.Terminal.PolicyMode
+        Assert-Equal 'terminal request' '60.0' $sequence.Terminal.RequestedOutputFps
+        if ($sequence.TerminalElapsedSeconds -lt 20) { throw ("terminal elapsed " + $sequence.TerminalElapsedSeconds + "s is below the 20s dwell lower bound") }
+        $stop = Get-ShadowStopCallbackAfter -Summary $summary -AfterIndex $activation.Index
+        if (-not $stop) { throw 'Stable 45 fixture has no manual stop after activation.' }
+        $stopSequence = Test-ShadowStopSequence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -ActivationIndex $activation.Index `
+            -StopRequestIndex $summary.DeactivationIndex -ActivationEpoch $sequence.ActivationEpoch
+        if (-not $stopSequence.Ok) { throw ($stopSequence.Problems -join '; ') }
+        Assert-Equal 'stop epoch' 3 $stopSequence.StopEpoch
         $evidence = Test-ShadowEvidence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -RequireActivation -RequireDecision -RequireManualStop -RequireNoNativeError
         if (-not $evidence.Ok) { throw ($evidence.Problems -join '; ') }
     }
-    Add-Check 'Stable 60 fixture records a bypass decision without adoption' {
+    Add-Check 'Stable 60 fixture has a terminal NativeSufficient decision without a request' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'stable60.log')
-        Assert-Equal 'first intent' 'Bypass' @($summary.Intents)[0]
-        Assert-Equal 'requested output' 'none' @($summary.RequestedOutputFps)[0]
+        Assert-Equal 'decision count' 4 $summary.DecisionCount
+        $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable60' -ExpectedHwnd 0x1A2B3C40 `
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+        if (-not $sequence.Ok) { throw ($sequence.Problems -join '; ') }
+        Assert-Equal 'terminal reason' 'NativeSufficient' $sequence.Terminal.PolicyReason
+        Assert-Equal 'terminal request' 'none' $sequence.Terminal.RequestedOutputFps
         $evidence = Test-ShadowEvidence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -RequireActivation -RequireDecision -RequireManualStop
         if (-not $evidence.Ok) { throw ($evidence.Problems -join '; ') }
     }
-    Add-Check 'Drop/recovery fixture records baseline, below-floor bypass and recovery' {
+    Add-Check 'Drop/recovery fixture requires baseline, protective drop and recovered NativeSufficient in order' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'drop-recovery.log')
-        Assert-Equal 'decision count' 3 $summary.DecisionCount
-        $intents = @($summary.Intents)
-        Assert-Contains 'intents' 'Generate' $intents
-        Assert-Contains 'intents' 'Bypass' $intents
+        Assert-Equal 'decision count' 6 $summary.DecisionCount
+        $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'drop-recovery' -ExpectedHwnd 0x1A2B3C40 `
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+        if (-not $sequence.Ok) { throw ($sequence.Problems -join '; ') }
+        if ($null -eq $sequence.BaselineDecision -or $null -eq $sequence.DropDecision -or $null -eq $sequence.RecoveryDecision) {
+            throw 'Drop/recovery ordered decisions were not all identified.'
+        }
+        if (-not ($sequence.BaselineDecision.Index -lt $sequence.DropDecision.Index -and $sequence.DropDecision.Index -lt $sequence.RecoveryDecision.Index)) {
+            throw 'Drop/recovery decisions were not ordered baseline < drop < recovery.'
+        }
+        Assert-Equal 'drop reason' 'BelowNativeFloor' $sequence.DropDecision.PolicyReason
         $evidence = Test-ShadowEvidence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -RequireActivation -RequireDecision -RequireManualStop
         if (-not $evidence.Ok) { throw ($evidence.Problems -join '; ') }
+    }
+    Add-Check 'FPS-line parsing records native and output rates for the workload PID' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'stable45.log')
+        Assert-Equal 'fps line count' 4 $summary.FpsLineCount
+        Assert-Equal 'fps reading count' 4 @($summary.FpsReadings).Count
+        $reading = @($summary.FpsReadings)[0]
+        Assert-Equal 'fps reading pid' 1234 $reading.Pid
+        Assert-Equal 'fps native' 45.0 $reading.Native
+        Assert-Equal 'fps output' 45.0 $reading.Output
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234
+        if (-not $evidence.Available -or $evidence.Count -ne 4) { throw 'FPS-line evidence was not available for the expected PID.' }
+    }
+    Add-Check 'Startup marker lines are required' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'stable60.log')
+        if (-not $summary.ShadowSubmissionDisabled) { throw 'Submission-disabled marker was not parsed.' }
+        if (-not $summary.LegacyAutoFgDisabled) { throw 'Legacy AutoFrameGen-disabled marker was not parsed.' }
+    }
+    Add-Check 'Claimed legacy AutoFrameGen enablement fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'legacy-enabled.log')
+        $evidence = Test-ShadowEvidence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -RequireActivation -RequireDecision
+        if ($evidence.Ok) { throw 'A legacy-enabled startup was accepted.' }
+        Assert-Contains 'problems' 'legacy AutoFrameGen disabled' @($evidence.Problems)
+    }
+    Add-Check 'Missing legacy-disabled marker fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'missing-legacy-disabled.log')
+        $evidence = Test-ShadowEvidence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -RequireActivation -RequireDecision
+        if ($evidence.Ok) { throw 'A missing legacy-disabled marker was accepted.' }
+        Assert-Contains 'problems' 'legacy AutoFrameGen disabled' @($evidence.Problems)
     }
     Add-Check 'Wrong callback target fails closed' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'wrong-target.log')
         $evidence = Test-ShadowEvidence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -RequireActivation -RequireDecision
         if ($evidence.Ok) { throw 'Mismatched callback HWND was accepted.' }
         Assert-Contains 'problems' 'activation callback HWND matches workload' @($evidence.Problems)
+    }
+    Add-Check 'A Running decision targeting another window fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'wrong-decision-target.log')
+        $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable60' -ExpectedHwnd 0x1A2B3C40 `
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+        if ($sequence.Ok) { throw 'A decision targeting another HWND was accepted.' }
+        Assert-Contains 'problems' 'every Running decision targets the workload' @($sequence.Problems)
+    }
+    Add-Check 'Incorrect stable45 policy evidence fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'incorrect-policy.log')
+        $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 `
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+        if ($sequence.Ok) { throw 'A NativeSufficient decision was accepted for the stable45 terminal requirement.' }
+        Assert-Contains 'problems' 'terminal decision observed' @($sequence.Problems)
+    }
+    Add-Check 'Generation before the minimum dwell fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'early-generation.log')
+        $sequence = Test-ShadowScenarioDecisionSequence -Summary $summary -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 `
+            -ExpectedTargetFps 60 -MinimumDwellSeconds 20
+        if ($sequence.Ok) { throw 'Generation before the 20s dwell was accepted.' }
+        Assert-Contains 'problems' 'generation respects the minimum dwell' @($sequence.Problems)
+    }
+    Add-Check 'A stop callback before activation is not manual-stop evidence' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'preactivation-stop.log')
+        $activation = Get-ShadowActivationCallback -Summary $summary -ExpectedHwnd 0x1A2B3C40
+        if (-not $activation) { throw 'The fixture activation callback was not parsed.' }
+        $afterActivation = Get-ShadowStopCallbackAfter -Summary $summary -AfterIndex $activation.Index
+        if ($null -ne $afterActivation) { throw 'A pre-activation stop callback was accepted after activation.' }
+        $sequence = Test-ShadowStopSequence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -ActivationIndex $activation.Index `
+            -StopRequestIndex (@($summary.StopCallbacks)[0].Index) -ActivationEpoch 2
+        if ($sequence.Ok) { throw 'A pre-activation stop callback satisfied the manual-stop sequence.' }
+        Assert-Contains 'problems' 'new manual-stop callback observed' @($sequence.Problems)
+    }
+    Add-Check 'A post-stop decision that keeps the activation epoch fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'stale-epoch-stop.log')
+        $activation = Get-ShadowActivationCallback -Summary $summary -ExpectedHwnd 0x1A2B3C40
+        if (-not $activation) { throw 'The fixture activation callback was not parsed.' }
+        $sequence = Test-ShadowStopSequence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -ActivationIndex $activation.Index `
+            -StopRequestIndex $summary.DeactivationIndex -ActivationEpoch 2
+        if ($sequence.Ok) { throw 'A Stopped decision without a changed epoch was accepted.' }
+        Assert-Contains 'problems' 'post-stop Stopped/UserStopped decision observed' @($sequence.Problems)
+    }
+    Add-Check 'A Running decision after Stopped fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'post-stop-running.log')
+        $activation = Get-ShadowActivationCallback -Summary $summary -ExpectedHwnd 0x1A2B3C40
+        if (-not $activation) { throw 'The fixture activation callback was not parsed.' }
+        $sequence = Test-ShadowStopSequence -Summary $summary -ExpectedHwnd 0x1A2B3C40 -ActivationIndex $activation.Index `
+            -StopRequestIndex $summary.DeactivationIndex -ActivationEpoch 2
+        if ($sequence.Ok) { throw 'A Running decision after Stopped was accepted.' }
+        Assert-Contains 'problems' 'no Running decision after Stopped' @($sequence.Problems)
     }
     Add-Check 'Claimed adoption fails closed' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'adoption-claimed.log')
@@ -141,7 +242,8 @@ try {
             '--fg-shadow',
             '--fg-target', '60',
             '--fg-threshold', '25',
-            '--fg-band', '5'
+            '--fg-band', '5',
+            '--fps-line', '1000'
         ) $actual
     }
     Add-Check 'Invalid target/floor/band inputs are rejected' {
@@ -164,17 +266,17 @@ try {
         foreach ($definition in $all) {
             $path = Join-Path $configs $definition.Config
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing scenario config: $path" }
-            $config = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
-            $total = 0.0
-            foreach ($segment in @($config.segments)) { $total += [double]$segment.seconds }
-            if ($total -le 0 -or $total -gt 60) { throw "Scenario $($definition.Name) total $total is outside 0..60 seconds." }
+            $timeline = Get-ShadowWorkloadTimeline $path
+            if ($timeline.TimelineSeconds -le 0 -or $timeline.TimelineSeconds -gt 180) { throw "Scenario $($definition.Name) total $($timeline.TimelineSeconds) is outside 0..180 seconds." }
+            if (-not $timeline.HoldMarked) { throw "Scenario $($definition.Name) has no marked hold segment." }
+            if ($timeline.HoldSeconds -lt 38) { throw "Scenario $($definition.Name) hold $($timeline.HoldSeconds)s is too short for the 20s dwell, 3s terminal hold and 15s manual-stop deadline." }
             if ($definition.RequiresPacingGate) {
-                $matched = @($config.segments | Where-Object { [double]$_.fps -eq [double]$definition.PlannedFps })
+                $matched = @($timeline.Segments | Where-Object { [double]$_.fps -eq [double]$definition.PlannedFps })
                 if ($matched.Count -eq 0) { throw "Scenario $($definition.Name) has no segment at planned FPS." }
             }
         }
-        $dropConfig = Get-Content -Raw -LiteralPath (Join-Path $configs $drop[0].Config) | ConvertFrom-Json
-        $dropSegment = @($dropConfig.segments | Where-Object { [double]$_.fps -eq 20 })
+        $dropTimeline = Get-ShadowWorkloadTimeline (Join-Path $configs $drop[0].Config)
+        $dropSegment = @($dropTimeline.Segments | Where-Object { [double]$_.fps -eq 20 })
         if ($dropSegment.Count -eq 0) { throw 'drop-recovery config has no 20 FPS drop segment.' }
     }
 
