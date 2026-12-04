@@ -1,0 +1,9 @@
+{
+  "name": "shadow-drop-recovery",
+  "segments": [
+    { "name": "warmup", "seconds": 10, "fps": 60 },
+    { "name": "drop-to-20", "seconds": 6, "fps": 20, "marker": "below", "thresholdFps": 45 },
+    { "name": "recover-to-60", "seconds": 8, "fps": 60, "marker": "above", "thresholdFps": 50 },
+    { "name": "settle", "seconds": 6, "fps": 60 }
+  ]
+}

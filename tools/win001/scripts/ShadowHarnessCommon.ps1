@@ -1,0 +1,495 @@
+# Pure support functions for the PHASE4-S2 physical shadow validation harness.
+# Windows PowerShell 5.1 compatible. No native calls, no encoded commands, and no
+# display or engine configuration changes live here.
+
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = 'Stop'
+
+function Test-ShadowFinite([double]$Value) {
+    return (-not ([double]::IsNaN($Value) -or [double]::IsInfinity($Value)))
+}
+
+function Get-ShadowScenarioCatalog {
+    [pscustomobject]@{
+        stable45 = [pscustomobject]@{
+            Name = 'stable45'
+            Config = 'shadow-stable-45.json'
+            PlannedFps = 45.0
+            RequiresPacingGate = $true
+            Description = 'Stable 45 FPS workload: below the 60 target but above the 25 floor.'
+        }
+        stable60 = [pscustomobject]@{
+            Name = 'stable60'
+            Config = 'shadow-stable-60.json'
+            PlannedFps = 60.0
+            RequiresPacingGate = $true
+            Description = 'Stable 60 FPS workload: at the 60 target.'
+        }
+        'drop-recovery' = [pscustomobject]@{
+            Name = 'drop-recovery'
+            Config = 'shadow-drop-recovery.json'
+            PlannedFps = $null
+            RequiresPacingGate = $false
+            Description = '60 FPS baseline, deliberate drop to 20 FPS (below the 25 floor), then recovery to 60 FPS.'
+        }
+    }
+}
+
+function Get-ShadowScenarioList([ValidateSet('all', 'stable45', 'stable60', 'drop-recovery')][string]$Scenario = 'all') {
+    $catalog = Get-ShadowScenarioCatalog
+    if ($Scenario -eq 'all') {
+        return @($catalog.stable45, $catalog.stable60, $catalog.'drop-recovery')
+    }
+    $property = $catalog.PSObject.Properties[$Scenario]
+    if (-not $property) { throw "Unknown shadow scenario: $Scenario" }
+    return @($property.Value)
+}
+
+function Get-ShadowOpenLsArguments {
+    param(
+        [Parameter(Mandatory = $true)][string]$EnginePath,
+        [ValidateSet('wgc', 'dxgi')][string]$Capture = 'wgc',
+        [double]$TargetFps = 60,
+        [double]$FloorFps = 25,
+        [double]$BandFps = 5
+    )
+    if ([string]::IsNullOrWhiteSpace($EnginePath)) { throw 'An explicit engine path is required.' }
+    if (-not (Test-ShadowFinite $TargetFps) -or $TargetFps -le 0) { throw 'TargetFps must be finite and positive.' }
+    if (-not (Test-ShadowFinite $FloorFps) -or $FloorFps -le 0) { throw 'FloorFps must be finite and positive.' }
+    if (-not (Test-ShadowFinite $BandFps) -or $BandFps -lt 0) { throw 'BandFps must be finite and non-negative.' }
+    if ($TargetFps -le $FloorFps) { throw 'TargetFps must exceed FloorFps.' }
+    $invariant = [Globalization.CultureInfo]::InvariantCulture
+    return @(
+        '--dll', $EnginePath,
+        '--capture', $Capture.ToLowerInvariant(),
+        '--no-auto-fg',
+        '--fg-shadow',
+        '--fg-target', $TargetFps.ToString('0.###', $invariant),
+        '--fg-threshold', $FloorFps.ToString('0.###', $invariant),
+        '--fg-band', $BandFps.ToString('0.###', $invariant)
+    )
+}
+
+function Read-ShadowLogLines([string]$Path) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
+    $stream = $null
+    $reader = $null
+    try {
+        $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open,
+            [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8, $true)
+        while ($null -ne ($line = $reader.ReadLine())) { [void]$lines.Add($line) }
+    } finally {
+        if ($reader) { $reader.Dispose() }
+        if ($stream) { $stream.Dispose() }
+    }
+    return $lines.ToArray()
+}
+
+function Read-ShadowLogText([string]$Path) {
+    return ((Read-ShadowLogLines $Path) -join [Environment]::NewLine)
+}
+
+function Get-ShadowLogSummary([string]$Path) {
+    $problems = New-Object System.Collections.ArrayList
+    $callbacks = New-Object System.Collections.ArrayList
+    $decisions = New-Object System.Collections.ArrayList
+    $fpsLines = New-Object System.Collections.ArrayList
+
+    $summary = [pscustomobject]@{
+        Available = $false
+        Path = $Path
+        LineCount = 0
+        TimestampedLines = 0
+        CoreInitialized = $false
+        CoreUnavailable = $false
+        CoreCrash = $false
+        EtwStarted = $false
+        EtwProblem = $false
+        ShadowStarted = $false
+        ShadowRecording = $false
+        HotkeyRegistered = $false
+        ActivationRequested = $false
+        DeactivationRequested = $false
+        ScalingSeen = $false
+        OffSeen = $false
+        ShutdownStarted = $false
+        ShutdownProblem = $false
+        EvaluationProblem = $false
+        NativeErrorSeen = $false
+        Callbacks = @()
+        ActivationCallbacks = @()
+        StopCallbacks = @()
+        LastCallback = $null
+        Decisions = @()
+        DecisionCount = 0
+        Intents = @()
+        PolicyModes = @()
+        PolicyReasons = @()
+        RequestedOutputFps = @()
+        SuitableValues = @()
+        ProvisionalFreshValues = @()
+        AdoptionValues = @()
+        SubmissionValues = @()
+        CapabilityValues = @()
+        DecisionTargets = @()
+        FpsLineCount = 0
+        FpsLines = @()
+        Problems = @()
+        Note = 'Shadow logs are hypothetical policy decisions only. adoption=Unknown and nativeSubmission=NotAttempted are required; output FPS and adoption are never inferred here.'
+    }
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        [void]$problems.Add('log file not found')
+        $summary.Problems = @($problems.ToArray())
+        return $summary
+    }
+    $summary.Available = $true
+    $lines = @(Read-ShadowLogLines $Path)
+    $summary.LineCount = $lines.Count
+    $index = 0
+    foreach ($line in $lines) {
+        $index++
+        if ([string]::IsNullOrWhiteSpace($line)) {
+            [void]$problems.Add("line $index is blank (truncated or interleaved output)")
+            continue
+        }
+        if ($line -notmatch '^\[\d{2}:\d{2}:\d{2}\.\d{3}\] ') {
+            [void]$problems.Add("line $index does not begin with a timestamp (truncated or interleaved output)")
+            continue
+        }
+        $summary.TimestampedLines++
+
+        if ($line -match 'Core initialized \(status listener live\)') { $summary.CoreInitialized = $true }
+        if ($line -match 'CORE UNAVAILABLE|Core unavailable') { $summary.CoreUnavailable = $true }
+        if ($line -match 'CORE CRASHED|status callback errored') { $summary.CoreCrash = $true }
+        if ($line -match 'FPS: ETW collection started') { $summary.EtwStarted = $true }
+        elseif ($line -match 'FPS: ') { $summary.EtwProblem = $true }
+        if ($line -match 'fg-shadow: policy-only observer started') { $summary.ShadowStarted = $true }
+        if ($line -match 'fg-shadow: records hypothetical policy decisions only') { $summary.ShadowRecording = $true }
+        if ($line -match 'hotkey engine:') { $summary.HotkeyRegistered = $true }
+        if ($line -match 'applying DEFAULT profile') { $summary.ActivationRequested = $true }
+        if ($line -match '^\[[^\]]+\] deactivating$') { $summary.DeactivationRequested = $true }
+        if ($line -match 'SCALING ') { $summary.ScalingSeen = $true }
+        if ($line -match '^\[[^\]]+\] off$') { $summary.OffSeen = $true }
+        if ($line -match 'shutting down \(') { $summary.ShutdownStarted = $true }
+        if ($line -match 'fg-shadow: worker did not stop') { $summary.ShutdownProblem = $true }
+        if ($line -match 'fg-shadow: evaluation rejected|fg-shadow: evaluation failed') { $summary.EvaluationProblem = $true }
+        if ($line -match 'CORE ERROR') { $summary.NativeErrorSeen = $true }
+
+        if ($line -match '\[cb\] status=(?<status>\d+) hwnd=(?<hwnd>[0-9A-Fa-f]+).*err=(?<err>-?\d+)') {
+            [void]$callbacks.Add([pscustomobject]@{
+                    Index = $index
+                    Status = [int]$Matches['status']
+                    HwndHex = $Matches['hwnd'].ToUpperInvariant()
+                    Hwnd = [Convert]::ToInt64($Matches['hwnd'], 16)
+                    Error = [int]$Matches['err']
+                    Raw = $line
+                })
+        }
+
+        if ($line -match 'fg-shadow: epoch=(?<epoch>-?\d+) target=(?<target>[^ ]+) intent=(?<intent>\S+) policy=(?<mode>[^/]+)/(?<reason>\S+) requestedOutputFps=(?<requested>\S+) suitable=(?<suitable>\S+) provisionalFresh=(?<fresh>\S+) callbackIdentity=(?<identity>\S+) nativeCapability=(?<capability>\S+) nativeSubmission=(?<submission>\S+) adoption=(?<adoption>\S+)') {
+            # Capture every named group before parsing target: a nested -match
+            # overwrites $Matches and would silently blank the remaining fields.
+            $decisionIndex = $index
+            $decisionEpoch = [int64]$Matches['epoch']
+            $targetText = $Matches['target']
+            $decisionIntent = $Matches['intent']
+            $decisionMode = $Matches['mode']
+            $decisionReason = $Matches['reason']
+            $decisionRequested = $Matches['requested']
+            $decisionSuitable = $Matches['suitable']
+            $decisionFresh = $Matches['fresh']
+            $decisionIdentity = $Matches['identity']
+            $decisionCapability = $Matches['capability']
+            $decisionSubmission = $Matches['submission']
+            $decisionAdoption = $Matches['adoption']
+            $targetHwnd = $null
+            $targetGeneration = $null
+            if ($targetText -match '^(?<generation>-?\d+)/(?<hwnd>[0-9A-Fa-f]+)$') {
+                $targetGeneration = [int64]$Matches['generation']
+                $targetHwnd = [Convert]::ToInt64($Matches['hwnd'], 16)
+            }
+            [void]$decisions.Add([pscustomobject]@{
+                    Index = $decisionIndex
+                    Epoch = $decisionEpoch
+                    Target = $targetText
+                    TargetGeneration = $targetGeneration
+                    TargetHwnd = $targetHwnd
+                    Intent = $decisionIntent
+                    PolicyMode = $decisionMode
+                    PolicyReason = $decisionReason
+                    RequestedOutputFps = $decisionRequested
+                    Suitable = $decisionSuitable
+                    ProvisionalFresh = $decisionFresh
+                    CallbackIdentity = $decisionIdentity
+                    NativeCapability = $decisionCapability
+                    NativeSubmission = $decisionSubmission
+                    Adoption = $decisionAdoption
+                    Raw = $line
+                })
+        }
+
+        if ($line -match '^\[[^\]]+\] native .* \| output .* \| ') {
+            [void]$fpsLines.Add($line)
+        }
+    }
+
+    $callbackArray = @($callbacks.ToArray())
+    $decisionArray = @($decisions.ToArray())
+    $summary.Callbacks = $callbackArray
+    $summary.ActivationCallbacks = @($callbackArray | Where-Object { $_.Status -in @(1, 2) -and $_.Hwnd -ne 0 })
+    $summary.StopCallbacks = @($callbackArray | Where-Object { $_.Status -eq 0 })
+    if ($callbackArray.Count -gt 0) { $summary.LastCallback = $callbackArray[$callbackArray.Count - 1] }
+    $summary.Decisions = $decisionArray
+    $summary.DecisionCount = $decisionArray.Count
+    if ($decisionArray.Count -gt 0) {
+        $summary.Intents = @($decisionArray | ForEach-Object { $_.Intent } | Sort-Object -Unique)
+        $summary.PolicyModes = @($decisionArray | ForEach-Object { $_.PolicyMode } | Sort-Object -Unique)
+        $summary.PolicyReasons = @($decisionArray | ForEach-Object { $_.PolicyReason } | Sort-Object -Unique)
+        $summary.RequestedOutputFps = @($decisionArray | ForEach-Object { $_.RequestedOutputFps } | Sort-Object -Unique)
+        $summary.SuitableValues = @($decisionArray | ForEach-Object { $_.Suitable } | Sort-Object -Unique)
+        $summary.ProvisionalFreshValues = @($decisionArray | ForEach-Object { $_.ProvisionalFresh } | Sort-Object -Unique)
+        $summary.AdoptionValues = @($decisionArray | ForEach-Object { $_.Adoption } | Sort-Object -Unique)
+        $summary.SubmissionValues = @($decisionArray | ForEach-Object { $_.NativeSubmission } | Sort-Object -Unique)
+        $summary.CapabilityValues = @($decisionArray | ForEach-Object { $_.NativeCapability } | Sort-Object -Unique)
+        $summary.DecisionTargets = @($decisionArray | ForEach-Object { $_.Target } | Sort-Object -Unique)
+    }
+    $summary.FpsLines = @($fpsLines.ToArray())
+    $summary.FpsLineCount = $fpsLines.Count
+    $summary.Problems = @($problems.ToArray())
+    return $summary
+}
+
+function Test-ShadowEvidence {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [int64]$ExpectedHwnd = 0,
+        [switch]$RequireActivation,
+        [switch]$RequireDecision,
+        [switch]$RequireManualStop,
+        [switch]$RequireNoNativeError
+    )
+    $checks = New-Object System.Collections.ArrayList
+    $problems = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Name, [bool]$Ok, [string]$Detail)
+        [void]$checks.Add([pscustomobject]@{ Name = $Name; Passed = $Ok; Detail = $Detail })
+        if (-not $Ok) { [void]$problems.Add(($Name + ': ' + $Detail)) }
+    }
+
+    & $add 'log available' ([bool]$Summary.Available) 'shadow log is missing'
+    & $add 'core initialized' ([bool]$Summary.CoreInitialized) 'Core initialized line was not observed'
+    & $add 'ETW telemetry started' ([bool]$Summary.EtwStarted) 'FPS: ETW collection started line was not observed'
+    & $add 'shadow observer started' ([bool]$Summary.ShadowStarted) 'fg-shadow observer start line was not observed'
+    & $add 'shadow recording enabled' ([bool]$Summary.ShadowRecording) 'fg-shadow recording line was not observed'
+    & $add 'no ETW startup problem' (-not [bool]$Summary.EtwProblem) 'an FPS startup/error line was observed'
+    & $add 'no core crash' (-not [bool]$Summary.CoreCrash) 'a core crash or callback error line was observed'
+    & $add 'no evaluation failure' (-not [bool]$Summary.EvaluationProblem) 'fg-shadow evaluation rejected/failed line was observed'
+    & $add 'no shutdown problem' (-not [bool]$Summary.ShutdownProblem) 'fg-shadow worker did not stop within its deadline'
+    & $add 'no structural log problems' (@($Summary.Problems).Count -eq 0) (($Summary.Problems -join '; '))
+    if ($RequireNoNativeError) {
+        & $add 'no native error' (-not [bool]$Summary.NativeErrorSeen) 'CORE ERROR line was observed'
+    }
+
+    $activation = $null
+    if (@($Summary.ActivationCallbacks).Count -gt 0) {
+        $activation = @($Summary.ActivationCallbacks)[0]
+    }
+    if ($RequireActivation) {
+        & $add 'hotkey engine registered' ([bool]$Summary.HotkeyRegistered) 'hotkey engine line was not observed'
+        & $add 'activation callback observed' ($null -ne $activation) 'no status=1/2 callback with a nonzero HWND'
+        if ($activation) {
+            & $add 'activation callback err=0' ($activation.Error -eq 0) ("err=" + $activation.Error)
+            if ($ExpectedHwnd -gt 0) {
+                & $add 'activation callback HWND matches workload' ($activation.Hwnd -eq $ExpectedHwnd) ("expected 0x" + ('{0:X}' -f $ExpectedHwnd) + ", got 0x" + $activation.HwndHex)
+            }
+        }
+    }
+
+    $decisionArray = @($Summary.Decisions)
+    if ($RequireDecision) {
+        & $add 'shadow decision observed' ($decisionArray.Count -gt 0) 'no fg-shadow decision line was observed'
+    }
+    if ($decisionArray.Count -gt 0) {
+        if ($ExpectedHwnd -gt 0) {
+            $targetMatches = $false
+            foreach ($decision in $decisionArray) {
+                if ($null -ne $decision.TargetHwnd -and [int64]$decision.TargetHwnd -eq $ExpectedHwnd) { $targetMatches = $true }
+            }
+            & $add 'shadow decision target matches workload' $targetMatches ("no decision targeted 0x" + ('{0:X}' -f $ExpectedHwnd))
+        }
+        $adoptionOk = $true
+        foreach ($value in @($Summary.AdoptionValues)) { if ($value -ne 'Unknown') { $adoptionOk = $false } }
+        & $add 'adoption remains Unknown' $adoptionOk ("observed adoption values: " + (@($Summary.AdoptionValues) -join ','))
+        $submissionOk = $true
+        foreach ($value in @($Summary.SubmissionValues)) { if ($value -ne 'NotAttempted') { $submissionOk = $false } }
+        & $add 'native submission remains NotAttempted' $submissionOk ("observed submission values: " + (@($Summary.SubmissionValues) -join ','))
+        $capabilityOk = $true
+        foreach ($value in @($Summary.CapabilityValues)) { if ($value -ne 'unknown') { $capabilityOk = $false } }
+        & $add 'native capability remains unknown' $capabilityOk ("observed capability values: " + (@($Summary.CapabilityValues) -join ','))
+    }
+
+    $manualStop = $null
+    if ($RequireManualStop) {
+        if ($activation) {
+            $manualStop = @($Summary.StopCallbacks | Where-Object { $_.Index -gt $activation.Index }) | Select-Object -First 1
+        } else {
+            $manualStop = @($Summary.StopCallbacks) | Select-Object -First 1
+        }
+        & $add 'manual-stop callback observed' ($null -ne $manualStop) 'no status=0 callback after activation'
+        if ($manualStop) {
+            & $add 'manual-stop status is zero' ($manualStop.Status -eq 0) ("status=" + $manualStop.Status)
+            & $add 'manual-stop callback err=0' ($manualStop.Error -eq 0) ("err=" + $manualStop.Error)
+        }
+        & $add 'manual-stop deactivation logged' ([bool]$Summary.DeactivationRequested) 'deactivating line was not observed'
+        & $add 'manual-stop off logged' ([bool]$Summary.OffSeen) 'off line was not observed'
+    }
+
+    return [pscustomobject]@{
+        Ok = ($problems.Count -eq 0)
+        Checks = @($checks.ToArray())
+        Problems = @($problems.ToArray())
+        ActivationCallback = $activation
+        ManualStopCallback = $manualStop
+    }
+}
+
+function Test-ShadowPackageManifest {
+    param(
+        [Parameter(Mandatory = $true)][string]$PackageRoot,
+        [string]$ExpectedSourceCommit = '4a920f7827f9d87473e2b7fa9f62c764d1107624',
+        [int]$ExpectedCoveredFiles = 197
+    )
+    $problems = New-Object System.Collections.ArrayList
+    $missing = New-Object System.Collections.ArrayList
+    $mismatched = New-Object System.Collections.ArrayList
+    $manifestPath = Join-Path $PackageRoot 'MANIFEST.sha256.json'
+    $result = [pscustomobject]@{
+        Available = $false
+        Ok = $false
+        ManifestPath = $manifestPath
+        ManifestSha256 = $null
+        SourceCommit = $null
+        CoveredFiles = 0
+        ExpectedCoveredFiles = $ExpectedCoveredFiles
+        Missing = @()
+        Mismatched = @()
+        Problems = @()
+        Note = 'Verifies the staged package manifest; the ZIP archive hash is separate and is only checked when -PackageArchive is supplied.'
+    }
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        [void]$problems.Add('MANIFEST.sha256.json not found')
+        $result.Problems = @($problems.ToArray())
+        return $result
+    }
+    $result.Available = $true
+    $result.ManifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
+    $manifest = $null
+    try { $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json }
+    catch { [void]$problems.Add('MANIFEST.sha256.json is not valid JSON: ' + $_.Exception.Message) }
+    if ($null -ne $manifest) {
+        if ($manifest.PSObject.Properties['sourceCommit']) { $result.SourceCommit = [string]$manifest.sourceCommit }
+        if ($ExpectedSourceCommit -and $result.SourceCommit -ne $ExpectedSourceCommit) {
+            [void]$problems.Add("manifest sourceCommit is '$($result.SourceCommit)', expected '$ExpectedSourceCommit'")
+        }
+        $entries = @()
+        if ($manifest.PSObject.Properties['files']) { $entries = @($manifest.files) }
+        if ($entries.Count -eq 0) { [void]$problems.Add('manifest contains no files') }
+        foreach ($entry in $entries) {
+            $relative = [string]$entry.path
+            $path = Join-Path $PackageRoot ($relative -replace '/', [IO.Path]::DirectorySeparatorChar)
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { [void]$missing.Add($relative); continue }
+            $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+            if ($hash -ine [string]$entry.sha256) { [void]$mismatched.Add($relative) }
+            $result.CoveredFiles++
+        }
+        if ($ExpectedCoveredFiles -gt 0 -and $entries.Count -ne $ExpectedCoveredFiles) {
+            [void]$problems.Add("manifest covers $($entries.Count) files, expected $ExpectedCoveredFiles")
+        }
+        if ($missing.Count -gt 0) { [void]$problems.Add("missing package files: " + (($missing.ToArray()) -join ', ')) }
+        if ($mismatched.Count -gt 0) { [void]$problems.Add("hash-mismatched package files: " + (($mismatched.ToArray()) -join ', ')) }
+    }
+    $result.Missing = @($missing.ToArray())
+    $result.Mismatched = @($mismatched.ToArray())
+    $result.Problems = @($problems.ToArray())
+    $result.Ok = ($problems.Count -eq 0)
+    return $result
+}
+
+function Test-ShadowPackageProvenance {
+    param(
+        [Parameter(Mandatory = $true)][string]$PackageRoot,
+        [string]$ExpectedSourceCommit = '4a920f7827f9d87473e2b7fa9f62c764d1107624'
+    )
+    $problems = New-Object System.Collections.ArrayList
+    $provenancePath = Join-Path $PackageRoot 'PROVENANCE.json'
+    $result = [pscustomobject]@{
+        Available = $false
+        Ok = $false
+        Path = $provenancePath
+        Sha256 = $null
+        SourceCommit = $null
+        SourceTree = $null
+        SelfContained = $null
+        RuntimeIdentifier = $null
+        Configuration = $null
+        TargetFramework = $null
+        WindowsExecution = $null
+        RuntimeOrNativeValidation = $null
+        Problems = @()
+    }
+    if (-not (Test-Path -LiteralPath $provenancePath -PathType Leaf)) {
+        [void]$problems.Add('PROVENANCE.json not found')
+        $result.Problems = @($problems.ToArray())
+        return $result
+    }
+    $result.Available = $true
+    $result.Sha256 = (Get-FileHash -LiteralPath $provenancePath -Algorithm SHA256).Hash
+    $provenance = $null
+    try { $provenance = Get-Content -Raw -LiteralPath $provenancePath | ConvertFrom-Json }
+    catch { [void]$problems.Add('PROVENANCE.json is not valid JSON: ' + $_.Exception.Message) }
+    if ($null -ne $provenance) {
+        foreach ($field in @('sourceCommit', 'sourceTree', 'selfContained', 'runtimeIdentifier', 'configuration', 'targetFramework')) {
+            if (-not $provenance.PSObject.Properties[$field]) { [void]$problems.Add("PROVENANCE.json is missing $field") }
+        }
+        if ($provenance.PSObject.Properties['sourceCommit']) { $result.SourceCommit = [string]$provenance.sourceCommit }
+        if ($provenance.PSObject.Properties['sourceTree']) { $result.SourceTree = [string]$provenance.sourceTree }
+        if ($provenance.PSObject.Properties['selfContained']) { $result.SelfContained = [bool]$provenance.selfContained }
+        if ($provenance.PSObject.Properties['runtimeIdentifier']) { $result.RuntimeIdentifier = [string]$provenance.runtimeIdentifier }
+        if ($provenance.PSObject.Properties['configuration']) { $result.Configuration = [string]$provenance.configuration }
+        if ($provenance.PSObject.Properties['targetFramework']) { $result.TargetFramework = [string]$provenance.targetFramework }
+        if ($provenance.PSObject.Properties['windowsExecution']) { $result.WindowsExecution = [string]$provenance.windowsExecution }
+        if ($provenance.PSObject.Properties['runtimeOrNativeValidation']) { $result.RuntimeOrNativeValidation = [string]$provenance.runtimeOrNativeValidation }
+        if ($ExpectedSourceCommit -and $result.SourceCommit -ne $ExpectedSourceCommit) {
+            [void]$problems.Add("PROVENANCE sourceCommit is '$($result.SourceCommit)', expected '$ExpectedSourceCommit'")
+        }
+        if (-not $result.SelfContained) { [void]$problems.Add('PROVENANCE does not declare selfContained=true') }
+        if ($result.RuntimeIdentifier -ne 'win-x64') { [void]$problems.Add("PROVENANCE runtimeIdentifier is '$($result.RuntimeIdentifier)', expected win-x64") }
+        if ($result.Configuration -ne 'Release') { [void]$problems.Add("PROVENANCE configuration is '$($result.Configuration)', expected Release") }
+    }
+    $result.Problems = @($problems.ToArray())
+    $result.Ok = ($problems.Count -eq 0)
+    return $result
+}
+
+function Wait-ShadowFileCondition {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][scriptblock]$Condition,
+        [int]$TimeoutMilliseconds = 10000,
+        [int]$PollMilliseconds = 100
+    )
+    if ($TimeoutMilliseconds -lt 0) { throw 'TimeoutMilliseconds must be non-negative.' }
+    if ($PollMilliseconds -lt 10) { throw 'PollMilliseconds must be at least 10.' }
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($stopwatch.ElapsedMilliseconds -le $TimeoutMilliseconds) {
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            $text = Read-ShadowLogText $Path
+            if (& $Condition $text) { return $true }
+        }
+        Start-Sleep -Milliseconds $PollMilliseconds
+    }
+    return $false
+}

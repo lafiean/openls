@@ -324,6 +324,43 @@ engine behavior:
 Compare desired decisions with separately observed output rate/content. Do not label
 a desired decision as engine behavior, and do not infer adoption.
 
+### 7.8 PHASE4-S2 shadow-only physical harness
+
+This is a separate harness for the self-contained `4a920f7` application package.
+It always runs the app with an explicit engine path, `--capture wgc`,
+`--no-auto-fg`, `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25` and
+`--fg-band 5`. The packet's 480 Hz virtual display is intentional (VibeShine
+transfer); never change display mode, resolution, refresh or the virtual display
+configuration for this harness.
+
+```powershell
+# Deterministic parser/fixture/package checks; no Windows or native execution.
+.\scripts\Test-ShadowHarness.ps1
+
+# Physical Windows run. Point -AppDirectory at package\app.
+.\scripts\Test-ShadowPolicy.ps1 `
+  -AppDirectory 'D:\OpenLS\phase4-s2-selfcontained\package\app' `
+  -EnginePath 'D:\SteamLibrary\steamapps\common\Lossless Scaling\Lossless.dll' `
+  -Capture wgc -Scenario all
+```
+
+The harness runs stable 45 FPS, stable 60 FPS and 60 -> 20 -> 60 FPS drop/recovery
+scenarios with bounded startup, activation, decision, manual-stop, scenario and
+shutdown deadlines. For each run it verifies the workload foreground HWND and
+owner PID, the activation callback HWND/PID, a shadow decision targeting that
+HWND, and a manual-stop `status=0` callback. The only native activation is the
+existing hotkey path, sent synthetically while the controlled workload is
+foreground.
+
+A result is shadow evidence only. It records `adoption=Unknown`,
+`nativeSubmission=NotAttempted` and `outputFpsInference=NotAttempted`; output FPS,
+engine adoption, capture continuity and input latency are not inferred. The
+package manifest must cover the expected self-contained source; when a ZIP is
+available, pass `-PackageArchive` to verify the published SHA-256. Keep every run
+directory, including failures. Graceful shutdown is attempted only for a distinct
+owned main window; otherwise forced termination after manual stop is recorded, not
+called clean.
+
 ## 8. Diagnostic overhead
 
 ```powershell

@@ -8,8 +8,12 @@ instructions ship inside the package (`package-docs/START-HERE.md`), not here.
 | Path | Purpose |
 |---|---|
 | `scripts/` | PowerShell 5.1-compatible launchers (environment, workload, native, telemetry, policy, overhead, results) |
+| `scripts/Test-ShadowPolicy.ps1` | Bounded physical harness for the self-contained `4a920f7` shadow-only app |
+| `scripts/ShadowHarnessCommon.ps1` | Pure shadow-log parser, evidence gate, argument builder and package-identity checks |
+| `scripts/Test-ShadowHarness.ps1` | Deterministic parser/fixture/package checks; no Windows or native execution |
 | `fixtures/journal/` | Sanitized probe JSONL/watchdog fixtures (real schema, synthetic identities) for the journal-reader regression |
 | `fixtures/telemetry-matrix/` | C5-shaped and edge-case response artifacts plus the reporting exit-status harness for the telemetry matrix reporting regression |
+| `fixtures/shadow-policy/` | Synthetic shadow stdout fixtures for the PHASE4-S2 parser/evidence regression |
 | `configs/` | Controlled workload timelines |
 | `python/` | Workload present-summary utility and tests |
 | `package-docs/` | START-HERE / QUICK-START / RUNBOOK templates rendered into the package |
@@ -82,6 +86,51 @@ download by roughly ten. There is no .NET runtime requirement on the gaming PC.
   `Get-ProbeJournalStats` is total (problems are data, not exceptions); see
   `Test-JournalReader.ps1` and `fixtures/journal/`.
 
+## PHASE4-S2 shadow-only harness
+
+`Test-ShadowPolicy.ps1` validates the self-contained `4a920f7` application package
+in shadow-only mode. It always passes an explicit engine path, `--capture wgc`,
+`--no-auto-fg`, `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25` and
+`--fg-band 5`. The three bounded scenarios are stable 45 FPS, stable 60 FPS and a
+60 -> 20 -> 60 FPS drop/recovery.
+
+Each scenario verifies the workload foreground HWND and owner PID, the activation
+callback HWND/PID, a shadow decision targeting that HWND, and (unless
+`-SkipManualStop`) a manual-stop `status=0` callback. The manual stop is the
+existing hotkey path, sent synthetically only while the controlled workload is
+foreground. The shadow observer does not submit settings, apply a profile or
+change capture. The harness never changes display mode, resolution or refresh.
+
+The package gate hashes the complete `MANIFEST.sha256.json` (197 covered files for
+the staged package), requires source commit `4a920f7`, and records the published
+ZIP SHA-256 only when `-PackageArchive` is supplied. Output FPS and native adoption
+are never inferred: results record `adoption=Unknown`,
+`nativeSubmission=NotAttempted` and `outputFpsInference=NotAttempted`.
+
+Graceful process shutdown is attempted only when the owned app has a distinct
+main window. The console app is launched hidden so it cannot steal the target
+foreground; without such a window the harness records forced termination after
+manual stop instead of claiming a clean shutdown.
+
+Run the deterministic checks first (they need no Windows host):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-ShadowHarness.ps1
+```
+
+Then, on the Windows host:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-ShadowPolicy.ps1 `
+  -AppDirectory 'D:\OpenLS\phase4-s2-selfcontained\package\app' `
+  -EnginePath 'D:\SteamLibrary\steamapps\common\Lossless Scaling\Lossless.dll' `
+  -Capture wgc -Scenario all
+```
+
+If the ZIP is available, add `-PackageArchive 'D:\OpenLS\phase4-s2-selfcontained.zip'`.
+Keep every run directory, including failures. A passing schedule is not native
+settings adoption, capture continuity, output FPS or input-latency evidence.
+
 ## Windows-pending validation
 
 The package is built and its managed/Python checks run on macOS. The corrected
@@ -95,5 +144,7 @@ slots, adds adapter/feature-level/swap-chain diagnostics, and adds the standalon
 `--graphics-smoke` mode. The portable workload checks now include 54 contract
 assertions; the launcher regression is 37 checks. Windows execution of the corrected
 build and graphics smoke, ETW delivery, native ABI/trials, adoption, capture
-continuity and GPU cost remain pending. See `docs/reference/WIN001_TOOLKIT.md` for
-the recorded evidence boundaries.
+continuity and GPU cost remain pending. The PHASE4-S2 shadow harness is also
+build-host verified only; its Windows foreground/callback/manual-stop schedule
+remains operator-gated. See `docs/reference/WIN001_TOOLKIT.md` for the recorded
+evidence boundaries.

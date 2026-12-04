@@ -1,0 +1,10 @@
+[10:10:00.100] Core initialized (status listener live).
+[10:10:00.120] FPS: ETW collection started (window 5s; 20ms flush requests, 100ms confirmed snapshots, experimental 1.25s confirmation delay). native/output = process present-start estimates.
+[10:10:00.130] fg-shadow: records hypothetical policy decisions only; it never applies a profile or changes capture.
+[10:10:00.150] fg-shadow: policy-only observer started; callback identity is receipt-only, so delayed same-HWND callbacks cannot be distinguished.
+[10:10:00.160] fg-shadow: native capability is unknown, submission is disabled, adoption remains unknown.
+[10:10:01.000] hotkey engine: RegisterHotKey — active: Ctrl+Alt+S
+[10:10:02.000] applying DEFAULT profile, activating on focused window ("OpenLS shadow workload")
+[10:10:02.150] [cb] status=2 hwnd=1A2B3C40 1920x1080->2560x1440 resized=False scale=1.333 err=0
+[10:10:02.500] fg-shadow: epoch=0 target=1/1A2B3C40 intent=Generate policy=Adaptive/TelemetrySufficient requestedOutputFps=60.0 suitable=True provisionalFresh=True callbackIdentity=receipt-only nativeCapability=unknown nativeSubmission=NotAttempted adoption=Unknown
+[10:10:10.200] shutting down (exit)

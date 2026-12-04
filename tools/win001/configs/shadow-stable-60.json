@@ -1,0 +1,7 @@
+{
+  "name": "shadow-stable-60",
+  "segments": [
+    { "name": "warmup", "seconds": 10, "fps": 60 },
+    { "name": "stable", "seconds": 15, "fps": 60 }
+  ]
+}

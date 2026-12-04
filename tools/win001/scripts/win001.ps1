@@ -2,8 +2,10 @@
 param(
     [ValidateSet('menu', 'env', 'engine', 'workload', 'first-session', 'native-baseline-wgc', 'native-baseline-dxgi',
         'native-matrix', 'telemetry-baseline', 'telemetry-matrix', 'drop-recovery', 'overhead',
-        'policy-observer', 'checks', 'collect')]
-    [string]$Action = 'menu'
+        'policy-observer', 'shadow-policy', 'shadow-checks', 'checks', 'collect')]
+    [string]$Action = 'menu',
+    [string]$AppDirectory,
+    [string]$EnginePath
 )
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -37,8 +39,10 @@ function Show-Menu {
     Write-Host ' 10  FPS drop / recovery / dip / pause'
     Write-Host ' 11  Diagnostic CPU and memory overhead'
     Write-Host ' 12  Observational policy decisions (no native actuation)'
-    Write-Host ' 13  Managed regression suites'
-    Write-Host ' 14  Sanitize and package results'
+    Write-Host ' 13  PHASE4-S2 shadow-only physical harness (needs -AppDirectory)'
+    Write-Host ' 14  PHASE4-S2 shadow parser/evidence checks'
+    Write-Host ' 15  Managed regression suites'
+    Write-Host ' 16  Sanitize and package results'
     Write-Host '  0  Exit'
 }
 
@@ -56,6 +60,13 @@ function Invoke-Action([string]$Name) {
         'drop-recovery' { return Invoke-Step 'FPS drop and recovery' 'Test-FpsDropRecovery.ps1' }
         'overhead' { return Invoke-Step 'Diagnostic overhead' 'Test-Overhead.ps1' }
         'policy-observer' { return Invoke-Step 'Policy observation' 'Test-PolicyObservation.ps1' }
+        'shadow-policy' {
+            $shadowArguments = @('-Scenario', 'all')
+            if ($AppDirectory) { $shadowArguments += @('-AppDirectory', $AppDirectory) }
+            if ($EnginePath) { $shadowArguments += @('-EnginePath', $EnginePath) }
+            return Invoke-Step 'PHASE4-S2 shadow-only physical harness' 'Test-ShadowPolicy.ps1' $shadowArguments
+        }
+        'shadow-checks' { return Invoke-Step 'PHASE4-S2 shadow parser/evidence checks' 'Test-ShadowHarness.ps1' }
         'checks' { return Invoke-Step 'Managed regression suites' 'Invoke-ManagedChecks.ps1' }
         'collect' { return Invoke-Step 'Result packaging' 'Collect-Results.ps1' }
         default { throw "Unknown action: $Name" }
@@ -89,8 +100,10 @@ while ($true) {
         '10' { Invoke-Action 'drop-recovery' | Out-Null }
         '11' { Invoke-Action 'overhead' | Out-Null }
         '12' { Invoke-Action 'policy-observer' | Out-Null }
-        '13' { Invoke-Action 'checks' | Out-Null }
-        '14' { Invoke-Action 'collect' | Out-Null }
+        '13' { Invoke-Action 'shadow-policy' | Out-Null }
+        '14' { Invoke-Action 'shadow-checks' | Out-Null }
+        '15' { Invoke-Action 'checks' | Out-Null }
+        '16' { Invoke-Action 'collect' | Out-Null }
         default { Write-Warn "Unknown choice: $choice" }
     }
 }
