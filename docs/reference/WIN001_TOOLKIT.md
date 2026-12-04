@@ -1244,7 +1244,8 @@ binaries or private results. Exact delivery commit/package metadata are recorded
 ## PHASE4-S2 physical shadow harness (2026-12-04)
 
 Task start: `development` at `bae5563` (sole tracked writer); implementation
-`5766a8e`. This delivery adds an independently reviewable PowerShell 5.1
+`5766a8e`, delivery record `76a01c5`. This delivery adds an independently
+reviewable PowerShell 5.1
 physical harness for the self-contained `4a920f7` application package. It is a
 source deliverable only: Windows execution is the coordinator/operator gate, and
 no native adoption, capture continuity, output-FPS or input-latency result is

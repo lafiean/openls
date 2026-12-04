@@ -83,7 +83,7 @@ delivery built/published the application project only.
 ## PHASE4-S2 physical shadow harness (2026-12-04)
 
 The S2 harness task started on `development` at `bae5563` as the sole tracked
-writer and delivered implementation `5766a8e`. It adds
+writer and delivered implementation `5766a8e` (delivery record `76a01c5`). It adds
 `tools/win001/scripts/Test-ShadowPolicy.ps1` (physical harness),
 `ShadowHarnessCommon.ps1` (pure parser/evidence/identity support),
 `Test-ShadowHarness.ps1` (deterministic checks), `fixtures/shadow-policy/`
