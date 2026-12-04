@@ -140,8 +140,10 @@ rerun from the staged copy. The prior `7a1522a` staging is superseded. The empty
 removed because the mount reported `Resource busy`; it contains only an
 `INCOMPLETE-DO-NOT-USE.txt` marker.
 
-These are build-host checks; no Windows execution, native adoption, capture
-continuity, output-rate or input-latency result is claimed. Graceful shutdown is
+Published on `origin/development`: content commit `f80e8fa`, with the
+documentation delivery `1d11c70` and the final identity corrections in the
+following docs commit. These are build-host checks; no Windows execution, native
+adoption, capture continuity, output-rate or input-latency result is claimed. Graceful shutdown is
 attempted only for a distinct owned main window; the hidden console app otherwise
 records forced termination after manual stop as cleanup, not a clean shutdown.
 Next owner: the coordinator/operator runs the harness on Windows PowerShell 5.1
