@@ -19,7 +19,8 @@ limitations, and next action. Do not delete history.
 | WIN-001-C4 | Post-activation focus settlement diagnostic — Copilot SDK agent 2026-12-04 (start `1aa260e`; implementation/package `f2a2d72`) | `development` (implementation `f2a2d72` from `1aa260e`; no promotion) | Add a pure bounded settlement classifier for a transient null Win32 foreground immediately after activation: only while the target/callback/engine identity remain valid, 250 ms deadline, 15 ms sampling, fail-closed timeout, no settings during settlement, no repeated grace later, restart treated separately; deterministic cases; docs and packages | Complete: `99` probe checks; packages `f2a2d72` staged; C4 probe not yet run on Windows | Run the C4 strict WGC (then DXGI) baseline, review `focus_settlement` records; do not retry a null foreground with `-FocusPolicy engine-output` |
 | WIN-001-C5 | Telemetry marker file sharing correction — Copilot SDK agent 2026-12-04 (start `3e273c1`; implementation/package-source `c08e3cd`) | `development` (implementation `c08e3cd` from `3e273c1`; no promotion) | Shared `steps.csv` reader with `FileShare.ReadWrite`, incomplete trailing record handling, fail-closed marker validation, portable regression checks, documentation and packages | C4 package deployed on Windows; C3 telemetry matrix reproduced exit 2 from sharing violations | Complete: commit `c08e3cd`, packages staged, pushed to `origin/development`; coordinator reruns the telemetry/policy matrices on Windows |
 | WIN-001-C6 | Native capability launcher/journal correctness — Copilot SDK agent 2026-12-04 (start `b52e318`) | `development` (from `b52e318`; no promotion) | Fix `Get-ProbeJournalStats`/`Test-NativeCapabilities`: real JSONL schema mapping, terminal `session_end`+`journal_end` semantics, fail-closed malformed/truncated/duplicated/dropped/inconsistent evidence, PowerShell 5.1-safe collection, per-trial evidence retention, nonzero exit on error/zero trials, baseline gate policy/API/hash validation, sanitized regression fixtures | C5 complete; operator evidence in ignored `artifacts/win001-evidence/f2a2d72` | Complete: implementation/package source `d914cca`, packages staged and pushed to `origin/development`; Windows PowerShell 5.1 rerun is the coordinator's gate |
-| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `0dac301`; C4 probe/package `f2a2d72`; C5 `c08e3cd`; C6 `d914cca`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; C4 package staged | Apply the C6 update/complete package (supersedes C4/C5), run `Test-Environment.ps1` including the journal-reader checks and the graphics gate, then the strict WGC/DXGI baseline and review `focus_settlement`; do not retry a null foreground with `-FocusPolicy engine-output`; then the matrices; publish sanitized engine-scoped evidence; measure Q-024 |
+| WIN-001-C6F-C8 | Consolidated C6 follow-up, C7 matrix reporting and C8 overhead integration — Copilot SDK agent 2026-12-04 (start `bb5b4e2`; package base `d914cca`) | `development` (commits `d4e50a9`, `57e678c`, `598f3b9`; no promotion) | Initialize the baseline watchdog sidecar path and add a launcher-level undefined-variable regression; integrate the reviewed telemetry matrix reporting patch, helper, fixtures and fail-closed response policy (D-043); integrate the overhead liveness/duration/summary-validation patch and checks (D-044); refresh packages and records | Complete: C6 baseline/noop/target schedules passed on Windows PowerShell 5.1; C7 Windows PowerShell 5.1 and real matrix still pending; C6 native settings adoption/content unverified | Apply the `598f3b9` update over the `d914cca` installation, run `Test-Environment.ps1`, the C7 checks and a real matrix on Windows PowerShell 5.1, then the strict WGC/DXGI baseline/capability matrix |
+| WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `0dac301`; C4 probe/package `f2a2d72`; C5 `c08e3cd`; C6 `d914cca`; C6F/C7/C8 `598f3b9`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; `598f3b9` package staged | Apply the `598f3b9` update/complete package (supersedes C4/C5/C6), run `Test-Environment.ps1` including the journal, matrix-reporting and overhead checks and the graphics gate, then the strict WGC/DXGI baseline and review `focus_settlement`; do not retry a null foreground with `-FocusPolicy engine-output`; then the C7 checks and a real matrix; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, now on `development`), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
 
 WIN-001-C3 native probe foreground validation (Copilot SDK agent, 2026-12-04)
@@ -137,6 +138,36 @@ PowerShell 5.1 execution remains the outstanding gate. See
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c6-native-capability-launcher-journal-correctness-2026-12-04).
 Handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c6-native-capability-launcher-journal-correction-2026-12-04).
+
+WIN-001-C6 follow-up/C7/C8 consolidated integration (Copilot SDK agent, 2026-12-04)
+delivered `d4e50a9` on `development` from start `bb5b4e2`, with package base
+`d914cca`. C6 follow-up initializes the baseline launcher's `$watchdogPath` from
+`$probeOutput` and adds a 46-check launcher regression including static AST
+validation of `Get-WatchdogStats` arguments. The coordinator's Windows PowerShell
+5.1 local runs passed the strict WGC baseline (`ok=true`, probe/watchdog 0, complete
+journal) plus the noop and target capability schedules (one executed trial, zero
+failures each); passing schedules are not native settings-adoption or content
+evidence. C7 applies the reviewed matrix reporting helper, `126` checks, `19`
+stubbed end-to-end assertions, six detected mutants and the C5-shaped/edge-case
+fixtures; flush and buffer groups are independent, failed/invalid evidence stays in
+every denominator and missing/invalid responses fail closed (D-043). C8 applies the
+overhead liveness/duration/summary-validation patch and `17` checks (D-044); its
+reported physical 45 s + 45 s run exited 0 with workload `15.32%` of one core,
+telemetry `16.28%`/`46.5 MiB` and observer `1.08%`/`39.8 MiB`, which is diagnostic,
+not production, overhead. macOS checks: `99` probe, `102` workload, `37` marker,
+`1396` delivery, `4563` policy, `43` combined, `93` journal, `46/46` launcher,
+`126/126` reporting, `17/17` overhead, `24` scripts parsed and `9` + `6` Python
+cases. Packages from clean `598f3b9` reuse the `d914cca` binaries: complete `301`
+files, ZIP SHA-256
+`49c033d9943f22fb1b271a06a65f9b42038efcc1ba474043d0b4bf66660f6b82`; update against
+exact base `d914cca` SHA-256
+`2f4af77b961cf35405c5c9834b51b7605c8170278d2d64e3893eda112ea6eba6` (all `301`
+manifest hashes reproduced after overlay). C7 Windows PowerShell 5.1 and the real
+Windows matrix remain pending; C6 adoption/content and C7/C8 Windows runtime
+behavior are unverified. See
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c6-follow-upc7c8-consolidated-integration-2026-12-04);
+handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c6-follow-upc7c8-consolidated-integration-2026-12-04).
 
 WIN-001-C4 post-activation focus settlement (Copilot SDK agent, 2026-12-04)
 delivered implementation/package-source `f2a2d72` on `development` from start

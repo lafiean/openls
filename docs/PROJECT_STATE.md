@@ -6,8 +6,10 @@ correction ran on Windows and captured a precise null-foreground transition;
 WIN-001-C4 adds a bounded post-activation settlement diagnostic; WIN-001-C5
 corrects the telemetry marker-file sharing failure seen in the C3 matrix; WIN-001-C6
 corrects the native capability launcher's journal analysis after the C4 package
-aborted on a valid journal; Windows telemetry delivery observations reported).
-Load: always (Tier 0).
+aborted on a valid journal; WIN-001-C6F/C7/C8 integrates the baseline watchdog
+sidecar fix, telemetry matrix reporting and overhead validation, with Windows
+PowerShell 5.1 baseline/capability schedules passing; Windows telemetry delivery
+observations reported). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -39,7 +41,9 @@ followed by the consolidation documentation commit) contains the integrated Phas
 Phase 2, measurement-age, low-latency, Phase 3, INT-001, INT-002 and WIN-001
 work. WIN-001-C2 adds implementation `907032a` (DXGI workload runtime correction,
 D3D contract checks, script discovery fixes, graphics smoke and incremental
-packaging) on `development`; it is not merged to main. The exact published
+packaging) on `development`; it is not merged to main. WIN-001 C3–C6 and the
+C6F/C7/C8 integration continue on `development`
+(`d4e50a9`, `57e678c`, `598f3b9`); none is merged to main. The exact published
 documentation head is recorded in
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c2-workload-runtime-correction-2026-12-03).
 
@@ -470,6 +474,84 @@ details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c6-native-capability-launcher-journal-correctness-2026-12-04);
 handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c6-native-capability-launcher-journal-correction-2026-12-04).
+
+## WIN-001-C6 follow-up/C7/C8 consolidated integration: 2026-12-04
+
+Base/start: `bb5b4e2`; package base/verified binaries: `d914cca`. Implementation
+commits on `development`: `d4e50a9` (C6 follow-up), `57e678c` (C7 matrix
+reporting), `598f3b9` (C8 overhead validation). No `main` change, no production
+integration and no telemetry/policy/native/capture/ABI change.
+
+**C6 follow-up.** `Test-NativeBaseline.ps1` read `$watchdogPath` without assigning
+it, so `Set-StrictMode -Version 2.0` turned the first baseline analysis into a
+missing-variable exception after the probe had already run. The sidecar path is now
+initialized from `$probeOutput` before `Get-WatchdogStats`. `LauncherChecks.ps1`
+adds a static AST regression that requires a preceding assignment for any
+`Get-WatchdogStats` argument in both native launchers (46 launcher checks total).
+The coordinator's Windows PowerShell 5.1 local runs with the fix at `d914cca`:
+strict WGC baseline `20261204-022703-native-baseline-wgc-r1` (`ok=true`, probe 0,
+watchdog 0, complete journal), noop capability `20261204-022748-native-capabilities-wgc`
+and target capability `20261204-022920-native-capabilities-wgc` (one executed
+trial, zero failures each). Evidence is in the ignored
+`artifacts/win001-evidence/d914cca-watchdog-local` staging area (originally
+`/Volumes/Main-Data/OpenLS/results/d914cca-watchdog-local`). Passing schedules do
+**not** verify native settings adoption or visible content.
+
+**C7 telemetry matrix reporting.** The reviewed patch is applied per
+`artifacts/c7-reporting-review/patch/INTEGRATION.md`: new
+`TelemetryMatrixReporting.ps1`, portable checks, exit harness, C5-shaped and
+edge-case fixtures; `Test-TelemetryLatency.ps1` now groups flush and buffer runs
+independently, keeps collection exceptions and missing/invalid response artifacts
+in every denominator, preserves eligibility/measurement/unobserved counts, applies
+the 20/100/1000 sample rule, and exits nonzero on reporting failure. The
+coordinator explicitly approved fail-closed missing/invalid responses (D-043).
+Checks: `126/126` reporting checks, `19/19` stubbed end-to-end assertions and six
+detected mutants on macOS PowerShell 7.7.0. C7 has **not** run on Windows
+PowerShell 5.1 and no real Windows matrix has been executed.
+
+**C8 overhead validation.** The reviewed `Test-Overhead.ps1` patch plus
+`OverheadSupport.ps1` and `17` portable checks are integrated. The launcher
+computes/bounds the workload duration, requires the target to stay alive at
+settling and around each collector, and requires an integer exit code, readable
+summary, finite/in-range values and integer byte counts covering the requested
+duration. A failure writes `status: failed` and exits 1. The reported physical
+45 s + 45 s run exited 0: workload `15.093 s` / `15.32%` of one core; telemetry
+`45.003 s` / `16.28%` / `46.5 MiB` peak; observer `45.019 s` / `1.08%` /
+`39.8 MiB`. This is diagnostic overhead, not a production budget. Evidence is in
+the ignored `artifacts/win001-evidence/d914cca-c8-local` staging area (originally
+`/Volumes/Main-Data/OpenLS/results/d914cca-c8-local`). C8 checks pass on macOS and
+on the coordinator's Windows PowerShell 5.1 run.
+
+**Build-host checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`,
+not the recorded Windows SDK/runtime).** `openls` builds with 0 warnings/0 errors;
+`probe` builds with one pre-existing CS8632 nullable-annotation warning. Managed
+suites: `99` probe, `102` workload, `37` marker/reader, `1396` delivery, `4563`
+policy and `43` combined. PowerShell 7.7.0: `93` journal, `46/46` launcher,
+`126/126` matrix reporting, `17/17` overhead, `24` scripts parsed. Python: `9`
+`test_analyze.py` and `6` present-summary cases. These are macOS/managed results;
+they do not establish Windows runtime behavior, PowerShell 5.1 parity, ETW, GPU,
+capture continuity or input latency.
+
+**Packages.** Built from a detached clean worktree at `598f3b9`
+(`workingTreeDirty: false`) reusing the verified `d914cca` Windows x64 binaries
+(`publishPerformed: false`). Complete package: `301` files, 80.3 MiB, ZIP
+`37,091,409` bytes, SHA-256
+`49c033d9943f22fb1b271a06a65f9b42038efcc1ba474043d0b4bf66660f6b82`. Incremental
+update against exact base `d914cca`: `19` changed files, `89,370` bytes, SHA-256
+`2f4af77b961cf35405c5c9834b51b7605c8170278d2d64e3893eda112ea6eba6`; no
+`results/` paths. All `301` manifest hashes verify; extracting the update over a
+copy of the base reproduces every complete-package hash (0 differences); no
+`Lossless.dll` or PDB is packaged. Staged without overwrite in the shared builds
+directory as `win001-toolkit-598f3b9.zip` and
+`win001-toolkit-update-598f3b9.zip`.
+
+**Next.** Run the C7 checks and a real matrix on Windows PowerShell 5.1, then the
+C6/C7 environment entry point and the strict WGC/DXGI baseline/capability matrix.
+C6 native settings adoption/content and C7 real Windows behavior remain
+unverified. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c6-follow-upc7c8-consolidated-integration-2026-12-04);
+handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c6-follow-upc7c8-consolidated-integration-2026-12-04).
 
 ## Evidence vocabulary
 

@@ -636,6 +636,121 @@ run `Test-Environment.ps1` (which now includes the journal-reader checks), then 
 strict WGC/DXGI baselines and the capability matrix. Windows PowerShell 5.1
 compatibility remains the outstanding gate.
 
+## WIN-001-C6 follow-up/C7/C8 consolidated integration (2026-12-04)
+
+Implementation commits `d4e50a9` (C6 follow-up), `57e678c` (C7) and `598f3b9`
+(C8) on `development`, from start `bb5b4e2` with package base `d914cca`. No
+production, telemetry, policy, capture, ABI or native behavior changed.
+
+### Baseline watchdog sidecar
+
+The C6 reader fix exposed a second launcher defect: `Test-NativeBaseline.ps1`
+passed `$watchdogPath` to `Get-WatchdogStats` without assigning it, so
+`Set-StrictMode -Version 2.0` failed the first baseline analysis after the probe
+had already run. The launcher now initializes
+`$watchdogPath = $probeOutput + '.watchdog.jsonl'` immediately before analysis.
+`LauncherChecks.ps1` adds a static AST check: every `Get-WatchdogStats` call in
+`Test-NativeBaseline.ps1` and `Test-NativeCapabilities.ps1` must receive a variable
+with a preceding assignment in the same script. The launcher suite is now
+`46/46`.
+
+Coordinator-reported Windows PowerShell 5.1 runs with this local fix at base
+`d914cca`:
+
+- strict WGC baseline `20261204-022703-native-baseline-wgc-r1`: `ok=true`,
+  probe exit 0, watchdog exit 0, complete journal;
+- noop capability `20261204-022748-native-capabilities-wgc`: one executed trial,
+  zero failures;
+- target capability `20261204-022920-native-capabilities-wgc`: one executed
+  trial, zero failures.
+
+Passing these schedules does not verify native settings adoption, capture
+continuity or visible content. Evidence is retained in the ignored
+`artifacts/win001-evidence/d914cca-watchdog-local` staging area; no raw evidence
+is tracked.
+
+### Telemetry matrix reporting
+
+C7 applies the reviewed patch exactly as mapped in
+`artifacts/c7-reporting-review/patch/INTEGRATION.md`:
+
+- new `scripts/TelemetryMatrixReporting.ps1` (pure grouping/validation),
+  `scripts/TelemetryMatrixReportingChecks.ps1` (`126` portable checks),
+  `scripts/Test-TelemetryMatrixReporting.ps1` (standalone entry point) and
+  `fixtures/telemetry-matrix/` (C5-shaped run set, edge cases and an exit-status
+  harness);
+- `scripts/Test-TelemetryLatency.ps1` now aggregates flush and buffer matrices
+  independently, exposes both keys on every group, keeps collection exceptions and
+  missing/unparsable/invalid response artifacts in every denominator, preserves
+  eligibility/measurement/unobserved counts, gates medians/percentiles on
+  20/100/1000 samples, writes a reporting-error artifact and exits nonzero when
+  reporting fails;
+- `Test-Environment.ps1` runs the same checks and records
+  `telemetry-matrix-reporting-checks.json`.
+
+The coordinator explicitly approved the fail-closed missing/invalid response
+policy (D-043). Reporting checks: `126/126`; stubbed end-to-end: `19/19`; six
+mutants that reintroduce one committed defect each are detected. These are macOS
+PowerShell 7.7.0 results. Windows PowerShell 5.1 execution and a real Windows
+matrix remain pending.
+
+### Overhead validation
+
+C8 applies the reviewed `Test-Overhead.ps1` patch and adds
+`scripts/OverheadSupport.ps1` plus `17` portable checks:
+
+- workload duration covers setup, the 15 s baseline, one or two sequential
+  collector runs and a 30 s margin, bounded to 1-3600 seconds;
+- the controlled workload must be alive at startup settling and before/after each
+  collector run;
+- a collector must return an integer exit code, a readable summary, finite
+  in-range values and integer byte counts covering the requested duration;
+- failures write `status: failed` in `overhead-summary.json` and exit 1.
+
+The reported physical 45 s + 45 s run exited 0: workload `15.093 s` at `15.32%`
+of one core, telemetry `45.003 s` at `16.28%` / `46.5 MiB` peak working set and
+observer `45.019 s` at `1.08%` / `39.8 MiB`. This is diagnostic overhead, not a
+production overhead budget. Evidence is retained in the ignored
+`artifacts/win001-evidence/d914cca-c8-local` staging area.
+
+### Checks and limitations
+
+Build host: macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`. `openls`
+builds clean; `probe` has one pre-existing CS8632 nullable-annotation warning.
+Managed: `99` probe, `102` workload, `37` step-marker, `1396` delivery, `4563`
+policy, `43` combined. PowerShell 7.7.0: `93` journal, `46/46` launcher,
+`126/126` matrix reporting, `17/17` overhead, `24` scripts parsed. Python: `9`
+`test_analyze.py` and `6` present-summary cases. PSScriptAnalyzer was not
+installed, so no Windows PowerShell 5.1 profile analysis was run.
+
+Not verified: C7 on Windows PowerShell 5.1 or a real Windows matrix; C6 native
+settings adoption/content; C8 production overhead; and every Windows runtime,
+ETW/GPU/capture/latency claim. The C6 and C8 Windows results are coordinator
+reports; the C7 checks are local macOS results.
+
+### Packages
+
+Built from a detached, clean worktree at `598f3b9` (`dirty: false`) reusing the
+verified `d914cca` Windows x64 binaries (`publishPerformed: false`):
+
+- complete package: `301` files, 80.3 MiB uncompressed, ZIP `37,091,409` bytes,
+  SHA-256 `49c033d9943f22fb1b271a06a65f9b42038efcc1ba474043d0b4bf66660f6b82`
+- incremental update against exact base `d914cca`: `19` changed files,
+  `89,370` bytes, SHA-256
+  `2f4af77b961cf35405c5c9834b51b7605c8170278d2d64e3893eda112ea6eba6`, no
+  `results/` paths
+- all `301` manifest hashes verify; extracting the update over a copy of the
+  `d914cca` base reproduces every complete-package hash (0 differences); no
+  `Lossless.dll` or PDB is packaged and no `results/` path is included
+- staged in the shared builds directory as `win001-toolkit-598f3b9.zip` and
+  `win001-toolkit-update-598f3b9.zip`; staged copies were SHA-256 verified and no
+  existing archive was overwritten
+
+Next: apply the `598f3b9` update over the `d914cca` installation, run
+`Test-Environment.ps1` (journal, matrix reporting and overhead checks), the C7
+checks and a real matrix on Windows PowerShell 5.1, then the strict WGC/DXGI
+baseline and capability matrix.
+
 ## Source layout
 
 | Path | Role |
@@ -756,12 +871,16 @@ graphics smoke gate, ETW delivery, native ABI/trials, engine adoption, capture
 continuity, GPU cost and input latency remain pending.
 
 WIN-001-C5 adds `37` portable marker/reader checks; WIN-001-C6 adds `93` portable
-journal/watchdog checks and raises the parsed-script count to `19`. Total build-host
-managed checks are `153` telemetry, `1396` delivery, `4563` policy, `43` combined,
-`102` workload, `99` probe, `37` marker/reader, `93` journal/watchdog, `37/37`
-launcher, `9` `test_analyze.py` and `6` present-summary Python cases. These validate
-managed read/validation semantics, not Windows share-mode enforcement or PowerShell
-5.1 method binding.
+journal/watchdog checks and raises the parsed-script count to `19`. WIN-001-C6
+follow-up raises the launcher suite to `46/46`; WIN-001-C7 adds `126` matrix
+reporting checks (`19` stubbed end-to-end assertions, six detected mutants) and
+WIN-001-C8 adds `17` overhead checks, raising the parsed-script count to `24`.
+Total build-host managed checks are `153` telemetry, `1396` delivery, `4563`
+policy, `43` combined, `102` workload, `99` probe, `37` marker/reader, `93`
+journal/watchdog, `46/46` launcher, `126/126` matrix reporting, `17/17` overhead,
+`9` `test_analyze.py` and `6` present-summary Python cases. These validate managed
+read/validation semantics, not Windows share-mode enforcement, PowerShell 5.1
+method binding or native runtime behavior.
 
 ## Package
 
@@ -844,6 +963,27 @@ package and an incremental update against the exact C5 base `c08e3cd`:
 - staged in the shared builds directory as `win001-toolkit-d914cca.zip` and
   `win001-toolkit-update-d914cca.zip` without overwriting an existing archive
 
+WIN-001-C6 follow-up/C7/C8 (implementation/package source `598f3b9`) publishes a
+new complete package and an incremental update against the exact C6 base
+`d914cca`:
+
+- source commit: `598f3b91ab319d5bfe53afb2ba139e36669b0fa0`; built from a
+  detached clean worktree (`workingTreeDirty: false`); `publishPerformed: false`
+  and all 14 Windows x64 tools reused byte-for-byte from `d914cca`
+- folder/archive: `artifacts/win001-toolkit-598f3b9/` (`301` files, 80.3 MiB)
+  and `artifacts/win001-toolkit-598f3b9.zip` (`37,091,409` bytes, SHA-256
+  `49c033d9943f22fb1b271a06a65f9b42038efcc1ba474043d0b4bf66660f6b82`)
+- incremental update: `artifacts/win001-toolkit-update-598f3b9.zip` against base
+  package `d914cca` (`19` changed files, `89,370` bytes, SHA-256
+  `2f4af77b961cf35405c5c9834b51b7605c8170278d2d64e3893eda112ea6eba6`); it
+  contains the changed launchers, new helper/check/fixture scripts, package docs,
+  manifest/provenance/validation metadata and `UPDATE.md`, and no `results/` path
+- verification: all `301` manifest hashes verify; extracting the update over a
+  copy of the `d914cca` base reproduces every complete-package hash (0 missing, 0
+  differences); no `Lossless.dll` or PDB is packaged
+- staged in the shared builds directory as `win001-toolkit-598f3b9.zip` and
+  `win001-toolkit-update-598f3b9.zip` without overwriting an existing archive
+
 The archive/folder names are local delivery artifacts; do not commit compiled
 binaries or private results. Exact delivery commit/package metadata are recorded in
 [PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md).
@@ -856,6 +996,12 @@ binaries or private results. Exact delivery commit/package metadata are recorded
   results after correction are still unavailable.
 - The C1 launcher success remains the only Windows evidence for the PowerShell
   pipeline; the C2 alias/Steam/unittest changes are build-host verified only.
+- WIN-001-C6 follow-up's baseline/noop/target schedules pass on Windows PowerShell
+  5.1, but native settings adoption, visible content and capture continuity remain
+  unverified. WIN-001-C7 has not run on Windows PowerShell 5.1 and no real Windows
+  matrix has been executed.
+- The C8 overhead run is diagnostic. Its CPU/working-set values are not engine
+  GPU cost, presentation cost, input latency or a production overhead budget.
 - The workload requires D3D11/DXGI and `d3dcompiler_47.dll`; it is windowed and
   uses `Present(0,0)`, so display refresh/VRR and DWM can affect observed cadence.
 - The observer's desired response includes telemetry delivery, window coverage and

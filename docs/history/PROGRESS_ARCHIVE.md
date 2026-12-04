@@ -2,7 +2,7 @@
 
 **Metadata** — Scope: completed handoffs and delivery records. Status: historical; not current instruction. Load: provenance, prior checks, or handoff context. Related: [PROJECT_STATE](../PROJECT_STATE.md), [history README](./README.md).
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-04.
 
 Repository: [lafiean/openls](https://github.com/lafiean/openls).
 Analyzed application baseline: `a382695fe853500479d8eba393653744b36f6ac2`.
@@ -1203,3 +1203,70 @@ the behavior they describe.
   the graphics gate, then the strict WGC/DXGI baselines and the capability matrix.
   A passing trial requires a well-formed journal, no dropped/failure records and
   matching probe/watchdog exits; a completed schedule is not adoption evidence.
+
+## WIN-001-C6 follow-up/C7/C8 consolidated integration: 2026-12-04
+
+- Owner: Copilot SDK agent. Start `bb5b4e2`; package base/verified binaries
+  `d914cca`. Branch `development`; no promotion and no new branch. All previous
+  agents were idle.
+- Implementation commits: `d4e50a9` (C6 baseline watchdog path + launcher AST
+  regression), `57e678c` (C7 telemetry matrix reporting), `598f3b9` (C8 overhead
+  liveness/summary validation). Documentation commit follows separately.
+- C6 follow-up: `Test-NativeBaseline.ps1` now initializes
+  `$watchdogPath = $probeOutput + '.watchdog.jsonl'` before `Get-WatchdogStats`.
+  The launcher suite adds a static AST check that both native launchers assign the
+  variable passed to `Get-WatchdogStats`; `46/46` checks pass on PowerShell 7.7.0.
+  Coordinator Windows PowerShell 5.1 local runs at `d914cca` with the fix:
+  strict WGC baseline `20261204-022703-native-baseline-wgc-r1` (`ok=true`, probe 0,
+  watchdog 0, complete journal), noop capability `20261204-022748-native-capabilities-wgc`
+  and target capability `20261204-022920-native-capabilities-wgc` (one executed
+  trial, zero failures each). Passing schedules do not verify adoption/content.
+- C7: applied the reviewed patch and destination map (new
+  `TelemetryMatrixReporting.ps1`, `TelemetryMatrixReportingChecks.ps1`,
+  `Test-TelemetryMatrixReporting.ps1`, `fixtures/telemetry-matrix/`, and the
+  `Test-TelemetryLatency.ps1` replacement). Flush and buffer groups are independent;
+  collection exceptions and missing/unparsable/invalid responses stay in every
+  denominator and fail closed (coordinator-approved D-043); eligibility,
+  measurement and unobserved counts are preserved; medians/percentiles follow
+  20/100/1000 samples; reporting failure writes an artifact and exits 1. Checks:
+  `126/126`, `19/19` stubbed end-to-end, six mutants detected. No Windows
+  PowerShell 5.1 or real Windows matrix run has occurred.
+- C8: applied the reviewed `Test-Overhead.ps1` patch plus `OverheadSupport.ps1` and
+  `Test-OverheadChecks.ps1` (D-044). Duration is bounded and covers setup, baseline,
+  collectors and margin; the target must stay alive at settling and around each
+  collector; collector exit code, summary readability, finite/in-range values and
+  integer byte counts covering the requested duration are required; failures write
+  `status: failed` and exit 1. `17/17` checks pass on macOS and the coordinator's
+  Windows PowerShell 5.1. The reported physical 45 s + 45 s run exited 0: workload
+  `15.093 s`/`15.32%` of one core, telemetry `45.003 s`/`16.28%`/`46.5 MiB`,
+  observer `45.019 s`/`1.08%`/`39.8 MiB`. Diagnostic only, not a production budget.
+- Build-host checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`):
+  `openls` 0 warnings/0 errors; `probe` one pre-existing CS8632 warning; `99`
+  probe, `102` workload, `37` marker, `1396` delivery, `4563` policy, `43` combined;
+  `93` journal, `46/46` launcher, `126/126` reporting, `17/17` overhead, `24`
+  scripts parsed; `9` `test_analyze.py` and `6` present-summary cases. No
+  PSScriptAnalyzer profile analysis was run.
+- Evidence (ignored, not tracked): `artifacts/win001-evidence/d914cca-watchdog-local`
+  and `artifacts/win001-evidence/d914cca-c8-local`, copied from
+  `/Volumes/Main-Data/OpenLS/results/`.
+- Packages: built from a detached clean worktree at `598f3b9`
+  (`workingTreeDirty: false`), reusing the `d914cca` binaries
+  (`publishPerformed: false`). Complete: `301` files, 80.3 MiB, ZIP `37,091,409`
+  bytes, SHA-256
+  `49c033d9943f22fb1b271a06a65f9b42038efcc1ba474043d0b4bf66660f6b82`. Update
+  against exact base `d914cca`: `19` changed files, `89,370` bytes, SHA-256
+  `2f4af77b961cf35405c5c9834b51b7605c8170278d2d64e3893eda112ea6eba6`, no
+  `results/` paths. All `301` manifest hashes verify; overlaying the update on a
+  copy of the base reproduces every complete-package hash (0 differences); no
+  `Lossless.dll` or PDB is packaged. Staged without overwrite as
+  `win001-toolkit-598f3b9.zip` and `win001-toolkit-update-598f3b9.zip` in
+  `/Volumes/Main-Data/OpenLS/builds`.
+- Blockers/limitations: C7 Windows PowerShell 5.1 execution and the real Windows
+  matrix are pending; C6 native settings adoption/content and capture continuity
+  remain unverified; C8 values are not production overhead. The coordinator was
+  running the multiplier on Windows during this integration, so no native
+  actuation or production integration was performed.
+- Next action: apply the `598f3b9` update over `d914cca`, run
+  `Test-Environment.ps1`, the C7 checks and a real matrix under Windows PowerShell
+  5.1, then the strict WGC/DXGI baseline/capability matrix. Reconcile the C7
+  reporting output against the C5 evidence before accepting defaults.

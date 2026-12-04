@@ -289,6 +289,49 @@ incomplete trailing record, rather than requiring the producer to exit first.
   and snapshot behavior only. A Windows matrix rerun is required before claiming
   the matrix is repaired.
 
+## Telemetry matrix reporting: 2026-12-04
+
+**D-043 (harness reporting only; fail-closed; no telemetry or safety-gate
+change):** aggregate the already-collected telemetry matrix evidence without
+contaminating comparisons or dropping failures.
+
+- Flush comparisons contain flush-matrix runs only; buffer comparisons contain
+  buffer-matrix runs only. A 20 ms buffer trial never enters the 20 ms flush group.
+  Every group exposes both `flushMs` and `bufferKb` so a consumer cannot trip
+  StrictMode on the grouping dimension it does not own.
+- Collection exceptions and missing, unparsable or shape-invalid response
+  artifacts stay in the run list and every denominator, and make the run fail
+  closed. The coordinator explicitly approved this future pass/fail change.
+- Eligibility, measurement and unobserved counts remain separate so an
+  eligible-but-unmeasured trial is not reported as zero latency, and a zero
+  provisional window is not reported as healthy.
+- Medians and percentiles follow the existing 20/100/1000-sample rule. Smaller
+  samples expose descriptive minimum/observed median/maximum only and are never
+  labelled as percentiles.
+- A reporting or record-validation failure writes an error artifact and exits
+  nonzero instead of allowing the gate to become unreachable. No telemetry
+  behavior, threshold, eligibility rule or native/safety gate changes.
+
+## Overhead diagnostic validation: 2026-12-04
+
+**D-044 (diagnostic measurement only; no production overhead claim):** treat the
+toolkit's overhead run as a measurement that must fail closed when its target or
+collector evidence is invalid.
+
+- Workload duration covers startup, the 15 s workload-only baseline, one or two
+  sequential collector runs and a 30 s margin; the input duration is bounded to
+  1-3600 seconds.
+- The controlled workload must be alive at startup settling and before/after each
+  collector run. A disappeared target invalidates the measurement rather than
+  producing a low-overhead result.
+- A collector must return an integer exit code, a readable summary, finite
+  in-range values and integer byte counts covering at least the requested
+  duration. On any failure the summary is marked `status: failed` and the script
+  exits nonzero.
+- The measured CPU/working-set values describe this diagnostic pipeline only. They
+  are not engine GPU cost, presentation cost, input latency or a production
+  overhead budget.
+
 ## Delivery latency decisions
 
 Delivery decisions (2026-12-02, `development/low-latency-telemetry`):

@@ -158,6 +158,22 @@ agreement. `93` portable fixtures checks (`Test-JournalReader.ps1`, also run by
 dropped/duplicated records, unterminated calls, malformed/empty journals and
 expectation mismatches. These are parsing/policy checks; Windows PowerShell 5.1
 method binding and native results remain unverified.
+WIN-001-C6 follow-up fixes the baseline launcher's uninitialized `$watchdogPath`
+and adds a static AST regression that requires a preceding assignment for each
+`Get-WatchdogStats` argument in both native launchers (`46/46` launcher checks).
+The coordinator's Windows PowerShell 5.1 runs with that fix passed the strict WGC
+baseline and the noop/target capability schedules; they do not verify adoption or
+visible content.
+WIN-001-C7 integrates the reviewed telemetry matrix reporting helper, fixtures and
+fail-closed response policy (D-043): `126/126` portable reporting checks,
+`19/19` stubbed end-to-end assertions and six detected mutants on macOS PowerShell
+7.7.0. It has not run on Windows PowerShell 5.1, and no real Windows matrix has
+been executed.
+WIN-001-C8 integrates the overhead liveness/duration/summary validation (D-044):
+`17/17` checks on macOS and the coordinator's Windows PowerShell 5.1 run. The
+reported physical 45 s + 45 s run exited 0 (workload `15.32%` of one core,
+telemetry `16.28%` / `46.5 MiB`, observer `1.08%` / `39.8 MiB`); this is
+diagnostic overhead, not a production budget.
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain
