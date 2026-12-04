@@ -1270,3 +1270,38 @@ the behavior they describe.
   `Test-Environment.ps1`, the C7 checks and a real matrix under Windows PowerShell
   5.1, then the strict WGC/DXGI baseline/capability matrix. Reconcile the C7
   reporting output against the C5 evidence before accepting defaults.
+
+## WIN-001-C10 diagnostic restart focus observation (2026-12-04)
+
+Delivery owner: Copilot SDK agent, exclusive tracked writer until package
+publication; ownership released after delivery. Starting commit
+`cbfd05ac16f8bd1af2d7cb29a8c9403355a8424a` on `development`.
+
+- Implementation/package-source commit:
+  `48a19138e6608f7a30c62cb9b140adb2b43169b8`.
+- Package delivery-record commit:
+  `93849e30f851f9dfede316aaeaa345f9d5ec649d`, pushed to and verified on
+  `origin/development`; no promotion.
+- Checks: 201 deterministic probe checks, 170 journal-reader checks, 46 launcher
+  checks, 9 analyzer tests; `openls`, `probe` and `native-fg-probe` Release builds
+  passed. The probe build retains one pre-existing CS8632 warning. No native calls
+  ran in deterministic checks.
+- Complete toolkit: 316 manifest-listed files, 37,161,842 bytes, SHA-256
+  `e8d40e612e2714771d8d08ec55fea7dec5f4cd87473a9a9c516f46d6d6257661`.
+- Exact-`27d186d` update: 15 payload files, 329,245 bytes, SHA-256
+  `60b13e98cc9be6ea9a155e11e2755cc3371863f54a1c028818ee373b2e0b1e4c`;
+  applying the overlay reproduced all 316 manifest hashes with zero mismatches.
+  Staged package paths, provenance and validation conditions are recorded in the
+  [C10 toolkit delivery record](../reference/WIN001_TOOLKIT.md#win-001-c10-diagnostic-restart-focus-observation-2026-12-04).
+- Limitations: no Windows command, native actuation or runtime validation was
+  performed. A clean republish stopped at unchanged `telemetry-latency` with
+  CS0234 (`OpenLs.Telemetry` missing); the established reuse-and-republish path
+  produced the verified package. The initial partial directory
+  `win001-toolkit-c10-48a1913/` on the shared mount could not be replaced because
+  `package.py --force` returned `OSError [Errno 16] Resource busy: 'scripts'`;
+  it was left untouched. The completed package is staged at fresh `-r2` paths.
+- Next owner/action: Windows operator to apply the C10 update over the exact
+  `27d186d` package and run the separately authorized Windows runtime gate.
+  Package delivery does not establish native focus, settings adoption, or capture
+  continuity. Telemetry matrix and PresentMon follow-up are recorded separately
+  in the toolkit record and are not C10 evidence.

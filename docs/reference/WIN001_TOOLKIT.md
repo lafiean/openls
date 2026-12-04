@@ -992,6 +992,16 @@ completion, capture continuity, output FPS and input latency remain unverified.
 Do not attribute callbacks during `UnInit` to spontaneous failure during
 sampling.
 
+### Publication and next owner
+
+Implementation/package-source commit `48a19138e6608f7a30c62cb9b140adb2b43169b8`
+and delivery-record commit `93849e30f851f9dfede316aaeaa345f9d5ec649d` were
+published to `origin/development`; the remote head was verified after push. No
+promotion was made. Exclusive C10 tracked ownership is released. The next owner
+is the Windows operator for the separate runtime gate; package creation on macOS
+does not verify PowerShell 5.1 behavior, native focus behavior, settings adoption
+or capture continuity.
+
 ## Source layout
 
 | Path | Role |

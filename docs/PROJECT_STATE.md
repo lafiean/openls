@@ -11,8 +11,9 @@ sidecar fix, telemetry matrix reporting and overhead validation, with Windows
 PowerShell 5.1 baseline/capability schedules passing; WIN-001-C9 adds a fail-closed
 diagnostic restart-stop classification and strict reader fixtures, not executed on
 Windows; WIN-001-C10 adds a bounded diagnostic-only post-rejection observation
-and stages complete/incremental packages from `48a1913`, also not executed on
-Windows; Windows telemetry delivery observations reported). Load: always (Tier 0).
+and publishes complete/incremental packages from `48a1913` on `development`
+(delivery record `93849e3`; not executed on Windows; Windows telemetry delivery
+observations reported). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -31,14 +32,17 @@ present records. Troubleshooting is suspended; this does not establish output
 adoption. See the distinct evidence note in
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#telemetry-matrix-and-presentmon-follow-up-2026-12-04).
 
-## WIN-001-C10 local source work
+## WIN-001-C10 source and package delivery
 
-WIN-001-C10 local source work on `development` from `cbfd05a` adds a bounded,
-diagnostic-only observation after post-restart foreground rejection. It preserves
-the failed trial and initial settlement behavior; no accepted restart path or
-native capability is added. Current checks and delivery record:
+WIN-001-C10 work on `development` from `cbfd05a` adds a bounded, diagnostic-only
+observation after post-restart foreground rejection. Implementation/package source
+`48a1913` and delivery record `93849e3` are published to `origin/development`; no
+promotion. It preserves the failed trial and initial settlement behavior; no
+accepted restart path or native capability is added. Current checks and package
+record:
 [C10 toolkit record](./reference/WIN001_TOOLKIT.md#win-001-c10-diagnostic-restart-focus-observation-2026-12-04).
-Windows behavior remains unverified; C9's local run informed the diagnostic only.
+The C10 delivery owner has released tracked ownership. Windows behavior remains
+unverified; C9's local run informed the diagnostic only.
 
 ## Branch model as of 2026-12-03
 
