@@ -60,10 +60,15 @@ call.
 the ABI, profile, STA owner, hotkey dependency, and manifest unchanged and runs
 fresh-session paired trials (target, multiplier, mode, FG off/on, multiplier one)
 with no activation between live changes. Baseline, no-op, and explicit-restart
-controls are separate. A watchdog bounds native/dispatcher hangs; callback records
-are queued off the callback thread and written as JSONL; external raw-QPC
-present traces are analyzed separately. It is diagnostic, not production control,
-and Windows execution is still pending.
+controls are separate. The C9 restart control classifies the intentional
+toggle-off from an ordered `status=0 error=0 hwnd=0` callback with an on-STA
+pre-stop guard/sequence check instead of rejecting `false` generically; it
+rejects every incomplete or contradictory transition, reuses no settlement
+grace, and requires the exact target foreground before reactivation. A watchdog
+bounds native/dispatcher hangs; callback records are queued off the callback
+thread and written as JSONL; external raw-QPC present traces are analyzed
+separately. It is diagnostic, not production control, and Windows execution of
+the C9 correction is still pending.
 
 ## Rules for changes
 

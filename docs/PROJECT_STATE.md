@@ -8,8 +8,9 @@ corrects the telemetry marker-file sharing failure seen in the C3 matrix; WIN-00
 corrects the native capability launcher's journal analysis after the C4 package
 aborted on a valid journal; WIN-001-C6F/C7/C8 integrates the baseline watchdog
 sidecar fix, telemetry matrix reporting and overhead validation, with Windows
-PowerShell 5.1 baseline/capability schedules passing; Windows telemetry delivery
-observations reported). Load: always (Tier 0).
+PowerShell 5.1 baseline/capability schedules passing; WIN-001-C9 adds a fail-closed
+diagnostic restart-stop classification and strict reader fixtures, not executed on
+Windows; Windows telemetry delivery observations reported). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -43,7 +44,8 @@ work. WIN-001-C2 adds implementation `907032a` (DXGI workload runtime correction
 D3D contract checks, script discovery fixes, graphics smoke and incremental
 packaging) on `development`; it is not merged to main. WIN-001 C3–C6 and the
 C6F/C7/C8 integration continue on `development`
-(`d4e50a9`, `57e678c`, `598f3b9`); none is merged to main. The exact published
+(`d4e50a9`, `57e678c`, `598f3b9`), and WIN-001-C9 adds the diagnostic restart-stop
+classification on `development`; none is merged to main. The exact published
 documentation head is recorded in
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c2-workload-runtime-correction-2026-12-03).
 

@@ -990,7 +990,9 @@ function Get-ProbeJournalStats {
             CallSummaries = @(); FailureRecords = 0; FailureKinds = @(); Phases = @(); UnterminatedCalls = @()
             FirstRecord = $null; LastRecord = $null; HasSession = $false; HasSessionEnd = $false
             HasJournalEnd = $false; DroppedRecords = $null; ExitCode = $null; UninitReturned = $null
-            LatestStatus = $null; ParseErrors = [string[]]$parseErrors.ToArray()
+            LatestStatus = $null; RestartStopCount = 0; RestartStartCount = 0; RestartStopIds = @()
+            RestartStartIds = @(); RestartPairs = 0; RestartRejections = @(); CallbackPausedTransition = $false
+            ParseErrors = [string[]]$parseErrors.ToArray()
             Problems = [string[]]$problems.ToArray()
             SettingsAdoption = 'unclassified; requires content and external presentation-trace review'
             InternalCaptureContinuity = 'unobservable via declared ABI'
@@ -1051,6 +1053,15 @@ function Get-ProbeJournalStats {
     $endedIds = @{}
     $startIds = New-Object System.Collections.ArrayList
     $duplicateIds = New-Object System.Collections.ArrayList
+    $restartStops = New-Object System.Collections.ArrayList
+    $restartStarts = New-Object System.Collections.ArrayList
+    $restartRejections = New-Object System.Collections.ArrayList
+    $restartPrechecks = New-Object System.Collections.ArrayList
+    $focusRecords = New-Object System.Collections.ArrayList
+    $callbackRecords = New-Object System.Collections.ArrayList
+    $callStartIndexById = @{}
+    $callEndIndexById = @{}
+    $callReturnedById = @{}
 
     for ($index = 0; $index -lt $all.Length; $index++) {
         $record = $all[$index]
@@ -1092,6 +1103,60 @@ function Get-ProbeJournalStats {
                     [void]$statusOrder.Add($statusKey)
                 }
                 $statusCounts[$statusKey] = $statusCounts[$statusKey] + 1
+                [void]$callbackRecords.Add([pscustomobject]@{
+                        index = $index
+                        status = $statusKey
+                        error = $engineError
+                        hwnd = Get-RecordValue $data 'hwnd'
+                    })
+            }
+            'focus' {
+                $focusCallback = Get-RecordValue $data 'callback'
+                [void]$focusRecords.Add([pscustomobject]@{
+                        index = $index
+                        purpose = [string](Get-RecordValue $data 'purpose')
+                        requirement = Get-RecordValue $data 'requirement'
+                        verdict = [string](Get-RecordValue $data 'verdict')
+                        code = Get-RecordValue $data 'code'
+                        callbackStatus = Get-RecordValue $focusCallback 'status'
+                        callbackError = Get-RecordValue $focusCallback 'error'
+                        callbackHwnd = Get-RecordValue $focusCallback 'hwnd'
+                    })
+            }
+            'restart_stop' {
+                [void]$restartStops.Add([pscustomobject]@{
+                        index = $index
+                        id = [string](Get-RecordValue $data 'id')
+                        accepted = Get-RecordValue $data 'accepted'
+                        code = Get-RecordValue $data 'code'
+                        returned = Get-RecordValue $data 'returned'
+                    })
+            }
+            'restart_start' {
+                [void]$restartStarts.Add([pscustomobject]@{
+                        index = $index
+                        id = [string](Get-RecordValue $data 'id')
+                        accepted = Get-RecordValue $data 'accepted'
+                        code = Get-RecordValue $data 'code'
+                        returned = Get-RecordValue $data 'returned'
+                    })
+            }
+            'restart_stop_rejected' {
+                [void]$restartRejections.Add("restart_stop_rejected:$([string](Get-RecordValue $data 'id')):$([string](Get-RecordValue $data 'code'))")
+            }
+            'restart_start_rejected' {
+                [void]$restartRejections.Add("restart_start_rejected:$([string](Get-RecordValue $data 'id')):$([string](Get-RecordValue $data 'code'))")
+            }
+            'restart_stop_precheck' {
+                [void]$restartPrechecks.Add([pscustomobject]@{
+                        index = $index
+                        id = [string](Get-RecordValue $data 'id')
+                        ordered = Get-RecordValue $data 'ordered'
+                        guardSequence = Get-RecordValue $data 'guardSequence'
+                        latestSequence = Get-RecordValue $data 'latestSequence'
+                        droppedBefore = Get-RecordValue $data 'droppedBefore'
+                        droppedNow = Get-RecordValue $data 'droppedNow'
+                    })
             }
             'call_request' {
                 $callId = [string](Get-RecordValue $data 'id')
@@ -1105,11 +1170,16 @@ function Get-ProbeJournalStats {
             'call_start' {
                 $callId = [string](Get-RecordValue $data 'id')
                 [void]$startIds.Add($callId)
+                if (-not $callStartIndexById.ContainsKey($callId)) { $callStartIndexById[$callId] = $index }
             }
             'call_end' {
                 $calls++
                 $callId = [string](Get-RecordValue $data 'id')
                 $endedIds[$callId] = ($endedIds[$callId] + 1)
+                if (-not $callEndIndexById.ContainsKey($callId)) {
+                    $callEndIndexById[$callId] = $index
+                    $callReturnedById[$callId] = Get-RecordValue $data 'returned'
+                }
                 $exception = Get-RecordValue $data 'exception'
                 $nativeError = Get-RecordValue $data 'nativeError'
                 if ($null -ne $exception -or $null -ne $nativeError) { $failedCalls++ }
@@ -1208,6 +1278,191 @@ function Get-ProbeJournalStats {
         [void]$problems.Add("duplicate call id(s): $($duplicateIds -join ', ')")
     }
 
+    # --- WIN-001-C9 restart evidence ------------------------------------------
+    # A restart trial must contain exactly two accepted stop/start pairs with an
+    # ordered, attributable transition. `returned=false` alone is never success.
+    $restartTrial = ([string](Get-RecordValue $sessionData 'Trial') -ieq 'restart')
+    $restartPairs = 0
+    $restartPausedTransition = $false
+    for ($callbackIndex = 1; $callbackIndex -lt $callbackRecords.Count; $callbackIndex++) {
+        if ([string]$callbackRecords[$callbackIndex - 1].status -ceq '2' -and
+            [string]$callbackRecords[$callbackIndex].status -ceq '1') {
+            $restartPausedTransition = $true
+        }
+    }
+    $restartStopIds = New-Object System.Collections.ArrayList
+    foreach ($record in $restartStops) { [void]$restartStopIds.Add($record.id) }
+    $restartStartIds = New-Object System.Collections.ArrayList
+    foreach ($record in $restartStarts) { [void]$restartStartIds.Add($record.id) }
+
+    foreach ($call in $callSummaries) {
+        if ([string]$call.name -ne 'Activate') { continue }
+        if ($call.returned -ne $false) { continue }
+        if ([string]$call.id -match '^restart-stop-[12]$') { continue }
+        [void]$problems.Add("Activate call '$($call.id)' returned false; only an accepted restart stop may return false")
+    }
+
+    if ($restartTrial) {
+        if ($restartStops.Count -ne 2) {
+            [void]$problems.Add("restart_stop record count $($restartStops.Count) (expected 2)")
+        }
+        if ($restartStarts.Count -ne 2) {
+            [void]$problems.Add("restart_start record count $($restartStarts.Count) (expected 2)")
+        }
+        if ($restartRejections.Count -gt 0) {
+            [void]$problems.Add("$($restartRejections.Count) rejected restart classification(s): $($restartRejections -join ', ')")
+        }
+        if ($restartPausedTransition) {
+            [void]$problems.Add('callback status transitioned from 2 to 1 (paused) during the restart trial; a paused transition is not accepted')
+        }
+        $targetHwnd = [int64](Get-RecordValue $sessionData 'hwnd')
+        $stopById = @{}
+        foreach ($record in $restartStops) {
+            if ($record.accepted -ne $true) {
+                [void]$problems.Add("$($record.id) was not accepted (code $($record.code))")
+            }
+            if ($record.returned -ne $false) {
+                [void]$problems.Add("$($record.id) recorded returned=$($record.returned) (expected false)")
+            }
+            if ($record.id -notmatch '^restart-stop-[12]$') {
+                [void]$problems.Add("unexpected restart_stop id '$($record.id)'")
+            }
+            if ($stopById.ContainsKey($record.id)) {
+                [void]$problems.Add("duplicate restart_stop id '$($record.id)'")
+            } else {
+                $stopById[$record.id] = $record
+            }
+        }
+        $startById = @{}
+        foreach ($record in $restartStarts) {
+            if ($record.accepted -ne $true) {
+                [void]$problems.Add("$($record.id) was not accepted (code $($record.code))")
+            }
+            if ($record.returned -ne $true) {
+                [void]$problems.Add("$($record.id) recorded returned=$($record.returned) (expected true)")
+            }
+            if ($record.id -notmatch '^restart-start-[12]$') {
+                [void]$problems.Add("unexpected restart_start id '$($record.id)'")
+            }
+            if ($startById.ContainsKey($record.id)) {
+                [void]$problems.Add("duplicate restart_start id '$($record.id)'")
+            } else {
+                $startById[$record.id] = $record
+            }
+        }
+
+        function Find-ProbeRecord($Collection, $Property, $Value, [int]$AfterIndex, [int]$BeforeIndex) {
+            $found = $null
+            foreach ($candidate in $Collection) {
+                if ([string]$candidate.$Property -ne $Value) { continue }
+                if ($candidate.index -le $AfterIndex) { continue }
+                if ($BeforeIndex -ge 0 -and $candidate.index -ge $BeforeIndex) { continue }
+                if ($null -eq $found -or $candidate.index -lt $found.index) { $found = $candidate }
+            }
+            return $found
+        }
+
+        $order = New-Object System.Collections.ArrayList
+        for ($step = 1; $step -le 2; $step++) {
+            $stopId = "restart-stop-$step"
+            $applyId = "restart-apply-$step"
+            $startId = "restart-start-$step"
+            $stopRecord = $null
+            if ($stopById.ContainsKey($stopId)) { $stopRecord = $stopById[$stopId] }
+            $startRecord = $null
+            if ($startById.ContainsKey($startId)) { $startRecord = $startById[$startId] }
+            if ($null -eq $stopRecord -or $null -eq $startRecord) {
+                [void]$problems.Add("restart step $step has no accepted restart_stop/restart_start evidence")
+                continue
+            }
+            if (-not $callStartIndexById.ContainsKey($stopId) -or -not $callEndIndexById.ContainsKey($stopId) -or
+                -not $callStartIndexById.ContainsKey($applyId) -or -not $callEndIndexById.ContainsKey($applyId) -or
+                -not $callStartIndexById.ContainsKey($startId) -or -not $callEndIndexById.ContainsKey($startId)) {
+                [void]$problems.Add("restart step $step is missing a call_start/call_end record")
+                continue
+            }
+            $stopStart = [int]$callStartIndexById[$stopId]
+            $stopEnd = [int]$callEndIndexById[$stopId]
+            $applyStart = [int]$callStartIndexById[$applyId]
+            $applyEnd = [int]$callEndIndexById[$applyId]
+            $startStart = [int]$callStartIndexById[$startId]
+            $startEnd = [int]$callEndIndexById[$startId]
+
+            if ($callReturnedById[$stopId] -ne $false) {
+                [void]$problems.Add("$stopId call_end recorded returned=$($callReturnedById[$stopId]) (expected false)")
+            }
+            if ($callReturnedById[$startId] -ne $true) {
+                [void]$problems.Add("$startId call_end recorded returned=$($callReturnedById[$startId]) (expected true)")
+            }
+            if ($stopStart -ge $stopEnd -or $applyStart -ge $applyEnd -or $startStart -ge $startEnd) {
+                [void]$problems.Add("restart step $step has an inconsistent call order")
+                continue
+            }
+
+            $preStop = Find-ProbeRecord $focusRecords 'purpose' 'pre-restart-stop' $stopStart $stopEnd
+            if ($null -eq $preStop) {
+                [void]$problems.Add("$stopId has no pre-restart-stop focus record")
+            } else {
+                if ($preStop.verdict -ne 'allow' -or $preStop.requirement -ne 'ActiveTarget') {
+                    [void]$problems.Add("$stopId pre-restart-stop focus was $($preStop.verdict)/$($preStop.requirement), expected allow/ActiveTarget")
+                }
+                if ([string]$preStop.callbackStatus -ne '2' -or [double]$preStop.callbackError -ne 0 -or
+                    [int64]$preStop.callbackHwnd -ne $targetHwnd) {
+                    [void]$problems.Add("$stopId pre-restart-stop callback was not status=2 error=0 for the target")
+                }
+            }
+            $precheck = Find-ProbeRecord $restartPrechecks 'id' $stopId $stopStart $stopEnd
+            if ($null -eq $precheck) {
+                [void]$problems.Add("$stopId has no on-thread restart_stop_precheck record")
+            } elseif ($precheck.ordered -ne $true -or [int64]$precheck.droppedNow -ne 0) {
+                [void]$problems.Add("$stopId precheck was not an ordered, overflow-free transition")
+            }
+            $stopCallback = Find-ProbeRecord $callbackRecords 'status' '0' $stopStart $stopEnd
+            if ($null -eq $stopCallback) {
+                [void]$problems.Add("$stopId has no disabled callback between call_start and call_end")
+            } elseif ([double]$stopCallback.error -ne 0 -or [int64]$stopCallback.hwnd -ne 0) {
+                [void]$problems.Add("$stopId callback was not the observed disabled shape (status=0 error=0 hwnd=0)")
+            }
+            $preApply = Find-ProbeRecord $focusRecords 'purpose' 'pre-restart-apply' $stopEnd $applyStart
+            if ($null -eq $preApply -or $preApply.verdict -ne 'allow' -or $preApply.requirement -ne 'OwnershipOnly') {
+                [void]$problems.Add("$applyId has no allowed ownership-only pre-restart-apply focus record")
+            }
+            $preStart = Find-ProbeRecord $focusRecords 'purpose' 'pre-restart-start' $startStart $startEnd
+            if ($null -eq $preStart) {
+                [void]$problems.Add("$startId has no pre-restart-start focus record")
+            } elseif ($preStart.verdict -ne 'allow' -or $preStart.requirement -ne 'TargetForeground') {
+                [void]$problems.Add("$startId pre-restart-start focus was $($preStart.verdict)/$($preStart.requirement), expected allow/TargetForeground")
+            }
+            $startCallback = Find-ProbeRecord $callbackRecords 'status' '2' $startStart $startEnd
+            if ($null -eq $startCallback) {
+                [void]$problems.Add("$startId has no active callback between call_start and call_end")
+            } elseif ([double]$startCallback.error -ne 0 -or [int64]$startCallback.hwnd -ne $targetHwnd) {
+                [void]$problems.Add("$startId callback was not status=2 error=0 for the target")
+            }
+            $postStart = Find-ProbeRecord $focusRecords 'purpose' 'post-restart-start' $startEnd $startRecord.index
+            if ($null -eq $postStart -or $postStart.verdict -ne 'allow' -or $postStart.requirement -ne 'ActiveTarget') {
+                [void]$problems.Add("$startId has no allowed ActiveTarget post-restart-start focus record before acceptance")
+            }
+
+            [void]$order.Add($stopStart)
+            [void]$order.Add($stopEnd)
+            [void]$order.Add($stopRecord.index)
+            [void]$order.Add($applyEnd)
+            [void]$order.Add($startStart)
+            [void]$order.Add($startEnd)
+            [void]$order.Add($startRecord.index)
+            $restartPairs++
+        }
+        for ($orderIndex = 1; $orderIndex -lt $order.Count; $orderIndex++) {
+            if ([int]$order[$orderIndex] -le [int]$order[$orderIndex - 1]) {
+                [void]$problems.Add('restart stop/apply/start records are not in the expected order')
+                break
+            }
+        }
+    } elseif ($restartStops.Count + $restartStarts.Count + $restartRejections.Count -gt 0) {
+        [void]$problems.Add('restart records were found in a non-restart trial')
+    }
+
     $terminalComplete = ($sessionCount -eq 1 -and $sessionEndCount -eq 1 -and $journalEndCount -eq 1 -and
         $journalEndIndex -eq ($all.Length - 1) -and $sessionEndIndex -eq ($journalEndIndex - 1) -and $all.Length -gt 0)
     $truncated = ($journalEndCount -eq 0 -or $sessionEndCount -eq 0 -or
@@ -1250,6 +1505,13 @@ function Get-ProbeJournalStats {
         ExitCode = $sessionEndExit
         UninitReturned = $uninitReturned
         LatestStatus = $latestStatus
+        RestartStopCount = $restartStops.Count
+        RestartStartCount = $restartStarts.Count
+        RestartStopIds = [string[]]$restartStopIds.ToArray()
+        RestartStartIds = [string[]]$restartStartIds.ToArray()
+        RestartPairs = $restartPairs
+        RestartRejections = [string[]]$restartRejections.ToArray()
+        CallbackPausedTransition = $restartPausedTransition
         ParseErrors = [string[]]$parseErrors.ToArray()
         Problems = [string[]]$problems.ToArray()
         SettingsAdoption = 'unclassified; requires content and external presentation-trace review'

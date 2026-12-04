@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -14,8 +15,18 @@ internal static class Program
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flags);
     private const uint GaRoot = 2;
     private const uint GaRootOwner = 3;
-    private sealed record Status(int Value, nint Hwnd, int Error, long Qpc);
+    // The stop callback is an intentional toggle-off, so `false` must be classified
+    // from evidence instead of rejected generically. Five seconds is a bounded,
+    // diagnostic deadline: the observed stop callback arrived in 0.13 ms and the
+    // observed initial active callback in 25.8 ms.
+    private const double RestartCallbackSeconds = 5;
+    private const int CallbackHistoryLimit = 256;
+    private sealed record Status(int Value, nint Hwnd, int Error, long Qpc, long Sequence);
+    private sealed record CallResult(object? Returned, long Requested, long Started, long Ended);
     private static Status? status;
+    private static long callbackSequence;
+    private static long callbackHistoryDropped;
+    private static readonly ConcurrentQueue<Status> callbackHistory = new();
     // Root until process exit, including late callbacks after UnInit. No library unload.
     private static Native.StatusListener? callback;
 
@@ -180,43 +191,43 @@ internal static class Program
             CallbackObservation callback = s is null
                 ? new CallbackObservation(null, null, 0, -1)
                 : new CallbackObservation(s.Value, s.Error, s.Hwnd.ToInt64(),
-                    (long)Stopwatch.GetElapsedTime(s.Qpc).TotalMilliseconds);
+                    (long)Stopwatch.GetElapsedTime(s.Qpc).TotalMilliseconds, s.Qpc, s.Sequence);
             return new FocusObservation(o.Pid, Environment.ProcessId, (long)Native.GetConsoleWindow(),
                 ObserveWindow(o.Hwnd), ObserveWindow(foreground), engine, engineError, callback);
         }
 
-        void Guard(FocusRequirement requirement, bool includeEngine)
+        (FocusDecision Decision, FocusObservation Observation) Guard(
+            FocusRequirement requirement, bool includeEngine, string purpose = "guard", bool forceLog = false)
         {
             log.Check();
             if (stopped.WaitOne(0)) throw new OperationCanceledException();
             FocusObservation observation = ObserveFocus(includeEngine);
             FocusDecision decision = FocusGuard.Evaluate(observation, requirement, o.AllowEngineOutput);
-            if (!decision.Allowed || decision.Signature != lastFocusSignature)
+            if (!decision.Allowed || forceLog || decision.Signature != lastFocusSignature)
             {
                 log.Add("focus", new
                 {
-                    requirement = requirement.ToString(), policy = o.FocusPolicy,
+                    purpose, requirement = requirement.ToString(), policy = o.FocusPolicy,
                     verdict = decision.Allowed ? "allow" : "deny", code = decision.Code,
                     foregroundKind = decision.ForegroundKind, detail = decision.Detail,
                     target = WindowData(observation.Target), foreground = WindowData(observation.Foreground),
                     engineForeground = observation.EngineForeground is null
                         ? null : WindowData(observation.EngineForeground),
                     engineError = observation.EngineError,
-                    callback = new
-                    {
-                        status = observation.Callback.Status, error = observation.Callback.Error,
-                        hwnd = observation.Callback.Hwnd, ageMs = observation.Callback.AgeMilliseconds
-                    },
+                    callback = CallbackData(observation.Callback),
                     probePid = observation.ProbePid, consoleHwnd = observation.ConsoleHwnd
                 });
                 lastFocusSignature = decision.Signature;
             }
             if (stopped.WaitOne(0)) throw new OperationCanceledException();
             if (!decision.Allowed) throw new InvalidOperationException(decision.Detail + " See journal focus record.");
+            return (decision, observation);
         }
 
-        void Target(bool requireActive) =>
+        void Target(bool requireActive)
+        {
             Guard(requireActive ? FocusRequirement.ActiveTarget : FocusRequirement.OwnershipOnly, requireActive);
+        }
 
         // One bounded decision window per real activation. It never runs during an
         // ordinary active phase and never submits settings; a sustained null
@@ -252,11 +263,7 @@ internal static class Program
                         engineForeground = observation.EngineForeground is null
                             ? null : WindowData(observation.EngineForeground),
                         engineError = observation.EngineError,
-                        callback = new
-                        {
-                            status = observation.Callback.Status, error = observation.Callback.Error,
-                            hwnd = observation.Callback.Hwnd, ageMs = observation.Callback.AgeMilliseconds
-                        },
+                        callback = CallbackData(observation.Callback),
                         probePid = observation.ProbePid, consoleHwnd = observation.ConsoleHwnd
                     });
                     lastCode = step.Code;
@@ -278,7 +285,63 @@ internal static class Program
             }
         }
 
-        object? Call(string id, string name, Func<object?> work, object? arguments = null, bool cleanup = false)
+        static object CallbackData(CallbackObservation callback) => new
+        {
+            status = callback.Status, error = callback.Error, hwnd = callback.Hwnd,
+            ageMs = callback.AgeMilliseconds, qpc = callback.Qpc, sequence = callback.Sequence
+        };
+
+        static CallbackObservation ToCallback(Status? observed) => observed is null
+            ? new CallbackObservation(null, null, 0, -1)
+            : new CallbackObservation(observed.Value, observed.Error, observed.Hwnd.ToInt64(),
+                (long)Stopwatch.GetElapsedTime(observed.Qpc).TotalMilliseconds, observed.Qpc, observed.Sequence);
+
+        // Returns the first callback strictly newer than the pre-request callback and
+        // at or after the actual native call start. History overflow is rejected
+        // before any item is accepted, because a dropped item could have been the
+        // true first transition. A missing callback returns null at the deadline.
+        Status? WaitFirstFresh(long callStartedQpc, long beforeSequence, long droppedBefore, double deadlineSeconds)
+        {
+            long begin = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                if (stopped.WaitOne(0)) throw new OperationCanceledException();
+                if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore)
+                    throw new InvalidOperationException(
+                        "Callback history overflow; transition evidence is incomplete.");
+                if (callbackHistory.TryPeek(out Status? head))
+                {
+                    if (head.Sequence > beforeSequence && head.Qpc >= callStartedQpc)
+                    {
+                        if (callbackHistory.TryDequeue(out Status? fresh)) return fresh;
+                        continue;
+                    }
+                    callbackHistory.TryDequeue(out _);
+                    continue;
+                }
+                if (Stopwatch.GetElapsedTime(begin).TotalSeconds >= deadlineSeconds) return null;
+                if (stopped.WaitOne(10)) throw new OperationCanceledException();
+            }
+        }
+
+        List<CallbackObservation> DrainHistory(long afterSequence, long droppedBefore)
+        {
+            var drained = new List<CallbackObservation>();
+            while (true)
+            {
+                if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore)
+                    throw new InvalidOperationException(
+                        "Callback history overflow; transition evidence is incomplete.");
+                if (!callbackHistory.TryDequeue(out Status? observed)) break;
+                if (observed.Sequence > afterSequence) drained.Add(ToCallback(observed));
+            }
+            if (Interlocked.Read(ref callbackHistoryDropped) != droppedBefore)
+                throw new InvalidOperationException("Callback history overflow; transition evidence is incomplete.");
+            return drained;
+        }
+
+        CallResult InvokeLogged(string id, string name, Func<object?> work, object? arguments,
+            bool cleanup, bool rejectFalse)
         {
             long requested = Stopwatch.GetTimestamp();
             log.Add("call_request", new { id, name, requested, arguments });
@@ -304,16 +367,163 @@ internal static class Program
                     exception = failure == null ? null : new { type = failure.GetType().Name, failure.Message, failure.HResult } });
                 if (failure != null) throw failure;
                 if (nativeError != null) throw new InvalidOperationException("Native error information recorded; see call_end.");
-                if (returned is false) throw new InvalidOperationException(name + " returned false.");
-                return returned;
+                if (rejectFalse && returned is false) throw new InvalidOperationException(name + " returned false.");
+                return new CallResult(returned, requested, started, ended);
             });
         }
+
+        object? Call(string id, string name, Func<object?> work, object? arguments = null, bool cleanup = false)
+            => InvokeLogged(id, name, work, arguments, cleanup, rejectFalse: true).Returned;
+
+        // The only stop path. It exposes the call window and lets ActivateOutcome
+        // decide about `false`; every other call keeps the generic rejection.
+        CallResult CallStop(string id, Func<bool> work)
+            => InvokeLogged(id, "Activate", () => work(),
+                new { hwnd = o.Hwnd.ToInt64(), form = "explicit-target" }, cleanup: false, rejectFalse: false);
+
+        // Restart activation keeps the generic `false` rejection and then requires a
+        // fresh active callback naming the target.
+        CallResult CallActivate(string id, Func<bool> work)
+            => InvokeLogged(id, "Activate", () => work(),
+                new { hwnd = o.Hwnd.ToInt64(), form = "explicit-target" }, cleanup: false, rejectFalse: true);
 
         void Apply(string id, Setting setting) => Call(id, "ApplySettings", () =>
         {
             setting.Profile(o).Apply();
             return null;
         }, setting.Arguments(o));
+
+        // WIN-001-C9 diagnostic restart control. The stop is classified from a fresh
+        // disabled callback; `false` is never accepted on its own. The guard, the
+        // observed-status sequence check and the native call all execute on the STA
+        // with no dispatch between them. No settlement grace is reused and the focus
+        // policy is never relaxed.
+        void Restart(int step)
+        {
+            string stopId = "restart-stop-" + step;
+            long droppedBeforeStop = Interlocked.Read(ref callbackHistoryDropped);
+            if (droppedBeforeStop != 0)
+                throw new InvalidOperationException(
+                    "Callback history overflow preceded the restart stop; transition evidence is incomplete.");
+            long stopNativeStart = 0;
+            FocusDecision preStopDecision = null!;
+            FocusObservation preStopObservation = null!;
+            CallResult stop = CallStop(stopId, () =>
+            {
+                (preStopDecision, preStopObservation) = Guard(FocusRequirement.ActiveTarget, includeEngine: true,
+                    purpose: "pre-restart-stop", forceLog: true);
+                long guardSequence = preStopObservation.Callback.Sequence;
+                long latestSequence = Volatile.Read(ref status)?.Sequence ?? 0;
+                long droppedNow = Interlocked.Read(ref callbackHistoryDropped);
+                log.Add("restart_stop_precheck", new
+                {
+                    id = stopId, purpose = "pre-restart-stop", guardSequence, latestSequence,
+                    ordered = latestSequence == guardSequence, droppedBefore = droppedBeforeStop, droppedNow,
+                    before = CallbackData(preStopObservation.Callback), target = WindowData(preStopObservation.Target),
+                    precheck = preStopDecision.Code
+                });
+                // Re-read after the journal write so the only work between this check
+                // and the native call is the timestamp and the call itself.
+                long checkedSequence = Volatile.Read(ref status)?.Sequence ?? 0;
+                long checkedDropped = Interlocked.Read(ref callbackHistoryDropped);
+                if (checkedDropped != droppedBeforeStop)
+                    throw new InvalidOperationException(
+                        "Callback history overflow on the native thread immediately before the restart stop; " +
+                        "transition evidence is incomplete.");
+                if (checkedSequence != guardSequence)
+                    throw new InvalidOperationException(
+                        "Observed status changed between the pre-stop focus evaluation and the stop call on the " +
+                        "native thread; retry the guard instead of bypassing it.");
+                stopNativeStart = Stopwatch.GetTimestamp();
+                return Native.Activate(o.Hwnd);
+            });
+
+            Status? afterStop = WaitFirstFresh(stopNativeStart, preStopObservation.Callback.Sequence,
+                droppedBeforeStop, RestartCallbackSeconds);
+            if (afterStop is not null) Wait(1, false); // exploratory teardown interval; not a completion signal
+            List<CallbackObservation> lateStop = DrainHistory(
+                afterStop?.Sequence ?? preStopObservation.Callback.Sequence, droppedBeforeStop);
+            double stopElapsed = afterStop is null
+                ? double.PositiveInfinity
+                : Stopwatch.GetElapsedTime(stopNativeStart, afterStop.Qpc).TotalMilliseconds;
+            ActivateDecision stopDecision = ActivateOutcome.Evaluate(new ActivateEvidence(
+                ActivateIntent.Disengage, (bool)stop.Returned!, NativeError: null, ObserveWindow(o.Hwnd), o.Pid,
+                preStopDecision, preStopObservation.Callback, ToCallback(afterStop), lateStop, stopNativeStart,
+                stopElapsed, RestartCallbackSeconds * 1000));
+            object stopEvidence = new
+            {
+                id = stopId, returned = stop.Returned, accepted = stopDecision.Accepted, code = stopDecision.Code,
+                detail = stopDecision.Detail, callStartedQpc = stopNativeStart, elapsedMs = stopElapsed,
+                deadlineMs = RestartCallbackSeconds * 1000,
+                before = CallbackData(preStopObservation.Callback), after = CallbackData(ToCallback(afterStop)),
+                late = lateStop.Select(item => CallbackData(item)).ToArray(),
+                target = WindowData(ObserveWindow(o.Hwnd)), precheck = preStopDecision.Code
+            };
+            if (!stopDecision.Accepted)
+            {
+                log.Add("restart_stop_rejected", stopEvidence);
+                throw new InvalidOperationException(stopDecision.Detail + " See restart_stop_rejected record.");
+            }
+            log.Add("restart_stop", stopEvidence);
+
+            // The restart apply keeps an explicit target-identity check; the generic
+            // ApplySettings branch skips it for restart-prefixed ids.
+            Guard(FocusRequirement.OwnershipOnly, includeEngine: false, purpose: "pre-restart-apply", forceLog: true);
+            Call("restart-apply-" + step, "ApplySettings",
+                () => { trial.Initial.Profile(o).Apply(); return null; }, trial.Initial.Arguments(o));
+
+            Volatile.Write(ref status, null);
+            long droppedBeforeStart = Interlocked.Read(ref callbackHistoryDropped);
+            if (droppedBeforeStart != 0)
+                throw new InvalidOperationException(
+                    "Callback history overflow preceded the restart activation; transition evidence is incomplete.");
+            long startNativeStart = 0;
+            long startBeforeSequence = 0;
+            FocusDecision startPreDecision = null!;
+            FocusObservation startPreObservation = null!;
+            CallResult start = CallActivate("restart-start-" + step, () =>
+            {
+                // Restart activation requires the exact target foreground. This is the
+                // ordinary strict pre-activation requirement: no settlement grace and
+                // no relaxed foreground kind is substituted.
+                (startPreDecision, startPreObservation) = Guard(FocusRequirement.TargetForeground,
+                    includeEngine: false, purpose: "pre-restart-start", forceLog: true);
+                startBeforeSequence = Volatile.Read(ref status)?.Sequence ?? 0;
+                startNativeStart = Stopwatch.GetTimestamp();
+                return Native.Activate(o.Hwnd);
+            });
+            Status? afterStart = WaitFirstFresh(startNativeStart, startBeforeSequence,
+                droppedBeforeStart, RestartCallbackSeconds);
+            List<CallbackObservation> lateStart = DrainHistory(
+                afterStart?.Sequence ?? startBeforeSequence, droppedBeforeStart);
+            double startElapsed = afterStart is null
+                ? double.PositiveInfinity
+                : Stopwatch.GetElapsedTime(startNativeStart, afterStart.Qpc).TotalMilliseconds;
+            ActivateDecision startDecision = ActivateOutcome.Evaluate(new ActivateEvidence(
+                ActivateIntent.Engage, (bool)start.Returned!, NativeError: null, ObserveWindow(o.Hwnd), o.Pid,
+                startPreDecision, new CallbackObservation(null, null, 0, -1, 0, startBeforeSequence),
+                ToCallback(afterStart), lateStart, startNativeStart, startElapsed, RestartCallbackSeconds * 1000));
+            object startEvidence = new
+            {
+                id = "restart-start-" + step, returned = start.Returned, accepted = startDecision.Accepted,
+                code = startDecision.Code, detail = startDecision.Detail, callStartedQpc = startNativeStart,
+                elapsedMs = startElapsed, deadlineMs = RestartCallbackSeconds * 1000,
+                beforeSequence = startBeforeSequence, after = CallbackData(ToCallback(afterStart)),
+                late = lateStart.Select(item => CallbackData(item)).ToArray(),
+                target = WindowData(ObserveWindow(o.Hwnd)), precheck = startPreDecision.Code,
+                precheckTarget = WindowData(startPreObservation.Target)
+            };
+            if (!startDecision.Accepted)
+            {
+                log.Add("restart_start_rejected", startEvidence);
+                throw new InvalidOperationException(startDecision.Detail + " See restart_start_rejected record.");
+            }
+            // No settlement grace is reused: the ordinary active policy must hold
+            // immediately. This runs before the accepted record so an acceptance is
+            // never followed by a focus denial.
+            Guard(FocusRequirement.ActiveTarget, includeEngine: true, purpose: "post-restart-start", forceLog: true);
+            log.Add("restart_start", startEvidence);
+        }
 
         try
         {
@@ -341,9 +551,16 @@ internal static class Program
             {
                 try
                 {
-                    Volatile.Write(ref status, new Status(value, hwnd, error, Stopwatch.GetTimestamp()));
+                    long sequence = Interlocked.Increment(ref callbackSequence);
+                    var observed = new Status(value, hwnd, error, Stopwatch.GetTimestamp(), sequence);
+                    Volatile.Write(ref status, observed);
+                    // Bounded history is transition evidence only; an overflow is a
+                    // hard failure because the first fresh callback may have been lost.
+                    callbackHistory.Enqueue(observed);
+                    while (callbackHistory.Count > CallbackHistoryLimit)
+                        if (callbackHistory.TryDequeue(out _)) Interlocked.Increment(ref callbackHistoryDropped);
                     log.Add("callback", new { status = value, hwnd = hwnd.ToInt64(), inputWidth = iw, inputHeight = ih,
-                        outputWidth = ow, outputHeight = oh, resized, scale, error });
+                        outputWidth = ow, outputHeight = oh, resized, scale, error, sequence, qpc = observed.Qpc });
                 }
                 catch { /* Never propagate a managed exception across the native callback ABI. */ }
             };
@@ -375,14 +592,7 @@ internal static class Program
                 log.Add("phase", new { name = "change-" + step });
                 if (o.Trial == "restart")
                 {
-                    Call("restart-stop-" + step, "Activate", () => Native.Activate(o.Hwnd));
-                    Wait(1, false); // Separate restart control only; waits run on main, never the STA.
-                    Call("restart-apply-" + step, "ApplySettings", () => { trial.Initial.Profile(o).Apply(); return null; }, trial.Initial.Arguments(o));
-                    Volatile.Write(ref status, null);
-                    // Restart activation is a separate control: its post-activation waits are
-                    // ownership-only, so no settlement grace is reused here. The ordinary active
-                    // guard re-engages at the next live submission.
-                    Call("restart-start-" + step, "Activate", () => { Target(false); return Native.Activate(o.Hwnd); });
+                    Restart(step);
                 }
                 else if (o.Trial != "baseline") Apply("change-" + step, step == 1 ? trial.Changed : trial.Initial);
                 // Continue observing after settings submit; do not stop early solely because the core pauses/goes off.

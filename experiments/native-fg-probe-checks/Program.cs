@@ -196,5 +196,124 @@ Settle("engine output without engine confirmation aborts immediately",
     Observe(Window(TargetHwnd, TargetPid), Window(OutputHwnd, ProbePid), null, Callback(2, 0, TargetHwnd)),
     1, true, SettlementVerdict.Abort, "settlement-foreground-not-target");
 
+// --- WIN-001-C9 restart stop/start classification -----------------------------
+// The probe classifies the intentional restart stop from an ordered transition;
+// `false` alone is never accepted. These cases pin every accept and reject code.
+var activateTarget = Window(TargetHwnd, TargetPid);
+var allowPrecheck = new FocusDecision(true, "target-focused", "Synthetic allow.", "target");
+var denyPrecheck = new FocusDecision(false, "engine-output-focused-strict-policy", "Synthetic deny.", "engine-output");
+CallbackObservation Ordered(int? status, int? errorValue, long hwnd, long qpc = 1010, long sequence = 11) =>
+    new(status, errorValue, hwnd, 12, qpc, sequence);
+ActivateEvidence Evidence(ActivateIntent intent, bool returned, WindowObservation? target = null,
+    FocusDecision? precheck = null, CallbackObservation? before = null, CallbackObservation? after = null,
+    CallbackObservation[]? late = null, long callStart = 1000, double elapsed = 0.1,
+    double deadline = 5000, string? nativeError = null) =>
+    new(intent, returned, nativeError, target ?? activateTarget, TargetPid, precheck ?? allowPrecheck,
+        before ?? Ordered(2, 0, TargetHwnd, 900, 10), after ?? Ordered(0, 0, 0), late ?? [],
+        callStart, elapsed, deadline);
+void ExpectActivate(string name, ActivateEvidence evidence, bool accepted, string code)
+{
+    var decision = ActivateOutcome.Evaluate(evidence);
+    Check(decision.Accepted == accepted && decision.Code == code,
+        $"{name}: expected {accepted}/{code}, got {decision.Accepted}/{decision.Code}: {decision.Detail}");
+}
+
+Check(Callback(2, 0, TargetHwnd).IsActiveFor(TargetHwnd), "IsActiveFor must accept status=2 error=0 target");
+Check(!Callback(1, 0, TargetHwnd).IsActiveFor(TargetHwnd), "IsActiveFor must reject paused status");
+Check(!Callback(2, 3, TargetHwnd).IsActiveFor(TargetHwnd), "IsActiveFor must reject a callback error");
+Check(!Callback(2, 0, OutputHwnd).IsActiveFor(TargetHwnd), "IsActiveFor must reject another window");
+
+ExpectActivate("stop observed", Evidence(ActivateIntent.Disengage, false), true, "stop-observed");
+ExpectActivate("stop callback exactly at call start", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(0, 0, 0, 1000, 11), elapsed: 0), true, "stop-observed");
+ExpectActivate("engage observed", Evidence(ActivateIntent.Engage, true,
+    before: new CallbackObservation(null, null, 0, -1, 0, 10), after: Ordered(2, 0, TargetHwnd),
+    elapsed: 25), true, "engage-observed");
+ExpectActivate("engage callback exactly at call start", Evidence(ActivateIntent.Engage, true,
+    before: new CallbackObservation(null, null, 0, -1), after: Ordered(2, 0, TargetHwnd, 1000, 1),
+    elapsed: 0), true, "engage-observed");
+
+ExpectActivate("stop true return is unverified", Evidence(ActivateIntent.Disengage, true), false,
+    "stop-returned-true-unverified");
+ExpectActivate("stop callback missing", Evidence(ActivateIntent.Disengage, false,
+    after: new CallbackObservation(null, null, 0, -1), elapsed: 5100), false, "stop-callback-missing");
+ExpectActivate("stop callback missing QPC", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(0, 0, 0, 0, 11)), false, "stop-callback-missing");
+ExpectActivate("stop callback reuses the pre-stop sequence", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(0, 0, 0, 1010, 10)), false, "stop-callback-stale");
+ExpectActivate("stop callback predates the call", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(0, 0, 0, 999, 11)), false, "stop-callback-before-request");
+ExpectActivate("stop callback predates the pre-stop callback", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(0, 0, 0, 899, 11)), false, "stop-callback-unordered");
+ExpectActivate("stop callback paused", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(1, 0, 0)), false, "stop-callback-mismatch");
+ExpectActivate("stop callback still active", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(2, 0, TargetHwnd)), false, "stop-callback-mismatch");
+ExpectActivate("stop callback error", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(0, 3, 0)), false, "stop-callback-mismatch");
+ExpectActivate("stop callback keeps the target hwnd", Evidence(ActivateIntent.Disengage, false,
+    after: Ordered(0, 0, TargetHwnd)), false, "stop-callback-mismatch");
+ExpectActivate("stop before callback paused", Evidence(ActivateIntent.Disengage, false,
+    before: Ordered(1, 0, TargetHwnd, 900, 10)), false, "stop-before-not-active");
+ExpectActivate("stop before callback absent", Evidence(ActivateIntent.Disengage, false,
+    before: new CallbackObservation(null, null, 0, -1)), false, "stop-before-not-active");
+ExpectActivate("stop before callback has no ordering evidence", Evidence(ActivateIntent.Disengage, false,
+    before: new CallbackObservation(2, 0, TargetHwnd, 12, 0, 0)), false, "stop-before-not-ordered");
+ExpectActivate("stop target closed",
+    Evidence(ActivateIntent.Disengage, false, target: WindowObservation.Missing(TargetHwnd)), false,
+    "target-not-window");
+ExpectActivate("stop target owner changed",
+    Evidence(ActivateIntent.Disengage, false, target: Window(TargetHwnd, 9999)), false, "target-owner-changed");
+ExpectActivate("stop precheck denied", Evidence(ActivateIntent.Disengage, false, precheck: denyPrecheck), false,
+    "precheck-denied");
+ExpectActivate("stop native error", Evidence(ActivateIntent.Disengage, false, nativeError: "5"), false,
+    "native-error");
+ExpectActivate("stop callback after the deadline", Evidence(ActivateIntent.Disengage, false, elapsed: 5001), false,
+    "stop-callback-timeout");
+ExpectActivate("stop contradictory late re-engagement", Evidence(ActivateIntent.Disengage, false,
+    late: [Ordered(2, 0, TargetHwnd, 1020, 12)]), false, "stop-callback-contradicted");
+ExpectActivate("stop contradictory late error", Evidence(ActivateIntent.Disengage, false,
+    late: [Ordered(0, 3, 0, 1020, 12)]), false, "stop-callback-contradicted");
+ExpectActivate("stop unordered late callback", Evidence(ActivateIntent.Disengage, false,
+    late: [Ordered(0, 0, 0, 1020, 10)]), false, "stop-callback-unordered");
+ExpectActivate("stop accepts an ordered disabled late callback", Evidence(ActivateIntent.Disengage, false,
+    late: [Ordered(0, 0, 0, 1020, 12)]), true, "stop-observed");
+
+ExpectActivate("engage false return", Evidence(ActivateIntent.Engage, false), false, "engage-returned-false");
+ExpectActivate("engage callback missing", Evidence(ActivateIntent.Engage, true,
+    after: new CallbackObservation(null, null, 0, -1)), false, "active-callback-missing");
+ExpectActivate("engage callback missing QPC", Evidence(ActivateIntent.Engage, true, after: Ordered(2, 0, TargetHwnd, 0, 11)),
+    false, "active-callback-missing");
+ExpectActivate("engage callback stale", Evidence(ActivateIntent.Engage, true,
+    before: new CallbackObservation(null, null, 0, -1, 0, 11), after: Ordered(2, 0, TargetHwnd, 1010, 11)), false,
+    "active-callback-stale");
+ExpectActivate("engage callback predates the call", Evidence(ActivateIntent.Engage, true,
+    after: Ordered(2, 0, TargetHwnd, 999, 11)), false, "active-callback-before-request");
+ExpectActivate("engage callback disabled", Evidence(ActivateIntent.Engage, true, after: Ordered(0, 0, 0)), false,
+    "active-callback-mismatch");
+ExpectActivate("engage callback paused", Evidence(ActivateIntent.Engage, true, after: Ordered(1, 0, TargetHwnd)), false,
+    "active-callback-mismatch");
+ExpectActivate("engage callback error", Evidence(ActivateIntent.Engage, true, after: Ordered(2, 3, TargetHwnd)), false,
+    "active-callback-mismatch");
+ExpectActivate("engage callback wrong hwnd", Evidence(ActivateIntent.Engage, true, after: Ordered(2, 0, OutputHwnd)), false,
+    "active-callback-mismatch");
+ExpectActivate("engage callback after the deadline", Evidence(ActivateIntent.Engage, true,
+    after: Ordered(2, 0, TargetHwnd), elapsed: 5001), false, "active-callback-timeout");
+ExpectActivate("engage contradictory late pause", Evidence(ActivateIntent.Engage, true,
+    after: Ordered(2, 0, TargetHwnd), late: [Ordered(1, 0, TargetHwnd, 1020, 12)]), false,
+    "active-callback-contradicted");
+ExpectActivate("engage unordered late callback", Evidence(ActivateIntent.Engage, true,
+    after: Ordered(2, 0, TargetHwnd), late: [Ordered(2, 0, TargetHwnd, 1020, 10)]), false,
+    "active-callback-unordered");
+ExpectActivate("engage target closed",
+    Evidence(ActivateIntent.Engage, true, target: WindowObservation.Missing(TargetHwnd)), false, "target-not-window");
+ExpectActivate("engage precheck denied", Evidence(ActivateIntent.Engage, true, precheck: denyPrecheck), false,
+    "precheck-denied");
+ExpectActivate("engage native error", Evidence(ActivateIntent.Engage, true, nativeError: "5"), false, "native-error");
+ExpectActivate("missing call start", Evidence(ActivateIntent.Disengage, false, callStart: 0), false,
+    "missing-call-start");
+ExpectActivate("invalid deadline", Evidence(ActivateIntent.Disengage, false, deadline: 0), false, "invalid-deadline");
+ExpectActivate("invalid elapsed", Evidence(ActivateIntent.Disengage, false, elapsed: -1), false, "invalid-elapsed");
+
 Console.WriteLine($"{checks} deterministic probe configuration/scenario and focus/ownership/status checks passed; " +
     "no native calls executed.");

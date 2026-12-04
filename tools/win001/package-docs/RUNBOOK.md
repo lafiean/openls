@@ -175,9 +175,15 @@ and must not be retried with the opt-in policy:
 | `multiplier-one` | Fixed×2→multiplier 1→fixed×2 |
 | `restart` | Separate control: Activate off, wait 1 s, unchanged apply, Activate on |
 
-`restart` is not seamless live update and must be reported separately. Multiplier
-one is not assumed to equal bypass. FG off/on is not the same experiment as
-multiplier one.
+`restart` is not seamless live update and must be reported separately. Accepted
+evidence for a restart trial is exactly two accepted, ordered stop/start pairs in
+the journal (`restart_stop`/`restart_start` with their focus and callback
+records). A `returned=false` stop is not success by itself, and the journal reader
+fails a restart trial on missing, duplicate, unordered or contradictory evidence
+and on a paused `2 → 1` callback transition. A restart activation requires the
+exact target foreground before the call and the ordinary active policy
+immediately after; no settlement grace is used. Multiplier one is not assumed to
+equal bypass. FG off/on is not the same experiment as multiplier one.
 
 ```powershell
 .\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1 -FocusPolicy strict

@@ -110,6 +110,55 @@ to avoid a second change through the existing profile mapping. Off/on is tested
 separately from multiplier one. The multiplier-one experiment does not assume
 that one is accepted or provides bypass. Only fixed-mode multiplier one is tested.
 
+### Restart stop classification (WIN-001-C9)
+
+The engine's `Activate` returns `false` for the intentional toggle-off in the one
+observed Windows sample, while emitting `status=0 error=0 hwnd=0` inside the call.
+The restart control therefore classifies the stop instead of rejecting `false`
+generically, and it does **not** accept `false` on its own:
+
+- A dedicated `restart-stop-N` path keeps the native call window and lets the
+  pure `ActivateOutcome` classifier decide. Every other call (`Init`, initial
+  `Activate`, `ApplySettings`, `restart-start-N`, `UnInit`) still rejects `false`.
+- The pre-stop focus guard, the observed-status sequence check and the native
+  call run on the native STA with no dispatch between them. A sequence change
+  between the guard and the call aborts instead of bypassing the guard.
+- Status callbacks are recorded with a monotonic sequence and QPC and kept in a
+  bounded history. A history overflow is a hard failure before any callback is
+  accepted for the transition.
+- The stop is accepted only when all of these hold: `false` return, no
+  thread-local native error, target still a window owned by the expected PID, an
+  allowed `ActiveTarget` pre-stop decision, an active pre-stop callback with
+  QPC/sequence evidence, a **first fresh** callback that is `status=0 error=0
+  hwnd=0`, no contradictory or unordered late callback during the interval, and
+  the actual callback arrival (QPC delta from the native call start) inside the
+  bounded five-second deadline. A `true` return, missing/stale callback,
+  `status=1`/`2`, nonzero error, nonzero HWND, target loss, denied precheck,
+  native error or timeout is rejected and logged as `restart_stop_rejected`
+  before the failure is raised.
+- `restart-apply-N` has an explicit ownership-only pre-call check. `restart-start-N`
+  keeps the generic `false` rejection and requires a fresh `status=2 error=0
+  hwnd=<target>` callback. The ordinary `ActiveTarget` policy must then allow the
+  state immediately: restart activation reuses **no** settlement grace and no
+  relaxed foreground kind. A transient null or external foreground fails closed.
+- A false `restart-start` return fails in the generic call path (recorded in
+  `call_end`), before classification.
+- Both waits are bounded at five seconds per transition, inside the existing
+  watchdog slack; the watchdog timeout and Ctrl+C behavior are unchanged.
+
+Accepted transitions write `restart_stop`/`restart_start` records with the
+`returned` value, decision code, call-start QPC, actual elapsed and deadline,
+before/after/late callbacks and the target snapshot; `restart_stop_precheck`
+records the on-thread guard sequence check. A passing classification is still
+only diagnostic: it does not prove teardown completion, settings adoption,
+capture continuity, seamless update, output FPS or input latency.
+
+The journal reader requires a restart trial to contain exactly two accepted,
+ordered stop/start pairs with their focus/callback evidence, and rejects missing,
+duplicate, unordered or contradictory records, a paused `2 -> 1` callback
+transition (the DXGI strict failure shape), and any `false` `Activate` return
+outside an accepted `restart-stop-N`. Failed trials remain in the denominator.
+
 At every live submission the target HWND/PID must still match, the last callback
 must be active/error-free for that target, and the foreground requirement is
 evaluated by the focus guard described below. Baseline aborts if these conditions
@@ -193,7 +242,10 @@ activation.
   `settlement-timeout`; sustained null is never accepted as valid focus.
 - Settlement never submits settings. It runs once per initial activation, never
   during an ordinary active phase, so a later transient null still fails normally;
-  restart activation is a separate control and does not reuse this grace.
+  restart activation is a separate control and does not reuse this grace. A
+  restart activation requires the exact target foreground immediately before the
+  call and the ordinary `ActiveTarget` policy immediately after, with no relaxed
+  foreground kind.
 
 Each decision transition and terminal outcome writes a `focus_settlement` journal
 record with the phase, window/sample, elapsed and activation-age milliseconds,
@@ -240,7 +292,10 @@ Then run `noop`, `target`, `multiplier`, `mode`, `fg-disable`, `fg-enable`, and
 `multiplier-one` independently, with fresh output filenames. Run the separate
 restart control last. Repeat on DXGI. Start with one paired trial per scenario;
 if reliable, repeat 20 paired trials with matched source conditions. Record all
-failures/timeouts; do not discard failed trials from the denominator.
+failures/timeouts; do not discard failed trials from the denominator. The C9
+correction is diagnostic and was not executed on Windows; no bypass or DXGI
+restart trial is part of that change, and a DXGI strict `2 -> 1` paused
+transition fails the reader until separate evidence exists.
 
 ## Observe presentation gaps
 

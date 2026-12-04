@@ -19,13 +19,14 @@ internal sealed record WindowObservation(
         : $"hwnd=0x{Hwnd:X} (not a window)";
 }
 
-internal sealed record CallbackObservation(int? Status, int? Error, long Hwnd, long AgeMilliseconds)
+internal sealed record CallbackObservation(int? Status, int? Error, long Hwnd, long AgeMilliseconds,
+    long Qpc = 0, long Sequence = 0)
 {
     public bool IsActiveFor(long target) => Status == 2 && Error == 0 && Hwnd == target;
 
     public string Description => Status is null
         ? "none"
-        : $"status={Status} error={Error} hwnd=0x{Hwnd:X} ageMs={AgeMilliseconds}";
+        : $"status={Status} error={Error} hwnd=0x{Hwnd:X} ageMs={AgeMilliseconds} seq={Sequence}";
 }
 
 internal sealed record FocusObservation(

@@ -1,6 +1,6 @@
 # Architectural decisions and open questions
 
-**Metadata** — Scope: accepted decisions D-001..D-041 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
+**Metadata** — Scope: accepted decisions D-001..D-045 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
 
 Initial record: 2026-12-01. These are project directions and constraints; they do
 not assert that the feature is implemented or that native experiments passed.
@@ -331,6 +331,34 @@ collector evidence is invalid.
 - The measured CPU/working-set values describe this diagnostic pipeline only. They
   are not engine GPU cost, presentation cost, input latency or a production
   overhead budget.
+
+**D-045 (diagnostic restart control only; fail-closed; no production wiring):**
+classify the intentional restart stop from ordered evidence instead of accepting
+`false` generically or rejecting it unconditionally.
+
+- Only `restart-stop-N` may return `false`; every other call keeps the generic
+  rejection. `false` alone is never success.
+- The pre-stop focus guard, the observed-status sequence check and the native call
+  execute on the native STA with no dispatch between them. A sequence change or
+  callback-history overflow aborts the transition; the guard is retried by a new
+  run, never bypassed.
+- Acceptance requires an allowed `ActiveTarget` pre-stop decision, an active
+  pre-stop callback with QPC/sequence evidence, a first fresh
+  `status=0 error=0 hwnd=0` callback, no unordered or contradictory late callback,
+  target identity, no native error, a `false` return and an actual arrival inside
+  the bounded five-second deadline. `true`, missing/stale callbacks, `status=1`/`2`,
+  nonzero error/HWND, target loss, denied precheck and timeout are rejected and
+  logged before the failure is raised.
+- Reactivation keeps the generic `false` rejection, requires a fresh
+  `status=2 error=0 hwnd=<target>` callback, requires the exact target foreground
+  immediately before the call and the ordinary `ActiveTarget` policy immediately
+  after, and reuses no settlement grace or relaxed foreground kind.
+- The journal reader requires exactly two accepted, ordered stop/start pairs for a
+  restart trial and rejects missing, duplicate, unordered or contradictory
+  evidence, paused `2 -> 1` transitions and non-restart `false` returns.
+- The watchdog, the ABI, production code, capture and policy are unchanged. A
+  passing classification is not teardown, adoption, continuity, seamless-update,
+  output-FPS or latency evidence. The correction has not run on Windows.
 
 ## Delivery latency decisions
 

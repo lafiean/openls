@@ -218,6 +218,92 @@ function Invoke-JournalReaderChecks {
     Assert-True 'watchdog : missing not available' (-not $watchdogMissing.Available)
     Assert-True 'watchdog : missing reported' (Test-ProblemText $watchdogMissing 'watchdog sidecar not found')
 
+    # --- WIN-001-C9 restart evidence ------------------------------------------
+    $restart = Measure-Journal 'restart' 'success-restart.jsonl'
+    if ($restart) {
+        Assert-True 'restart : available' ([bool]$restart.Available)
+        Assert-True 'restart : completed' ([bool]$restart.Completed) ($restart.Problems -join ' | ')
+        Assert-Equal 'restart : trial' 'restart' $restart.Trial
+        Assert-Equal 'restart : accepted stop records' 2 $restart.RestartStopCount
+        Assert-Equal 'restart : accepted start records' 2 $restart.RestartStartCount
+        Assert-Equal 'restart : stop ids' 'restart-stop-1,restart-stop-2' ($restart.RestartStopIds -join ',')
+        Assert-Equal 'restart : start ids' 'restart-start-1,restart-start-2' ($restart.RestartStartIds -join ',')
+        Assert-Equal 'restart : complete pairs' 2 $restart.RestartPairs
+        Assert-Equal 'restart : rejected classifications' 0 $restart.RestartRejections.Count
+        Assert-True 'restart : no paused transition' (-not $restart.CallbackPausedTransition)
+        Assert-Equal 'restart : failed calls' 0 $restart.FailedCalls
+        Assert-Equal 'restart : problems' 0 $restart.Problems.Count
+        Assert-Equal 'restart : exit code' 0 $restart.ExitCode
+        Assert-True 'restart : adoption stays unclassified' ($restart.SettingsAdoption -like 'unclassified*')
+        $falseStops = 0
+        foreach ($call in $restart.CallSummaries) {
+            if ($call.id -like 'restart-stop-*' -and $call.returned -eq $false) { $falseStops++ }
+        }
+        Assert-Equal 'restart : stop calls returned false' 2 $falseStops
+    }
+    $noEvidence = Measure-Journal 'restart-no-evidence' 'restart-stop-no-evidence.jsonl'
+    if ($noEvidence) {
+        Assert-True 'restart-no-evidence : not completed' (-not $noEvidence.Completed)
+        Assert-Equal 'restart-no-evidence : accepted stops' 1 $noEvidence.RestartStopCount
+        Assert-True 'restart-no-evidence : count problem reported' (Test-ProblemText $noEvidence 'restart_stop record count 1')
+        Assert-True 'restart-no-evidence : step problem reported' (Test-ProblemText $noEvidence 'restart step 1 has no accepted')
+    }
+    $stopError = Measure-Journal 'restart-stop-error' 'restart-stop-error.jsonl'
+    if ($stopError) {
+        Assert-True 'restart-stop-error : not completed' (-not $stopError.Completed)
+        Assert-True 'restart-stop-error : error problem reported' (Test-ProblemText $stopError 'non-zero engine error')
+        Assert-True 'restart-stop-error : disabled shape problem reported' (Test-ProblemText $stopError 'not the observed disabled shape')
+    }
+    $stillActive = Measure-Journal 'restart-stop-still-active' 'restart-stop-still-active.jsonl'
+    if ($stillActive) {
+        Assert-True 'restart-stop-still-active : not completed' (-not $stillActive.Completed)
+        Assert-True 'restart-stop-still-active : problem reported' (Test-ProblemText $stillActive 'no disabled callback')
+    }
+    $missingStart = Measure-Journal 'restart-stop-missing-start' 'restart-stop-missing-start.jsonl'
+    if ($missingStart) {
+        Assert-True 'restart-stop-missing-start : not completed' (-not $missingStart.Completed)
+        Assert-Equal 'restart-stop-missing-start : accepted starts' 1 $missingStart.RestartStartCount
+        Assert-True 'restart-stop-missing-start : problem reported' (Test-ProblemText $missingStart 'restart_start record count 1')
+        Assert-True 'restart-stop-missing-start : pair problem reported' (Test-ProblemText $missingStart 'restart step 1 has no accepted')
+    }
+    $exitThree = Measure-Journal 'restart-stop-exit3' 'restart-stop-exit3.jsonl'
+    if ($exitThree) {
+        Assert-True 'restart-stop-exit3 : not completed' (-not $exitThree.Completed)
+        Assert-Equal 'restart-stop-exit3 : exit code' 3 $exitThree.ExitCode
+        Assert-True 'restart-stop-exit3 : problem reported' (Test-ProblemText $exitThree 'restart_stop record count 0')
+        Assert-True 'restart-stop-exit3 : failure reported' (Test-ProblemText $exitThree 'failure record(s)')
+    }
+    $paused = Measure-Journal 'restart-paused' 'restart-dxgi-strict-paused.jsonl'
+    if ($paused) {
+        Assert-True 'restart-paused : not completed' (-not $paused.Completed)
+        Assert-True 'restart-paused : paused transition flagged' ([bool]$paused.CallbackPausedTransition)
+        Assert-True 'restart-paused : paused problem reported' (Test-ProblemText $paused 'transitioned from 2 to 1')
+        Assert-Equal 'restart-paused : rejected classifications' 1 $paused.RestartRejections.Count
+        Assert-True 'restart-paused : acceptance problem reported' (Test-ProblemText $paused 'was not accepted')
+    }
+    $duplicateStop = Measure-Journal 'restart-duplicate-stop' 'restart-duplicate-stop.jsonl'
+    if ($duplicateStop) {
+        Assert-True 'restart-duplicate-stop : not completed' (-not $duplicateStop.Completed)
+        Assert-Equal 'restart-duplicate-stop : accepted stops' 3 $duplicateStop.RestartStopCount
+        Assert-True 'restart-duplicate-stop : count problem reported' (Test-ProblemText $duplicateStop 'restart_stop record count 3')
+        Assert-True 'restart-duplicate-stop : duplicate problem reported' (Test-ProblemText $duplicateStop 'duplicate restart_stop id')
+    }
+    $unordered = Measure-Journal 'restart-unordered' 'restart-unordered.jsonl'
+    if ($unordered) {
+        Assert-True 'restart-unordered : not completed' (-not $unordered.Completed)
+        Assert-True 'restart-unordered : order problem reported' (Test-ProblemText $unordered 'not in the expected order')
+    }
+    $strayRestart = Measure-Journal 'restart-in-noop' 'restart-record-in-noop.jsonl'
+    if ($strayRestart) {
+        Assert-True 'restart-in-noop : not completed' (-not $strayRestart.Completed)
+        Assert-True 'restart-in-noop : problem reported' (Test-ProblemText $strayRestart 'restart records were found in a non-restart trial')
+    }
+    $falseActivate = Measure-Journal 'false-activate-noop' 'activate-false-noop.jsonl'
+    if ($falseActivate) {
+        Assert-True 'false-activate-noop : not completed' (-not $falseActivate.Completed)
+        Assert-True 'false-activate-noop : problem reported' (Test-ProblemText $falseActivate "Activate call 'activate' returned false")
+    }
+
     return [pscustomobject]@{
         schema = 1
         kind = 'journal-reader-regression'
@@ -226,6 +312,6 @@ function Invoke-JournalReaderChecks {
         checks = $state.Checks.ToArray()
         fixtureRoot = $FixtureRoot
         powerShell = $PSVersionTable.PSVersion.ToString()
-        note = 'Fixtures use the real probe JSONL schema with synthetic identities; Windows PowerShell 5.1 execution is still required for final compatibility.'
+        note = 'Fixtures use the real probe JSONL schema with synthetic identities. A restart trial requires exactly two accepted, ordered stop/start pairs; Windows PowerShell 5.1 execution is still required for final compatibility.'
     }
 }
