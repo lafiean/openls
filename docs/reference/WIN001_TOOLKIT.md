@@ -403,7 +403,7 @@ update metadata (14 ZIP entries), `271,141` bytes, SHA-256
 `results/` paths. Eleven tools are byte-for-byte from the C3 package; the probe
 and probe-checks are republished from `f2a2d72`. Extracting the update over a copy
 of the C3 base reproduced all 274 complete-package hashes (0 differences). Staged
-in `/Volumes/Main-Data/OpenLS/builds/` as `win001-toolkit-f2a2d72.zip` and
+in the shared builds directory as `win001-toolkit-f2a2d72.zip` and
 `win001-toolkit-update-f2a2d72.zip`; staged copies were SHA-256 verified and no
 existing file was overwritten. Exact hashes also appear in the
 [C4 handoff](../history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04).

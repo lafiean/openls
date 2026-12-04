@@ -944,8 +944,8 @@ the behavior they describe.
   native activation; add a pure settlement classifier and deterministic cases;
   keep the strict default and the engine-output identity checks; do not add
   production wiring or actuation.
-- Operator-supplied raw evidence is staged under
-  `/Volumes/Main-Data/OpenLS/results/0dac301`. Environment run
+- Operator-supplied raw evidence is staged externally for the C3 package
+  (`0dac301`). Environment run
   `20261204-010147` passed: 274 manifest entries, `37/37` launcher checks, 15
   Python tests, 77 probe checks, 102 workload checks and
   `GRAPHICS_SMOKE=PASS`. Strict WGC run
@@ -1002,10 +1002,9 @@ the behavior they describe.
   `f2a2d72`. Extracting the update over a copy of the C3 base reproduced every
   one of the 274 complete-package hashes (0 differences); no `Lossless.dll`,
   PDB, user or SUO file is packaged; all 14 executables are PE32+ x86-64. Staged
-  at `/Volumes/Main-Data/OpenLS/builds/win001-toolkit-f2a2d72.zip` and
-  `/Volumes/Main-Data/OpenLS/builds/win001-toolkit-update-f2a2d72.zip`; the
-  staging copies were verified byte-identical by SHA-256 and no existing file was
-  overwritten.
+  in the shared builds directory as `win001-toolkit-f2a2d72.zip` and
+  `win001-toolkit-update-f2a2d72.zip`; the staging copies were verified
+  byte-identical by SHA-256 and no existing file was overwritten.
 - Limitations: C4 has not executed on Windows. Settlement is diagnostic: a timeout
   proves only that Win32 foreground did not return within 250 ms, not capture loss
   or engine failure; a settled run does not prove the foreground stays valid for

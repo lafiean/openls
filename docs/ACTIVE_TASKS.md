@@ -92,8 +92,7 @@ frontend/probe builds and Windows x64 publish. Complete package ZIP SHA-256
 `631f643c7b94ea5937db7f2073368df1732c59c6122a418ddd2e482adc185e89`; incremental
 update against exact base `0dac301` SHA-256
 `5c0fe1c2cca7c453d773d25efb8995718d0f7874eff41024aefa03a8a8de6394` (274-file
-manifest reproduced with 0 differences); staged under
-`/Volumes/Main-Data/OpenLS/builds/` with commit-named archives. No production
+manifest reproduced with 0 differences); staged in the shared builds directory with commit-named archives. No production
 wiring, ABI, telemetry or tolerance change; C4 has not run on Windows. Handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04).
 
