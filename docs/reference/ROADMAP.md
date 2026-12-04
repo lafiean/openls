@@ -163,7 +163,8 @@ stop. No native calls in policy tests.
 
 ## Phase 4: Serialize state and apply supported changes
 
-Status: not started. Depends on phases 1 and 3 for native actuation.
+Status: S1/S2 shadow-only observer integrated on `development`; native application
+remains not started. Depends on phases 1 and 3 for any native actuation.
 
 Also depends on the explicit Phase 3/dual-path telemetry reconciliation above.
 Manual stop/session replacement must invalidate pending work before any settings
@@ -173,6 +174,13 @@ an automatic capture restart is not an acceptable silent substitute.
 Expected areas: [AutoFrameGen.cs](../../openls/AutoFrameGen.cs),
 [CoreThread.cs](../../openls/CoreThread.cs), [Profile.cs](../../openls/Profile.cs), and
 lifecycle integration in [Program.cs](../../openls/Program.cs).
+
+The shadow observer is diagnostic only. It neither instantiates the S1
+`FrameGenController` nor exercises its dispatcher/actuator path. Legacy
+`AutoFrameGen` remains enabled unless `--no-auto-fg` is supplied. The status
+callback does not expose an origin session token or owner PID; delayed
+same-HWND callbacks remain an identity limitation and cannot support active
+control or adoption claims.
 
 - Give one execution context ownership of controller state and profile application.
   Preserve the STA/OLE/message-pump native-call requirement.

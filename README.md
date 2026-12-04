@@ -5,10 +5,10 @@ derived from [Jossec101/openls](https://github.com/Jossec101/openls).
 New contributors and agents should start with the [documentation index](docs/INDEX.md),
 [project state](docs/PROJECT_STATE.md), [active tasks](docs/ACTIVE_TASKS.md), and
 [agent workflow](AGENTS.md). Load subsystem/reference docs only as routed.
-Telemetry and portable responsiveness-policy implementations exist on separate,
-unmerged branches; this checkout does not contain their combined implementation.
-The README below describes the main-branch frontend. Windows validation of the
-new telemetry, native live updates and capture-preserving FG bypass remains pending.
+Telemetry and the portable responsiveness policy are integrated on `development`,
+which is not merged to `main`. This checkout adds optional shadow-only policy
+logging; native live updates and capture-preserving FG bypass remain unimplemented
+and Windows validation of telemetry and policy behavior remains pending.
 
 A zero-dependency command-line frontend for [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/).
 It talks straight to the native engine (`Lossless.dll`) that ships with the
@@ -19,6 +19,10 @@ WPF window, and a few things the app does not do:
   between adaptive and fixed frame generation: below 60 fps the core runs
   fixed x2 (or x3 when x3 still fits under the target refresh), at or above it
   adaptive to your target. On by default, fully tunable.
+* **Shadow policy output.** `--fg-shadow` logs hypothetical policy decisions
+  without applying them. The existing automatic selector remains enabled by
+  default; use `--no-auto-fg --fg-shadow` to isolate shadow decisions from that
+  separate automatic behavior.
 * **Live FPS readout.** Native/output process present-rate estimates, their
   measured ratio, and explicit measurement health from Windows DXGI events.
 * **Capture API from the command line.** WGC by default, DXGI or GDI on request.
@@ -109,12 +113,36 @@ elevation), so it also appears under **Task Manager > Startup apps**.
 | `--fps-dump [s]` | Collect ETW present events for `s` seconds (default 10) and print which providers/event ids arrived and the per-process present rates |
 | `--fps-window <s>` | Full long measurement window, finite 0.1..30 seconds (default 5); unavailable until warmup completes |
 | `--auto-fg` / `--no-auto-fg` | Automatic LSFG3 adaptive/fixed selection (default on) |
+| `--fg-shadow` | Log policy-only hypothetical decisions; does not disable legacy automatic selection |
 | `--fg-target <hz>` | Adaptive target, i.e. the profile's `Lsfg3Target` (default 144) |
 | `--fg-threshold <fps>` | Source FPS at or above which adaptive is used (default 60) |
 | `--fg-fixed <2\|3>` | Pin the fixed-fallback multiplier (default: chosen automatically) |
 | `--no-fg-auto-fixed` | Same as `--fg-fixed 2` |
 | `--fg-band <fps>` | Hysteresis band (default 5) |
 | `--fg-dwell <s>` | Minimum seconds between switches (default 20) |
+
+### Shadow-only policy output
+
+`--fg-shadow` runs a separate policy evaluator against telemetry snapshots and
+logs desired decisions only. It never submits native settings, changes an active
+mode, applies a pre-activation profile, or starts/stops capture. Its native
+capability remains `unknown`, submission is `NotAttempted`, and adoption is
+`Unknown`.
+
+This is additive: legacy `AutoFrameGen` is still enabled by default and continues
+to perform its existing automatic profile changes. Those actions are separate
+from, and not represented by, shadow logs. For controlled shadow observations
+without that automatic selector, pass `--no-auto-fg --fg-shadow`. The manual
+hotkey remains available and can still make native calls; the option does not
+make the whole application a no-actuation process. Deterministic shadow tests use
+fake snapshots and do not load or call the native engine.
+
+The native status callback has no owning PID or callback-origin session token.
+Shadow associates a callback with the session and telemetry target generation
+current when it is received, then checks the reported HWND. A delayed pre-boundary
+callback or same-HWND process reuse cannot be reliably identified; decision logs
+are therefore best-effort observations, not evidence of applied settings or a
+basis for native control.
 
 The profile applied is the app's stock default with one change, the capture
 API: x1.5 scale, fullscreen fit, scaling type off, LSFG3 adaptive to 144 (x2

@@ -16,5 +16,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../telemetry/OpenLs.Telemetry.csproj" />
+    <ProjectReference Include="../controller/OpenLs.Controller.csproj" />
   </ItemGroup>
 </Project>

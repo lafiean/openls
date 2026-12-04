@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../policy/OpenLs.Policy.csproj" />
+    <ProjectReference Include="../telemetry/OpenLs.Telemetry.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Test-only dispatch seam (DispatchForTest). Production cannot mint a token whose
+         digest differs from the snapshot it posts, so the seam exists to prove the
+         dispatch-time identity guard still rejects a forged pair. -->
+    <InternalsVisibleTo Include="controller-checks" />
+  </ItemGroup>
+</Project>

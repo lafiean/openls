@@ -4,6 +4,9 @@
 // Threading mirrors the original WPF app: every call into the core happens on
 // one STA, message-pumped thread (CoreThread), the same one that called Init.
 using System.Runtime.InteropServices;
+using OpenLs.Controller;
+using OpenLs.Policy;
+using OpenLs.Telemetry;
 
 namespace OpenLs;
 
@@ -24,6 +27,7 @@ public static class Program
     private static readonly Profile _profile = Profile.Default();
     private static EtwFps? _fps;
     private static AutoFrameGen? _autoFg;
+    private static ShadowPolicyHost? _shadow;
     private static Timer? _fpsLineTimer;
 
     public static int Main(string[] args)
@@ -36,6 +40,7 @@ public static class Program
         // auto-fg is on by default: below 60 fps the core runs LSFG3 fixed x2 (x3 at most,
         // when x3 still fits under the target); at or above it, adaptive. --no-auto-fg turns it off.
         bool autoFg = true;
+        bool fgShadow = false;
         int? fgFixed = null;
         float fgTarget = 144f;
         double fgThreshold = 60, fgBand = 5, fpsWindow = 5;
@@ -70,6 +75,7 @@ public static class Program
                 case "--fps-window": fpsWindow = ReqDouble(args, ref i, "--fps-window"); break;
                 case "--auto-fg": autoFg = true; break;
                 case "--no-auto-fg": autoFg = false; break;
+                case "--fg-shadow": fgShadow = true; break;
                 case "--fg-target": fgTarget = (float)ReqDouble(args, ref i, "--fg-target"); break;
                 case "--fg-threshold": fgThreshold = ReqDouble(args, ref i, "--fg-threshold"); break;
                 case "--fg-band": fgBand = ReqDouble(args, ref i, "--fg-band"); break;
@@ -187,9 +193,20 @@ public static class Program
             return init.Ok ? 0 : 6;
         }
 
-        if (_coreReady && (fpsLineMs > 0 || autoFg))
-            StartFpsFeatures(fpsLineMs, autoFg, fpsWindow,
-                new AutoFrameGen.Options(fgTarget, fgThreshold, fgBand, fgDwell, fgFixed));
+        if (fgShadow && !_coreReady)
+        {
+            Console.Error.WriteLine("--fg-shadow requires an initialized core and usable telemetry.");
+            CleanExit(null, "shadow setup unavailable");
+            return 2;
+        }
+
+        if (_coreReady && (fpsLineMs > 0 || autoFg || fgShadow) &&
+            !StartFpsFeatures(fpsLineMs, autoFg, fgShadow, fpsWindow,
+                new AutoFrameGen.Options(fgTarget, fgThreshold, fgBand, fgDwell, fgFixed)))
+        {
+            CleanExit(null, "FPS/shadow setup failed");
+            return 2;
+        }
 
         var (mods, vk) = ParseHotkey(_hotkeySpec);
 
@@ -312,7 +329,8 @@ public static class Program
 
     // ---------- FPS measurement and automatic frame generation ----------
 
-    private static void StartFpsFeatures(int fpsLineMs, bool autoFg, double window, AutoFrameGen.Options opt)
+    private static bool StartFpsFeatures(int fpsLineMs, bool autoFg, bool fgShadow,
+        double window, AutoFrameGen.Options opt)
     {
         _fps = new EtwFps(window);
         if (!_fps.Start())
@@ -320,9 +338,14 @@ public static class Program
             Log("FPS: " + (_fps.StartError ?? "could not start the ETW session"));
             _fps.Dispose();
             _fps = null;
+            if (fgShadow)
+            {
+                Console.Error.WriteLine("--fg-shadow cannot start because ETW telemetry is unavailable.");
+                return false;
+            }
             if (autoFg)
                 Log("auto-fg: disabled — it needs the source framerate, which is what the ETW session measures.");
-            return;
+            return true;
         }
         _fps.SetTarget(_lastStatus != 0 ? _targetHwnd : IntPtr.Zero);
         Log($"FPS: ETW collection started (window {window:0.#}s; 20ms flush requests, 100ms confirmed snapshots, experimental 1.25s confirmation delay). native/output = process present-start estimates.");
@@ -330,12 +353,42 @@ public static class Program
         if (fpsLineMs > 0)
             _fpsLineTimer = new Timer(_ => FpsLine(), null, fpsLineMs, fpsLineMs);
 
+        if (fgShadow)
+        {
+            TelemetryOptions telemetry = _fps.Options;
+            var settings = new PolicySettings(telemetry,
+                MaximumMeasurementAgeSeconds: Math.Min(2, telemetry.StaleSeconds),
+                MaximumProvisionalAgeSeconds: _fps.DeliveryToleranceSeconds,
+                TargetFps: opt.Target,
+                MaximumEffectiveMultiplier: 2,
+                MinimumNativeFps: opt.Threshold,
+                LowRecoveryMarginFps: opt.Band,
+                SaturationRecoveryMarginFps: opt.Band,
+                RecoverySeconds: 1,
+                MinimumDwellSeconds: opt.DwellSeconds,
+                MaximumRecoveryGapSeconds: Math.Max(.3, telemetry.SnapshotSeconds));
+            try
+            {
+                _shadow = new ShadowPolicyHost(_fps, settings, Log);
+                _shadow.Start();
+            }
+            catch (ArgumentException ex)
+            {
+                Console.Error.WriteLine("--fg-shadow settings invalid (" + ex.GetType().Name + "): " + ex.Message);
+                return false;
+            }
+            Log("fg-shadow: records hypothetical policy decisions only; it never applies a profile or changes capture.");
+            Log($"fg-shadow: legacy AutoFrameGen remains {(autoFg ? "enabled" : "disabled")} by the existing --auto-fg setting; " +
+                "it remains separate to preserve existing behavior.");
+        }
+
         if (autoFg)
         {
             _autoFg = new AutoFrameGen(_core!, _fps, opt, _profile, () => _lastStatus, () => _targetHwnd, Log);
             _autoFg.Start();
             Log(_autoFg.Describe());
         }
+        return true;
     }
 
     private static void FpsLine()
@@ -625,6 +678,7 @@ public static class Program
         {
             if (_lastStatus == 0)
             {
+                _shadow?.OnUserSessionBoundary();
                 _profile.Apply();
                 _targetHwnd = Native.GetForegroundWindowEx();
                 Log($"applying DEFAULT profile, activating on focused window ({Native.WinTitle(_targetHwnd)})");
@@ -634,6 +688,7 @@ public static class Program
             }
             else
             {
+                _shadow?.OnUserSessionBoundary();
                 Log("deactivating");
                 Native.Activate(IntPtr.Zero);
                 _lastStatus = 0;
@@ -652,7 +707,16 @@ public static class Program
 
     private static void OnStatus(int status, IntPtr hwnd, int iw, int ih, int ow, int oh, bool resized, float scale, int err)
     {
-        if (!_exited) _fps?.SetTarget(err == 0 && status != 0 ? hwnd : IntPtr.Zero);
+        if (!_exited && _fps is { } fps)
+        {
+            fps.SetTarget(err == 0 && status != 0 ? hwnd : IntPtr.Zero);
+            if (_shadow is { } shadow)
+            {
+                var requestedTarget = fps.RequestedTarget;
+                shadow.OnStatus(status, hwnd.ToInt64(), err,
+                    requestedTarget.Generation, requestedTarget.Window);
+            }
+        }
         try
         {
             Log($"[cb] status={status} hwnd={hwnd:X} {iw}x{ih}->{ow}x{oh} resized={resized} scale={scale:0.000} err={err}");
@@ -709,8 +773,17 @@ public static class Program
         _exited = true;
         Log($"shutting down ({why})");
         try { _autoFg?.Dispose(); } catch { }
+        bool shadowStopped = _shadow?.Stop() ?? true;
+        if (!shadowStopped)
+        {
+            Environment.ExitCode = 1;
+            Log("fg-shadow: telemetry disposal skipped because its worker may still be reading snapshots.");
+        }
         try { _fpsLineTimer?.Dispose(); } catch { }
-        try { _fps?.Dispose(); } catch { }
+        if (shadowStopped)
+        {
+            try { _fps?.Dispose(); } catch { }
+        }
         try { hk?.Dispose(); } catch { }
         try
         {
@@ -847,6 +920,8 @@ public static class Program
             "Automatic LSFG3 adaptive/fixed selection, driven by the source framerate (ON by default):\n" +
             "  --auto-fg              enable it (the default)\n" +
             "  --no-auto-fg           disable it: the profile's LSFG3 adaptive mode is used as-is\n" +
+            "  --fg-shadow            additionally log policy-only hypothetical decisions; no native changes\n" +
+            "                         are made by shadow. Legacy AutoFrameGen remains enabled by default.\n" +
             "  --fg-target <hz>       adaptive target (default 144)\n" +
             "  --fg-threshold <fps>   source FPS at or above which adaptive is used (default 60);\n" +
             "                         below it LSFG3 runs fixed x2, or x3 when x3 fits under the target\n" +

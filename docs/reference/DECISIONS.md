@@ -1,6 +1,6 @@
 # Architectural decisions and open questions
 
-**Metadata** — Scope: accepted decisions D-001..D-045 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
+**Metadata** — Scope: accepted decisions D-001..D-046 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
 
 Initial record: 2026-12-01. These are project directions and constraints; they do
 not assert that the feature is implemented or that native experiments passed.
@@ -359,6 +359,26 @@ classify the intentional restart stop from ordered evidence instead of accepting
 - The watchdog, the ABI, production code, capture and policy are unchanged. A
   passing classification is not teardown, adoption, continuity, seamless-update,
   output-FPS or latency evidence. The correction has not run on Windows.
+
+## Phase 4 S1/S2 shadow integration: 2026-12-04
+
+**D-046 (shadow-only; non-authoritative; no native control):** integrate the S1
+portable controller and S2 observation surface without connecting shadow
+evaluation to native application.
+
+- The separate `ShadowPolicyController` evaluates immutable telemetry snapshots;
+  it does not instantiate `FrameGenController`, a dispatcher, an actuator, profile
+  mapping, or capture lifecycle operations.
+- `--fg-shadow` is additive. Legacy `AutoFrameGen` remains enabled by default;
+  `--no-auto-fg --fg-shadow` disables only that existing automatic selector for
+  controlled shadow observations. Manual hotkey/native behavior is unchanged.
+- Native capability is unknown, native submission is `NotAttempted`, and adoption
+  is `Unknown`. Shadow output cannot authorize S3-S5, settings changes, or
+  capture-preserving behavior.
+- The native status callback supplies no owning PID or origin session token.
+  Receipt-time session/generation/HWND checks reject known mismatches but cannot
+  distinguish a delayed pre-boundary callback or same-HWND process reuse. Such
+  observations remain explicitly best-effort and block active-control claims.
 
 ## Delivery latency decisions
 

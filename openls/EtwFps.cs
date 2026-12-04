@@ -110,6 +110,16 @@ public sealed class EtwFps : IDisposable
     private readonly DeliveryMeasurements _measurements;
     private readonly DeliveryOptions _delivery;
     public PipelineDiagnostics? Diagnostics { get; }
+    public TelemetryOptions Options => _frames.Options;
+    public double DeliveryToleranceSeconds => _delivery.MaximumDeliverySeconds;
+    public (long Generation, long Window) RequestedTarget
+    {
+        get
+        {
+            var request = Volatile.Read(ref _request);
+            return (request.Generation, request.Window);
+        }
+    }
     private readonly PresentEventQueue _events;
     private readonly string _sessionName = $"openlsFps-{Environment.ProcessId}-{Guid.NewGuid():N}";
     private readonly ConcurrentDictionary<(Guid, int), long> _dumpCounts = new();
