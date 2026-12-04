@@ -60,7 +60,7 @@ internal static class Program
     private static object WindowData(WindowObservation window) => new
     {
         hwnd = window.Hwnd, pid = window.Pid, isWindow = window.IsWindow, isVisible = window.IsVisible,
-        rawKind = RestartFocusObservation.Kind(window),
+        rawKind = RestartStabilityObservation.Kind(window),
         rootHwnd = window.RootHwnd, rootOwnerHwnd = window.RootOwnerHwnd, className = window.ClassName
     };
 
@@ -583,24 +583,37 @@ internal static class Program
                 }
                 catch (Exception diagnosticError)
                 {
-                    log.Add("restart_focus_error", new { step, diagnosticError.Message, diagnosticOnly = true });
+                    log.Add("restart_stability_error", new { step, diagnosticError.Message, diagnosticOnly = true, failedTrial = true, rejectionRetained = true });
                 }
                 throw;
             }
             log.Add("restart_start", startEvidence);
         }
 
+        // WIN-001-C11 diagnostic-only stability observation. It never accepts the
+        // restart: the original exception is rethrown and normal cleanup follows.
+        // Only read-only foreground/window/engine queries run here.
         void ObserveRejectedRestart(CallResult start, long nativeStart, long beforeSequence,
             WindowObservation originalTarget, Status first, List<CallbackObservation> tail, int step)
         {
-            long deadline = checked(start.Ended + Stopwatch.Frequency / 4);
+            long deadline = checked(start.Ended +
+                Stopwatch.Frequency * RestartStabilityObservation.WindowMilliseconds / 1000);
+            long minimumSeparationQpc = RestartStabilityObservation.MinimumSeparationQpc(Stopwatch.Frequency);
             var all = new List<CallbackObservation> { ToCallback(first) };
             all.AddRange(tail);
             string reason = "observation-error";
             int sample = 0;
-            log.Add("restart_focus_begin", new { step, restartReturnedQpc = start.Ended, deadlineQpc = deadline,
-                windowMs = RestartFocusObservation.WindowMilliseconds,
-                sampleMs = RestartFocusObservation.SampleMilliseconds, diagnosticOnly = true, failedTrial = true });
+            var state = RestartStabilityState.Initial;
+            log.Add("restart_stability_begin", new
+            {
+                step, restartReturnedQpc = start.Ended, deadlineQpc = deadline,
+                windowMs = RestartStabilityObservation.WindowMilliseconds,
+                sampleMs = RestartStabilityObservation.SampleMilliseconds,
+                requiredSamples = RestartStabilityObservation.RequiredSamples,
+                minimumSeparationMs = RestartStabilityObservation.MinimumSampleSeparationMilliseconds,
+                diagnosticOnly = true, failedTrial = true, rejectionRetained = true,
+                originalRejection = "restart_start_rejected", nativeCalls = "diagnostic-queries-only"
+            });
             try
             {
                 while (true)
@@ -638,28 +651,35 @@ internal static class Program
                     // The callback snapshot follows the window interval. If a callback
                     // arrived in between, fail closed rather than invent atomicity.
                     var focusSnapshot = observed.Focus with { Callback = latest };
-                    var decision = RestartFocusObservation.Evaluate(focusSnapshot, originalTarget, all,
+                    var decision = RestartStabilityObservation.Evaluate(state, focusSnapshot, originalTarget, all,
                         beforeSequence, watermark, nativeStart, observed.Begin, observed.End, deadline,
                         dropped + publicationFaults + log.DroppedRecords + (tailOverflow || inFlight != 0 ? 1 : 0),
-                        stopped.WaitOne(0), o.AllowEngineOutput);
+                        stopped.WaitOne(0), o.AllowEngineOutput, minimumSeparationQpc);
+                    state = decision.State;
                     sample++;
-                    log.Add("restart_focus_sample", new { step, sample, intervalStartQpc = observed.Begin,
+                    log.Add("restart_stability_sample", new { step, sample, intervalStartQpc = observed.Begin,
                         intervalEndQpc = observed.End, restartReturnedQpc = start.Ended, deadlineQpc = deadline,
                         elapsedMs = Stopwatch.GetElapsedTime(start.Ended, observed.End).TotalMilliseconds,
-                        code = decision.Code, terminal = decision.Terminal, foregroundKind = decision.ForegroundKind,
-                        rawForegroundKind = RestartFocusObservation.Kind(focusSnapshot.Foreground),
+                        verdict = decision.Verdict.ToString().ToLowerInvariant(), code = decision.Code,
+                        terminal = decision.Terminal, consecutive = state.ConsecutiveSamples,
+                        requiredSamples = RestartStabilityObservation.RequiredSamples,
+                        minimumSeparationMs = RestartStabilityObservation.MinimumSampleSeparationMilliseconds,
+                        candidate = state.Candidate is null ? null : WindowData(state.Candidate),
+                        foregroundKind = decision.ForegroundKind,
+                        rawForegroundKind = RestartStabilityObservation.Kind(focusSnapshot.Foreground),
                         target = WindowData(focusSnapshot.Target), originalTarget = WindowData(originalTarget),
                         foreground = WindowData(focusSnapshot.Foreground),
                         engineForeground = focusSnapshot.EngineForeground is null ? null : WindowData(focusSnapshot.EngineForeground),
                         engineError = focusSnapshot.EngineError, beforeSequence, watermark,
                         callback = CallbackData(latest), tailCount = all.Count, tail = all.Select(CallbackData).ToArray(),
                         callbackPublicationInFlight = inFlight, publicationFaults, contradicted = decision.Code == "callback-contradicted",
-                        callbackDropped = dropped, tailOverflow, journalDropped = log.DroppedRecords, diagnosticOnly = true });
+                        callbackDropped = dropped, tailOverflow, journalDropped = log.DroppedRecords,
+                        diagnosticOnly = true, failedTrial = true, rejectionRetained = true });
                     reason = decision.Code;
                     if (decision.Terminal) break;
                     double remaining = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), deadline).TotalMilliseconds;
                     if (remaining <= 0) { reason = "deadline"; break; }
-                    if (stopped.WaitOne((int)Math.Min(RestartFocusObservation.SampleMilliseconds, Math.Ceiling(remaining))))
+                    if (stopped.WaitOne((int)Math.Min(RestartStabilityObservation.SampleMilliseconds, Math.Ceiling(remaining))))
                     { reason = "cancelled"; break; }
                 }
             }
@@ -670,12 +690,14 @@ internal static class Program
             }
             finally
             {
-                log.Add("restart_focus_end", new { step, samples = sample, reason, deadlineQpc = deadline,
-                    endedQpc = Stopwatch.GetTimestamp(), diagnosticOnly = true, failedTrial = true,
+                log.Add("restart_stability_end", new { step, samples = sample, reason,
+                    confirmedSamples = state.ConsecutiveSamples, requiredSamples = RestartStabilityObservation.RequiredSamples,
+                    candidate = state.Candidate is null ? null : WindowData(state.Candidate),
+                    deadlineQpc = deadline, endedQpc = Stopwatch.GetTimestamp(),
+                    diagnosticOnly = true, failedTrial = true, rejectionRetained = true, cleanupFollows = true,
                     watermark = Interlocked.Read(ref callbackSequence), tailCount = all.Count,
                     callbackDropped = Interlocked.Read(ref callbackHistoryDropped),
-                    publicationFaults = Interlocked.Read(ref callbackPublicationFaults), journalDropped = log.DroppedRecords,
-                    cleanupFollows = true });
+                    publicationFaults = Interlocked.Read(ref callbackPublicationFaults), journalDropped = log.DroppedRecords });
             }
         }
 

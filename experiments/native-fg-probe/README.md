@@ -16,36 +16,51 @@ pump free. A parent process bounds hangs, including Init and cleanup, and kills
 only its own child tree if necessary. The hashed, explicitly selected engine
 module is used for all engine imports; no DLL is copied into the repository.
 
-## C10 restart focus observation (diagnostic only)
+## C11 restart focus stability observation (diagnostic only)
 
 After an engagement has been classified, the ordinary post-restart `ActiveTarget`
-guard still runs immediately. Only a foreground denial starts C10; target or
+guard still runs immediately. Only a foreground denial starts C11; target or
 callback guard failures do not. `restart_engagement` records engagement separately
 from accepted `restart_start`. The original focus denial and
-`restart_start_rejected` precede diagnostic sampling. Recovery never accepts the
-restart: the original exception is rethrown and normal `UnInit` cleanup follows.
-Cancellation retains its existing failed/cancelled exit semantics.
+`restart_start_rejected` precede diagnostic sampling. A confirmed stability
+observation never accepts the restart: the original exception is rethrown and
+normal `UnInit` cleanup follows. Cancellation retains its existing failed/cancelled
+exit semantics. No status may be read as output, settings adoption, capture
+continuity or input-latency success.
 
-The fixed deadline is **250 ms from the native restart return**, with waits of at
-most 15 ms clipped to remaining time. No observation starts after that deadline;
-a late/in-flight observation cannot establish recovery or extend the window.
-Native calls cannot be preempted: an overlong query/STA dispatch is still bounded
-by the unchanged process watchdog, not a guaranteed 250 ms cleanup duration.
-There are no settings or activation calls during observation.
+The fixed deadline is **250 ms from the native restart return**, computed once as
+`restartReturnedQpc + frequency * 250 / 1000` and never extended or reset. Waits
+are at most 15 ms clipped to remaining time, and no observation starts at or after
+the deadline. Native calls cannot be preempted: an overlong query/STA dispatch is
+still bounded by the unchanged process watchdog, not a guaranteed 250 ms cleanup
+duration. The observation performs only read-only foreground/window/engine
+queries; there are no settings, activation or cleanup calls inside it.
 
-`restart_focus_begin`, every `restart_focus_sample`, and `restart_focus_end` log
-return/deadline QPCs, the observation interval, raw foreground HWND/validity,
-target/class/root identity and engine resolution, callback watermark, full ordered
-tail/count, drops/publication state, contradictions and terminal reason. Raw
-`null` and `invalid-nonzero` remain distinct; an invalid handle has **no verified
-owner or output identity**, even if its value matches a prior output HWND.
-Transient absence or an invalid nonzero foreground can be sampled diagnostically
-only while the recorded target identity, fresh active callback history and engine
-resolution remain safe. Unrelated/console/hidden/child foreground, strict-policy
-output, target identity changes, engine errors/mismatch, missing/reversed/gapped/
-contradictory callbacks, history/journal loss, overlapping/incomplete callback
-publication, cancellation and deadline terminate observation. A policy-allowed
-focus observation is terminal evidence, never restart acceptance.
+C11 requires **three consecutive observations of the same verified engine-output
+identity** (HWND, PID, visibility, root HWND, root-owner HWND and class), at least
+10 ms apart; the 15 ms sampling wait normally keeps them closer to 15 ms. Every
+sample must still see the exact original target identity, engine resolution of
+that target or the observed output, and a fresh ordered active callback for the
+target as the latest callback. A new callback is not required on every sample.
+
+`restart_stability_begin`, every `restart_stability_sample`, an optional
+`restart_stability_error`, and `restart_stability_end` log return/deadline QPCs,
+the required sample count and minimum separation, the observation interval,
+consecutive/candidate state, raw foreground HWND/validity, target/class/root
+identity and engine resolution, callback watermark, full ordered tail/count,
+drops/publication state, contradictions and terminal reason. Raw `null` and
+`invalid-nonzero` remain distinct. An invalid handle has **no verified owner or
+output identity**, even if its value matches a prior output HWND. Both are
+unresolved, never recovered: they break the consecutive run while retaining the
+pinned candidate so a later different output identity still fails closed.
+
+A valid unrelated, console, hidden/child, target-process-other or strict-policy
+foreground, a changed output identity, target identity changes, engine
+errors/mismatch, missing/reversed/gapped/contradictory callbacks,
+callback-history/journal loss, overlapping/incomplete callback publication,
+cancellation and the deadline all terminate the diagnostic. A confirmed stability
+sequence is evidence about foreground identity only; it is never restart
+acceptance or a resumed output.
 
 Callback entry is timestamped before serialized publication of sequence, status,
 history and journal enqueue. Overlap or publication failure poisons restart
@@ -54,8 +69,27 @@ not depend on nullable status and callbacks cannot be silently discarded across
 the stop/apply/start boundary. Initial activation settlement and focus decisions
 are unchanged; `rawKind` is an additive diagnostic field. HWND/PID/class/root
 observations cannot prove lifetime continuity or exclude indistinguishable handle
-reuse. The journal reader fails every C10 observation closed, including a forged
-zero-exit journal. No production, DXGI, ABI or watchdog change is included.
+reuse, and this observation does not measure generated frames, display pacing or
+latency.
+
+The journal reader validates a C11 sequence in full: exactly one begin/end with
+every sample strictly between them, at least three accepted samples of one
+distinct visible top-level engine-output identity (never the target itself, and
+owned by the session `outputPid`), an immutable 250 ms deadline computed with the
+probe's integer QPC arithmetic, the minimum separation applied only to accepted
+samples, a non-empty non-shrinking cumulative callback tail whose watermark
+matches the latest callback and never regresses, and a consistent
+consecutive/verdict state machine. Every security-relevant field must be present
+with a usable type; a missing counter or timestamp is a problem, never a passing
+zero. It also requires the rejecting `restart_start_rejected` before the
+observation, no `call_*`/`restart_*`/`focus`/`session`/`phase`/`cleanup_failure`
+record inside it, the retained failure record after it, exit code 3, the actual
+`UnInit` call sequence with an error-free `call_end`, and `journal_end` with zero
+dropped records. A forged confirmation, incomplete or out-of-order sequence, or
+lost failed-trial/cleanup evidence is reported as a stability problem. Legacy C10
+`restart_focus_*` records still fail closed. No production, DXGI, ABI or watchdog
+change is included.
+
 
 ## Prepare the Windows gaming PC
 

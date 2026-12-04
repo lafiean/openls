@@ -185,11 +185,20 @@ exact target foreground before the call and the ordinary active policy
 immediately after; no settlement grace is used. Multiplier one is not assumed to
 equal bypass. FG off/on is not the same experiment as multiplier one.
 
-If a post-restart focus rejection is followed by `restart_focus_*` diagnostic
-records, the trial remains failed even if a later sample observes allowed focus.
-That bounded observation makes no settings or activation calls; it cannot resume
-or authorize the restart. The journal reader rejects the trial, and normal cleanup
-still follows. Do not treat it as settings adoption or capture continuity.
+If a post-restart focus rejection is followed by `restart_stability_*`
+diagnostic records, the trial remains failed even if three consecutive samples of
+one engine-output identity are confirmed inside the fixed 250 ms deadline. That
+bounded observation makes only read-only diagnostic queries; it cannot resume or
+authorize the restart. The journal reader validates the complete sequence and
+still rejects the trial, and normal cleanup still follows. It requires every
+sample strictly between one begin/end, a distinct visible engine-output identity
+owned by the session `outputPid` (never the target), the immutable deadline under
+the probe's integer QPC math, accepted-only spacing, a non-empty non-shrinking
+callback tail with a matching non-regressing watermark, a consistent
+consecutive/verdict state machine, strict field presence, the retained rejection
+and failure record, and the actual error-free `UnInit` call. Do not treat it as
+settings adoption, output, capture continuity or latency evidence. Legacy
+`restart_focus_*` records remain rejected.
 
 ```powershell
 .\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1 -FocusPolicy strict

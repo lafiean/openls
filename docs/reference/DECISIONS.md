@@ -380,6 +380,34 @@ evaluation to native application.
   distinguish a delayed pre-boundary callback or same-HWND process reuse. Such
   observations remain explicitly best-effort and block active-control claims.
 
+## C11 probe stability observation: 2026-12-04
+
+**D-047 (diagnostic probe only; fail-closed; no production wiring):** replace the
+C10 single-sample `restart_focus_*` classifier with a bounded C11 stability
+observation and tighten the journal reader.
+
+- Three consecutive observations of one verified engine-output identity
+  (HWND/PID/visibility/root/root-owner/class) at least 10 ms apart, all inside one
+  `restartReturnedQpc + frequency * 250 / 1000` deadline computed once and never
+  extended, are required for `stability-confirmed`. `null` and
+  `invalid-nonzero` are unresolved, never recovered; they reset the consecutive
+  run while retaining the pinned candidate.
+- The original post-restart focus rejection, `restart_start_rejected`, rethrow,
+  exit code 3, failure record and `UnInit` cleanup are unchanged. The observation
+  makes only read-only foreground/window/engine queries and never accepts a
+  restart. C10 journals remain rejected/failed evidence.
+- The reader re-derives a distinct visible top-level engine-output identity owned
+  by the session `outputPid` (never the target), mirrors the probe's integer QPC
+  math, applies spacing to accepted samples only, requires a non-empty
+  non-shrinking cumulative callback tail with a matching non-regressing watermark,
+  rejects records outside or inside the begin/end window, requires the actual
+  error-free `UnInit` call, validates the consecutive/verdict state machine and
+  requires every security-relevant field to be present.
+- No controller, policy, telemetry, ABI, watchdog, capture or manifest change is
+  included. A confirmed observation says nothing about generated frames,
+  adoption, capture continuity, output FPS or latency, and is not Windows
+  evidence.
+
 ## Delivery latency decisions
 
 Delivery decisions (2026-12-02, `development/low-latency-telemetry`):

@@ -1002,6 +1002,88 @@ is the Windows operator for the separate runtime gate; package creation on macOS
 does not verify PowerShell 5.1 behavior, native focus behavior, settings adoption
 or capture continuity.
 
+## WIN-001-C11 probe stability observation and reader corrections (2026-12-04)
+
+Owner: Copilot SDK agent, sole tracked writer, 2026-12-04. Starting commit
+`6ac6a91` on `development`. The reviewed preparation
+([PREP](../../artifacts/c11-stability-prep/PREP.md)) and independent review
+([REVIEW](../../artifacts/c11-stability-review/REVIEW.md), F1-F12) were applied
+with the README bullet re-anchored after the S2 section. The S2 harness, its
+scripts and its fixtures were preserved. No Windows, `.NET` 10 runtime, Windows
+PowerShell 5.1, native engine or production code was exercised.
+
+### Classifier supersession
+
+C10's single-sample `restart_focus_*` producer (`RestartFocusObservation`) is
+superseded and removed. `RestartStabilityObservation` is a pure, stateful
+classifier: three consecutive valid samples of the same verified engine-output
+identity (HWND/PID/visibility/root/root-owner/class) at least 10 ms apart, all
+before one immutable `restartReturnedQpc + frequency * 250 / 1000` deadline.
+`null`/`invalid-nonzero` are unresolved and reset the run while retaining the
+pinned candidate; any other valid foreground, identity change, engine
+error/mismatch, callback gap/reversal/contradiction/overflow, dropped evidence,
+cancellation or the deadline is terminal. `Program.cs` emits
+`restart_stability_begin/sample/error/end`; the original post-restart denial,
+`restart_start_rejected`, rethrow, exit code 3, failure record and `UnInit`
+cleanup are unchanged. A confirmed observation is never restart acceptance,
+output, adoption, continuity or latency evidence. Legacy C10 journals remain
+readable only as rejected/failed evidence.
+
+### Journal reader corrections
+
+`Get-ProbeJournalStats` now collects `restart_stability_*` and corrects every
+review finding:
+
+| Finding | Correction |
+|---|---|
+| F1 | Re-derive a distinct visible top-level engine-output identity owned by the session `outputPid` (never the target itself), with the engine resolving the target or that output. |
+| F2 | Require presence of every security-relevant sample/end/`journal_end` field and timestamp; a missing counter is a problem, not a zero. Sample/end deadlines must equal the begin value. |
+| F3 | Require a non-empty callback tail; contiguous from `beforeSequence`, non-shrinking cumulative prefix across samples, `beforeSequence` constant, watermark non-regressing and equal to the latest callback and last tail entry. |
+| F4 | Require every sample strictly between one begin/end, the rejecting `restart_start_rejected` before the observation, the failure record after it, and no `call_*`/`restart_*`/`focus`/`session`/`phase`/`cleanup_failure` record inside it. |
+| F5 | Compute the 250 ms deadline and 10 ms separation with the probe's integer QPC truncation, not a double-rounded division. |
+| F6 | Apply the minimum separation only to accepted samples while requiring all starts to be non-decreasing. |
+| F7 | Require the actual post-observation `UnInit` `call_request/start/end` with an error-free `call_end`, not only the `session_end` boolean. |
+| F8 | Validate the consecutive/verdict state machine for every sample and require `confirmedSamples` to equal the validated consecutive count. |
+| F9 | Cross-check sample/end `deadlineQpc`, sample `restartReturnedQpc`, end `step`, end `endedQpc` against the last sample, and the confirmed sample's `terminal` flag. |
+| F10 | Normalize every fixture to one JSON object per line (the probe's `Journal.Write` schema). |
+| F11 | Remove `observation-error` from sample codes; extract `Test-HasProperty`, `Get-QpcMilliseconds` and `Test-WindowIdentity` helpers. |
+| F12 | Record the C10 supersession here, in [PROJECT_STATE](../PROJECT_STATE.md) and in [DECISIONS](./DECISIONS.md) (D-047). |
+
+### Fixtures and checks
+
+`tools/win001/fixtures/journal/restart-stability-*.jsonl` now has `25` fixtures:
+two positive controls (`frequency-rounding` at `1,193,182` Hz, and
+`near-deadline-null` with an unresolved sample between accepted samples) and a
+negative fixture for each finding (`target-as-output`, `foreign-pid`,
+`missing-counters`, `sample-deadline-mismatch`, `empty-tail`,
+`watermark-regressed`, `sample-before-begin`, `sample-after-end`,
+`rejection-inside`, `no-uninit-calls`, `three-pending`,
+`forged-confirmed-count`, `verdict-mismatch`, `end-step-mismatch`,
+`end-ended-early`) plus the original eight negatives. The confirmed and
+unconfirmed fixtures remain accepted.
+
+Build host: macOS ARM64, SDK `11.0.100`; managed checks executed on the .NET 11
+runtime via `DOTNET_ROLL_FORWARD=Major` (not the recorded .NET 10 runtime). Results:
+`dotnet build openls -c Release` clean (`0` warnings/errors); `probe` keeps its one
+pre-existing CS8632 warning; `native-fg-probe` and `native-fg-probe-checks` build
+clean; `218` probe checks (6 new F5/F6 controls); `290` journal-reader checks
+(`0` failed); launcher `46/46`; S2 harness `36/36`; matrix reporting `126`;
+overhead `17`; policy `4563`; combined `43`; delivery `1396`; controller `250`;
+workload `117`; marker `37`; `27` scripts parsed; `9` `test_analyze.py` and `6`
+present-summary Python cases. This is managed/source evidence only.
+
+### Limitations and next action
+
+No Windows execution, `.NET` 10 runtime or Windows PowerShell 5.1 run occurred.
+The 15 ms cadence, 250 ms deadline, timer granularity and callback timing are
+unverified natively. The reader proves self-consistency, not that observations
+happened; HWND/PID/class/root cannot exclude handle reuse; and a confirmed
+observation says nothing about generated frames, adoption, capture continuity,
+output FPS or latency. Next: the coordinator runs the journal-reader and probe
+suites under Windows PowerShell 5.1 and the `.NET` 10 runtime, then a separately
+authorized C11 WGC (and separately DXGI) run that records engine hash/version,
+Windows build, GPU/driver, display configuration and workload.
+
 ## Source layout
 
 | Path | Role |

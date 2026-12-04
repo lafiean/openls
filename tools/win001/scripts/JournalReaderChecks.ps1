@@ -322,6 +322,97 @@ function Invoke-JournalReaderChecks {
         }
     }
 
+    # C11 diagnostic stability observation: a complete three-sample identity
+    # sequence is recorded as evidence only. Completion stays false because the
+    # original restart rejection and cleanup must remain authoritative, and every
+    # incomplete, forged, extended, unstable or retention-losing sequence is
+    # rejected with a specific problem.
+    $stability = Measure-Journal 'stability-confirmed' 'restart-stability-confirmed-failed.jsonl'
+    if ($stability) {
+        Assert-True 'stability-confirmed : not completed' (-not $stability.Completed)
+        Assert-Equal 'stability-confirmed : result' 'confirmed-failed-trial' $stability.StabilityResult
+        Assert-Equal 'stability-confirmed : samples' 3 $stability.StabilitySampleCount
+        Assert-Equal 'stability-confirmed : confirmed samples' 3 $stability.StabilityConfirmedSamples
+        Assert-Equal 'stability-confirmed : stability problems' 0 $stability.StabilityProblems.Count
+        Assert-Equal 'stability-confirmed : exit code' 3 $stability.ExitCode
+        Assert-True 'stability-confirmed : cleanup retained' ([bool]$stability.UninitReturned)
+        Assert-True 'stability-confirmed : rejection retained' ($stability.RestartRejections.Count -gt 0)
+        if ($null -ne $stability.StabilityIdentity) {
+            Assert-Equal 'stability-confirmed : identity hwnd' 3015816 $stability.StabilityIdentity.hwnd
+            Assert-Equal 'stability-confirmed : identity class' 'LosslessScaling' $stability.StabilityIdentity.className
+        } else {
+            Add-Check 'stability-confirmed : identity recorded' $false 'no stability identity'
+        }
+        Assert-True 'stability-confirmed : adoption stays unclassified' ($stability.SettingsAdoption -like 'unclassified*')
+    }
+    $unconfirmed = Measure-Journal 'stability-unconfirmed' 'restart-stability-unconfirmed-deadline.jsonl'
+    if ($unconfirmed) {
+        Assert-True 'stability-unconfirmed : not completed' (-not $unconfirmed.Completed)
+        Assert-Equal 'stability-unconfirmed : result' 'unconfirmed-failed-trial' $unconfirmed.StabilityResult
+        Assert-Equal 'stability-unconfirmed : samples' 2 $unconfirmed.StabilitySampleCount
+        Assert-Equal 'stability-unconfirmed : stability problems' 0 $unconfirmed.StabilityProblems.Count
+        Assert-Equal 'stability-unconfirmed : exit code' 3 $unconfirmed.ExitCode
+        Assert-True 'stability-unconfirmed : cleanup retained' ([bool]$unconfirmed.UninitReturned)
+    }
+    # Legitimate sequences that the earlier reader wrongly rejected must now be
+    # accepted: a non-10MHz QPC base (integer truncation) and an unresolved sample
+    # between accepted samples near the deadline (spacing applies only to accepted
+    # samples). These are positive controls for F5 and F6.
+    $frequencyRounding = Measure-Journal 'stability-frequency-rounding' 'restart-stability-frequency-rounding.jsonl'
+    if ($frequencyRounding) {
+        Assert-True 'stability-frequency-rounding : not completed' (-not $frequencyRounding.Completed)
+        Assert-Equal 'stability-frequency-rounding : result' 'confirmed-failed-trial' $frequencyRounding.StabilityResult
+        Assert-Equal 'stability-frequency-rounding : stability problems' 0 $frequencyRounding.StabilityProblems.Count
+    }
+    $nearDeadline = Measure-Journal 'stability-near-deadline-null' 'restart-stability-near-deadline-null.jsonl'
+    if ($nearDeadline) {
+        Assert-True 'stability-near-deadline-null : not completed' (-not $nearDeadline.Completed)
+        Assert-Equal 'stability-near-deadline-null : result' 'confirmed-failed-trial' $nearDeadline.StabilityResult
+        Assert-Equal 'stability-near-deadline-null : samples' 5 $nearDeadline.StabilitySampleCount
+        Assert-Equal 'stability-near-deadline-null : stability problems' 0 $nearDeadline.StabilityProblems.Count
+    }
+    $stabilityCases = @(
+        @{ fixture = 'restart-stability-two-samples'; text = 'requires at least 3 sample records' },
+        @{ fixture = 'restart-stability-identity-changed'; text = 'foreground hwnd changed' },
+        @{ fixture = 'restart-stability-forged-success'; text = 'does not retain the failed trial' },
+        @{ fixture = 'restart-stability-accepted-restart'; text = 'contradicts the retained failed restart' },
+        @{ fixture = 'restart-stability-deadline-extended'; text = 'is not restartReturnedQpc+250ms' },
+        @{ fixture = 'restart-stability-tight-spacing'; text = 'closer than the minimum sample separation' },
+        @{ fixture = 'restart-stability-no-cleanup'; text = 'does not record the retained cleanup' },
+        @{ fixture = 'restart-stability-duplicate-qpc'; text = 'closer than the minimum sample separation' },
+        # F1: the observed output must be distinct from the target and owned by the
+        # engine-host output PID, not merely labeled engine-output.
+        @{ fixture = 'restart-stability-target-as-output'; text = 'treats the target itself as the observed engine output' },
+        @{ fixture = 'restart-stability-foreign-pid'; text = 'is not the output pid' },
+        # F2: missing evidence never defaults to a passing zero.
+        @{ fixture = 'restart-stability-missing-counters'; text = "is missing 'callbackDropped'" },
+        @{ fixture = 'restart-stability-sample-deadline-mismatch'; text = 'deadlineQpc does not match restart_stability_begin' },
+        # F3: non-empty, monotonic cumulative callback tail and watermark.
+        @{ fixture = 'restart-stability-empty-tail'; text = 'has an empty callback tail' },
+        @{ fixture = 'restart-stability-watermark-regressed'; text = 'callback watermark regressed' },
+        # F4: begin/end ordering and forbidden records inside the observation.
+        @{ fixture = 'restart-stability-sample-before-begin'; text = 'appears before restart_stability_begin' },
+        @{ fixture = 'restart-stability-sample-after-end'; text = 'appears after restart_stability_end' },
+        @{ fixture = 'restart-stability-rejection-inside'; text = 'occurred during the diagnostic stability observation' },
+        # F7: the actual UnInit call must be retained, not just asserted.
+        @{ fixture = 'restart-stability-no-uninit-calls'; text = 'no UnInit call_end was recorded' },
+        # F8: impossible state-machine sequences.
+        @{ fixture = 'restart-stability-three-pending'; text = 'reached consecutive=3 without confirming' },
+        @{ fixture = 'restart-stability-forged-confirmed-count'; text = 'confirmedSamples=3 does not match the validated consecutive count' },
+        # F9: ignored fields that contradict each other.
+        @{ fixture = 'restart-stability-verdict-mismatch'; text = 'verdict/terminal are inconsistent' },
+        @{ fixture = 'restart-stability-end-step-mismatch'; text = 'belongs to a different restart step' },
+        @{ fixture = 'restart-stability-end-ended-early'; text = 'endedQpc precedes the final sample' }
+    )
+    foreach ($stabilityCase in $stabilityCases) {
+        $invalid = Measure-Journal $stabilityCase.fixture ($stabilityCase.fixture + '.jsonl')
+        if ($invalid) {
+            Assert-True "$($stabilityCase.fixture) : not completed" (-not $invalid.Completed)
+            Assert-Equal "$($stabilityCase.fixture) : result" 'invalid' $invalid.StabilityResult
+            Assert-True "$($stabilityCase.fixture) : problem reported" (Test-ProblemText $invalid $stabilityCase.text)
+        }
+    }
+
     return [pscustomobject]@{
         schema = 1
         kind = 'journal-reader-regression'
@@ -330,6 +421,6 @@ function Invoke-JournalReaderChecks {
         checks = $state.Checks.ToArray()
         fixtureRoot = $FixtureRoot
         powerShell = $PSVersionTable.PSVersion.ToString()
-        note = 'Fixtures use the real probe JSONL schema with synthetic identities. A restart trial requires exactly two accepted, ordered stop/start pairs; Windows PowerShell 5.1 execution is still required for final compatibility.'
+        note = 'Fixtures use the real probe JSONL schema with synthetic identities. A restart trial requires exactly two accepted, ordered stop/start pairs. A C11 stability observation must retain the original rejection and failed trial, and only a complete three-sample identity sequence may report confirmation. Windows PowerShell 5.1 execution is still required for final compatibility.'
     }
 }

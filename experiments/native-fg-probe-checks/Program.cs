@@ -315,87 +315,239 @@ ExpectActivate("missing call start", Evidence(ActivateIntent.Disengage, false, c
 ExpectActivate("invalid deadline", Evidence(ActivateIntent.Disengage, false, deadline: 0), false, "invalid-deadline");
 ExpectActivate("invalid elapsed", Evidence(ActivateIntent.Disengage, false, elapsed: -1), false, "invalid-elapsed");
 
-// C10 uses a separate diagnostic classifier. Its terminal focus observation
-// never means that the failed trial can resume.
-var c10Target = Window(TargetHwnd, TargetPid);
-var c10Active = Ordered(2, 0, TargetHwnd);
-FocusObservation C10(WindowObservation? foreground = null) =>
-    Settling(foreground: foreground) with { Callback = c10Active };
-RestartFocusStep Diagnostic(FocusObservation? focus = null, CallbackObservation[]? callbacks = null,
-    long watermark = 11, long begin = 1090, long end = 1100, long deadlineQpc = 1250,
-    long dropped = 0, bool cancelled = false, bool output = false) =>
-    RestartFocusObservation.Evaluate(focus ?? C10(), c10Target, callbacks ?? [c10Active],
-        10, watermark, 1000, begin, end, deadlineQpc, dropped, cancelled, output);
-void DiagnosticCode(string name, RestartFocusStep decision, string code, bool terminal = true) =>
-    Check(decision.Code == code && decision.Terminal == terminal,
-        $"{name}: expected {code}/{terminal}, got {decision}");
-DiagnosticCode("actual NULL waits", Diagnostic(), "waiting-null", false);
-var staleOutput = WindowObservation.Missing(OutputHwnd);
-DiagnosticCode("invalid nonzero waits without output attribution", Diagnostic(C10(staleOutput)),
-    "waiting-invalid-nonzero", false);
-Check(Diagnostic(C10(staleOutput)).ForegroundKind == "invalid-nonzero" &&
-    Diagnostic().ForegroundKind == "null", "C10 raw NULL and stale nonzero remain distinct");
-DiagnosticCode("target recovery is diagnostic terminal", Diagnostic(C10(c10Target)), "focus-observed");
-DiagnosticCode("output strict rejection", Diagnostic(C10(Window(OutputHwnd, ProbePid))), "foreground-rejected");
-DiagnosticCode("policy verified output observed", Diagnostic(C10(Window(OutputHwnd, ProbePid)), output: true),
-    "focus-observed");
-DiagnosticCode("strict output with engine resolving output", Diagnostic(C10(Window(OutputHwnd, ProbePid)) with {
-    EngineForeground = Window(OutputHwnd, ProbePid) }), "foreground-rejected");
-DiagnosticCode("interval predates native request", Diagnostic(begin: 999), "invalid-interval");
-DiagnosticCode("null timeout", Diagnostic(end: 1250), "deadline");
-DiagnosticCode("stale timeout", Diagnostic(C10(staleOutput), end: 1251), "deadline");
-DiagnosticCode("target at exact deadline is too late", Diagnostic(C10(c10Target), end: 1250), "deadline");
-DiagnosticCode("target just before deadline", Diagnostic(C10(c10Target), end: 1249), "focus-observed");
-DiagnosticCode("NULL just before deadline", Diagnostic(end: 1249), "waiting-null", false);
-DiagnosticCode("cancel", Diagnostic(cancelled: true), "cancelled");
-DiagnosticCode("overflow", Diagnostic(dropped: 1), "evidence-dropped");
-DiagnosticCode("reversed interval", Diagnostic(begin: 1101), "invalid-interval");
-DiagnosticCode("invalid deadline", Diagnostic(deadlineQpc: 1000), "invalid-interval");
-foreach (var replacement in new[] { WindowObservation.Missing(TargetHwnd),
-    c10Target with { Pid = 9999 }, c10Target with { ClassName = "replacement" },
-    c10Target with { RootHwnd = 123 }, c10Target with { RootOwnerHwnd = 123 },
-    c10Target with { IsVisible = false }, c10Target with { Hwnd = 123 } })
-    DiagnosticCode("target replacement or unsafe identity", Diagnostic(C10() with { Target = replacement }),
-        "target-identity-changed");
-DiagnosticCode("engine error", Diagnostic(C10() with { EngineError = "query error" }), "engine-error-or-missing");
-DiagnosticCode("engine missing", Diagnostic(C10() with { EngineForeground = null }), "engine-error-or-missing");
-DiagnosticCode("engine identity reuse", Diagnostic(C10() with {
-    EngineForeground = c10Target with { ClassName = "replacement" } }), "engine-identity-mismatch");
-DiagnosticCode("engine mismatch", Diagnostic(C10() with { EngineForeground = Window(9999, 1234) }),
-    "engine-identity-mismatch");
-foreach (var foreground in new[] { Window(9999, 1234), Window(ConsoleHwnd, ProbePid),
-    Window(OutputHwnd, ProbePid, visible: false), Window(OutputHwnd, ProbePid, topLevel: false),
-    Window(3333, TargetPid) })
-    DiagnosticCode("unrelated or unsafe foreground", Diagnostic(C10(foreground), output: true), "foreground-rejected");
-DiagnosticCode("invalid target foreground", Diagnostic(C10(WindowObservation.Missing(TargetHwnd))),
-    "unsafe-foreground-identity");
-DiagnosticCode("invalid console foreground", Diagnostic(C10(WindowObservation.Missing(ConsoleHwnd))),
-    "unsafe-foreground-identity");
-DiagnosticCode("no callbacks", Diagnostic(callbacks: []), "callback-incomplete");
-DiagnosticCode("incomplete publication", Diagnostic(watermark: 12), "callback-incomplete");
-DiagnosticCode("stale callback", Diagnostic(callbacks: [c10Active with { Sequence = 10 }]), "callback-unordered");
-DiagnosticCode("sequence gap", Diagnostic(callbacks: [c10Active with { Sequence = 12 }]), "callback-unordered");
-DiagnosticCode("pre-request callback", Diagnostic(callbacks: [c10Active with { Qpc = 999 }]), "callback-unordered");
-DiagnosticCode("callback outside interval", Diagnostic(callbacks: [c10Active with { Qpc = 1101 }]), "callback-unordered");
-foreach (var bad in new[] { c10Active with { Status = 0 }, c10Active with { Status = 1 },
-    c10Active with { Error = 3 }, c10Active with { Hwnd = OutputHwnd } })
+// C11 stability observation: three consecutive identical engine-output samples
+// inside one fixed deadline. It never authorizes restart acceptance or resumed
+// output, and every malformed/unsafe path stays fail closed.
+const int StabilityFrequency = 10_000_000;
+const long MinimumSeparation = 100_000; // 10 ms at 10 MHz
+const long StabilityCallStarted = 1_000_000;
+const long StabilityDeadline = 3_500_000; // call start + 250 ms
+var c11Target = Window(TargetHwnd, TargetPid);
+var c11Active = Ordered(2, 0, TargetHwnd, 1_005_000, 11);
+WindowObservation Output(long hwnd = OutputHwnd) => Window(hwnd, ProbePid);
+FocusObservation Sample(WindowObservation? foreground = null, WindowObservation? engine = null,
+    WindowObservation? target = null, CallbackObservation[]? callbacks = null, string? engineError = null)
 {
-    DiagnosticCode("contradictory first callback", Diagnostic(callbacks: [bad]), "callback-contradicted");
-    var tail = bad with { Sequence = 12, Qpc = 1020 };
-    var restored = c10Active with { Sequence = 13, Qpc = 1030 };
-    DiagnosticCode("transient contradiction cannot be hidden by recovery", Diagnostic(
-        C10() with { Callback = restored }, [c10Active, tail, restored], watermark: 13), "callback-contradicted");
+    var tail = callbacks ?? [c11Active];
+    var latest = tail[^1];
+    return Observe(target ?? c11Target, foreground ?? Output(), engine ?? c11Target, latest,
+        engineError: engineError) with { Callback = latest };
 }
-var secondActive = c10Active with { Sequence = 12, Qpc = 1020 };
-DiagnosticCode("ordered active tail", Diagnostic(C10() with { Callback = secondActive },
-    [c10Active, secondActive], watermark: 12), "waiting-null", false);
-DiagnosticCode("reversed tail", Diagnostic(callbacks: [c10Active, secondActive with { Qpc = 1005 }], watermark: 12),
-    "callback-unordered");
-DiagnosticCode("duplicate tail", Diagnostic(callbacks: [c10Active, c10Active]), "callback-unordered");
-ExpectActivate("C10 engagement gap rejected before focus", Evidence(ActivateIntent.Engage, true,
-    after: Ordered(2, 0, TargetHwnd, 1010, 12)), false, "active-callback-stale");
-ExpectActivate("C10 stop tail gap rejected", Evidence(ActivateIntent.Disengage, false,
-    late: [Ordered(0, 0, 0, 1020, 13)]), false, "stop-callback-unordered");
+RestartStabilityStep Step(RestartStabilityState state, FocusObservation focus,
+    CallbackObservation[]? callbacks = null, CallbackObservation? latest = null,
+    long begin = 1_010_000, long end = 1_010_100, long deadline = StabilityDeadline, long dropped = 0,
+    bool cancelled = false, bool output = true, long callStarted = StabilityCallStarted,
+    long before = 10, long minimumSeparation = MinimumSeparation)
+{
+    var all = callbacks ?? [c11Active];
+    var tail = latest ?? (all.Length > 0 ? all[^1] : c11Active);
+    return RestartStabilityObservation.Evaluate(state, focus with { Callback = tail }, c11Target, all,
+        before, tail.Sequence, callStarted, begin, end, deadline, dropped, cancelled, output, minimumSeparation);
+}
+void ExpectStability(string name, RestartStabilityStep step, RestartStabilityVerdict verdict, string code,
+    int consecutive)
+{
+    Check(step.Verdict == verdict && step.Code == code && step.State.ConsecutiveSamples == consecutive,
+        $"{name}: expected {verdict}/{code}/{consecutive}, got {step.Verdict}/{step.Code}/{step.State.ConsecutiveSamples}");
+}
+RestartStabilityStep[] Series(params WindowObservation[] foregrounds)
+{
+    var state = RestartStabilityState.Initial;
+    var steps = new List<RestartStabilityStep>();
+    for (int index = 0; index < foregrounds.Length; index++)
+    {
+        long begin = 1_010_000 + index * 150_000; // 15 ms apart at 10 MHz
+        var step = Step(state, Sample(foregrounds[index]), begin: begin, end: begin + 100);
+        steps.Add(step);
+        state = step.State;
+    }
+    return steps.ToArray();
+}
+
+Check(RestartStabilityObservation.RequiredSamples == 3, "C11 requires three samples");
+Check(RestartStabilityObservation.WindowMilliseconds == 250 && RestartStabilityObservation.SampleMilliseconds == 15 &&
+    RestartStabilityObservation.MinimumSampleSeparationMilliseconds == 10, "C11 time bounds changed");
+Check(RestartStabilityObservation.MinimumSeparationQpc(StabilityFrequency) == MinimumSeparation,
+    "C11 minimum separation conversion changed");
+Check(RestartStabilityObservation.SampleMilliseconds > RestartStabilityObservation.MinimumSampleSeparationMilliseconds,
+    "The sampling wait must exceed the enforced minimum separation");
+Check(RestartStabilityObservation.MinimumSampleSeparationMilliseconds *
+    (RestartStabilityObservation.RequiredSamples - 1) <= RestartStabilityObservation.WindowMilliseconds,
+    "Three separated samples must fit inside the fixed window");
+
+var stable = Series(Output(), Output(), Output());
+ExpectStability("first stable sample is pending", stable[0], RestartStabilityVerdict.Continue, "stability-pending", 1);
+ExpectStability("second stable sample is pending", stable[1], RestartStabilityVerdict.Continue, "stability-pending", 2);
+ExpectStability("third stable sample confirms the identity", stable[2], RestartStabilityVerdict.Confirmed,
+    "stability-confirmed", 3);
+Check(stable[2].State.Candidate == Output(), "The confirmed candidate identity is retained");
+
+var engineResolvesOutput = Step(RestartStabilityState.Initial, Sample(engine: Output()));
+ExpectStability("engine may resolve the output itself", engineResolvesOutput,
+    RestartStabilityVerdict.Continue, "stability-pending", 1);
+
+var interrupted = Series(Output(), WindowObservation.Missing(0), Output());
+ExpectStability("a null foreground never counts", interrupted[1], RestartStabilityVerdict.Continue,
+    "waiting-null", 0);
+Check(interrupted[1].State.Candidate == Output(), "A null sample keeps the candidate pinned");
+ExpectStability("the same identity rebuilds the run after null", interrupted[2],
+    RestartStabilityVerdict.Continue, "stability-pending", 1);
+
+var invalidNonzero = Series(Output(), WindowObservation.Missing(0x200));
+ExpectStability("an invalid nonzero foreground never counts", invalidNonzero[1],
+    RestartStabilityVerdict.Continue, "waiting-invalid-nonzero", 0);
+
+var changedAfterNull = Series(Output(), WindowObservation.Missing(0), Output(0x5A5A));
+ExpectStability("a different identity after null fails closed", changedAfterNull[2],
+    RestartStabilityVerdict.Failed, "output-identity-changed", 0);
+
+var changedOutput = Series(Output(), Output(), Output(0x5A5A));
+ExpectStability("a changed output hwnd fails closed", changedOutput[2],
+    RestartStabilityVerdict.Failed, "output-identity-changed", 2);
+ExpectStability("a changed output class fails closed", Series(Output(), Output(),
+    Output() with { ClassName = "Replacement" })[2], RestartStabilityVerdict.Failed, "output-identity-changed", 2);
+ExpectStability("a changed root owner fails closed", Series(Output(), Output(),
+    Output() with { RootOwnerHwnd = 0x10 })[2], RestartStabilityVerdict.Failed, "output-identity-changed", 2);
+foreach (var unsafeOutput in new[] { Output() with { IsVisible = false }, Output() with { RootHwnd = 0x10 },
+    Window(0x9999, 1234), Window(0x3333, TargetPid), Window(ConsoleHwnd, ProbePid) })
+    ExpectStability("unsafe or unrelated foreground fails closed", Series(Output(), unsafeOutput)[1],
+        RestartStabilityVerdict.Failed, "foreground-rejected", 1);
+ExpectStability("the target is not accepted as engine output", Step(RestartStabilityState.Initial, Sample(c11Target)),
+    RestartStabilityVerdict.Failed, "foreground-rejected", 0);
+ExpectStability("strict policy rejects engine output", Step(RestartStabilityState.Initial, Sample(), output: false),
+    RestartStabilityVerdict.Failed, "foreground-rejected", 0);
+
+ExpectStability("engine error fails closed", Step(RestartStabilityState.Initial, Sample(engineError: "query failed")),
+    RestartStabilityVerdict.Failed, "engine-error-or-missing", 0);
+ExpectStability("missing engine resolution fails closed",
+    Step(RestartStabilityState.Initial, Sample() with { EngineForeground = null }),
+    RestartStabilityVerdict.Failed, "engine-error-or-missing", 0);
+ExpectStability("engine identity mismatch fails closed",
+    Step(RestartStabilityState.Initial, Sample(engine: Window(0x9999, 1234))),
+    RestartStabilityVerdict.Failed, "engine-identity-mismatch", 0);
+ExpectStability("engine target identity must stay exact",
+    Step(RestartStabilityState.Initial, Sample(engine: c11Target with { ClassName = "Replacement" })),
+    RestartStabilityVerdict.Failed, "engine-identity-mismatch", 0);
+
+foreach (var replacement in new[] { WindowObservation.Missing(TargetHwnd), c11Target with { Pid = 9999 },
+    c11Target with { ClassName = "replacement" }, c11Target with { RootHwnd = 123 },
+    c11Target with { RootOwnerHwnd = 123 }, c11Target with { IsVisible = false }, c11Target with { Hwnd = 123 } })
+    ExpectStability("target replacement or unsafe identity fails closed",
+        Step(RestartStabilityState.Initial, Sample(target: replacement)),
+        RestartStabilityVerdict.Failed, "target-identity-changed", 0);
+
+ExpectStability("no callback fails closed", Step(RestartStabilityState.Initial, Sample(), callbacks: []),
+    RestartStabilityVerdict.Failed, "callback-incomplete", 0);
+ExpectStability("an incomplete publication fails closed",
+    Step(RestartStabilityState.Initial, Sample(), latest: c11Active with { Sequence = 12 }),
+    RestartStabilityVerdict.Failed, "callback-incomplete", 0);
+ExpectStability("a stale callback fails closed",
+    Step(RestartStabilityState.Initial, Sample(), callbacks: [c11Active with { Sequence = 10 }]),
+    RestartStabilityVerdict.Failed, "callback-unordered", 0);
+ExpectStability("a sequence gap fails closed",
+    Step(RestartStabilityState.Initial, Sample(), callbacks: [c11Active with { Sequence = 12 }]),
+    RestartStabilityVerdict.Failed, "callback-unordered", 0);
+ExpectStability("a pre-request callback fails closed",
+    Step(RestartStabilityState.Initial, Sample(), callbacks: [c11Active with { Qpc = 999 }]),
+    RestartStabilityVerdict.Failed, "callback-unordered", 0);
+ExpectStability("a callback outside the interval fails closed",
+    Step(RestartStabilityState.Initial, Sample(), callbacks: [c11Active with { Qpc = 1_010_101 }]),
+    RestartStabilityVerdict.Failed, "callback-unordered", 0);
+foreach (var contradiction in new[] { c11Active with { Status = 0 }, c11Active with { Status = 1 },
+    c11Active with { Error = 3 }, c11Active with { Hwnd = OutputHwnd } })
+    ExpectStability("a contradictory callback fails closed",
+        Step(RestartStabilityState.Initial, Sample(), callbacks: [contradiction]),
+        RestartStabilityVerdict.Failed, "callback-contradicted", 0);
+var badTail = c11Active with { Status = 0, Sequence = 12, Qpc = 1_005_000 };
+var restoredTail = c11Active with { Sequence = 13, Qpc = 1_006_000 };
+ExpectStability("a transient contradiction cannot be hidden by recovery",
+    Step(RestartStabilityState.Initial, Sample(), callbacks: [c11Active, badTail, restoredTail],
+        latest: restoredTail), RestartStabilityVerdict.Failed, "callback-contradicted", 0);
+var secondActive = c11Active with { Sequence = 12, Qpc = 1_005_000 };
+ExpectStability("an ordered active tail without a new callback is accepted while waiting",
+    Step(RestartStabilityState.Initial, Sample(WindowObservation.Missing(0)),
+        callbacks: [c11Active, secondActive]), RestartStabilityVerdict.Continue, "waiting-null", 0);
+ExpectStability("a reversed active tail fails closed",
+    Step(RestartStabilityState.Initial, Sample(), callbacks: [c11Active, secondActive with { Qpc = 999_999 }]),
+    RestartStabilityVerdict.Failed, "callback-unordered", 0);
+ExpectStability("a duplicate active tail fails closed",
+    Step(RestartStabilityState.Initial, Sample(), callbacks: [c11Active, c11Active]),
+    RestartStabilityVerdict.Failed, "callback-unordered", 0);
+
+ExpectStability("dropped evidence fails closed", Step(RestartStabilityState.Initial, Sample(), dropped: 1),
+    RestartStabilityVerdict.Failed, "evidence-dropped", 0);
+ExpectStability("cancellation fails closed", Step(RestartStabilityState.Initial, Sample(), cancelled: true),
+    RestartStabilityVerdict.Failed, "cancelled", 0);
+ExpectStability("an interval before the native request fails closed",
+    Step(RestartStabilityState.Initial, Sample(), begin: 999_999, end: 1_000_100),
+    RestartStabilityVerdict.Failed, "invalid-interval", 0);
+ExpectStability("a reversed interval fails closed",
+    Step(RestartStabilityState.Initial, Sample(), begin: 1_010_000, end: 1_009_999),
+    RestartStabilityVerdict.Failed, "invalid-interval", 0);
+ExpectStability("an invalid deadline fails closed",
+    Step(RestartStabilityState.Initial, Sample(), deadline: StabilityCallStarted),
+    RestartStabilityVerdict.Failed, "invalid-interval", 0);
+var firstState = Step(RestartStabilityState.Initial, Sample(), begin: 1_010_000, end: 1_010_100).State;
+ExpectStability("a backwards interval fails closed",
+    Step(firstState, Sample(), begin: 1_005_000, end: 1_005_100),
+    RestartStabilityVerdict.Failed, "invalid-interval", 1);
+ExpectStability("samples closer than the minimum separation fail closed",
+    Step(firstState, Sample(), begin: 1_109_999, end: 1_110_000),
+    RestartStabilityVerdict.Failed, "sample-spacing", 1);
+ExpectStability("a sample at the minimum separation counts",
+    Step(firstState, Sample(), begin: 1_110_000, end: 1_110_100),
+    RestartStabilityVerdict.Continue, "stability-pending", 2);
+var resetState = Step(firstState, Sample(WindowObservation.Missing(0)), begin: 1_110_000, end: 1_110_100).State;
+ExpectStability("spacing still applies after an unresolved sample",
+    Step(resetState, Sample(), begin: 1_105_000, end: 1_105_100),
+    RestartStabilityVerdict.Failed, "sample-spacing", 0);
+ExpectStability("a sample at the deadline fails closed",
+    Step(firstState, Sample(), begin: StabilityDeadline, end: StabilityDeadline),
+    RestartStabilityVerdict.Failed, "deadline", 1);
+ExpectStability("a sample past the deadline fails closed",
+    Step(firstState, Sample(), begin: StabilityDeadline, end: StabilityDeadline + 1),
+    RestartStabilityVerdict.Failed, "deadline", 1);
+ExpectStability("a third sample just before the deadline confirms",
+    Step(new RestartStabilityState(Output(), 2, 3_300_000), Sample(Output()),
+        begin: 3_450_000, end: StabilityDeadline - 1),
+    RestartStabilityVerdict.Confirmed, "stability-confirmed", 3);
+ExpectStability("a null foreground just before the deadline keeps waiting",
+    Step(new RestartStabilityState(Output(), 2, 3_300_000), Sample(WindowObservation.Missing(0)),
+        begin: 3_450_000, end: StabilityDeadline - 1),
+    RestartStabilityVerdict.Continue, "waiting-null", 0);
+ExpectStability("an invalid target handle can never be attributed",
+    Step(RestartStabilityState.Initial, Sample(WindowObservation.Missing(TargetHwnd))),
+    RestartStabilityVerdict.Failed, "unsafe-foreground-identity", 0);
+ExpectStability("an invalid console handle can never be attributed",
+    Step(RestartStabilityState.Initial, Sample(WindowObservation.Missing(ConsoleHwnd))),
+    RestartStabilityVerdict.Failed, "unsafe-foreground-identity", 0);
+
+// F5: the minimum separation uses the probe's integer arithmetic, so a timer
+// base that is not an exact multiple of 1000 truncates instead of rounding up.
+const int NonDecimalFrequency = 1_193_182;
+Check(RestartStabilityObservation.MinimumSeparationQpc(NonDecimalFrequency) == 11_931,
+    "C11 minimum separation truncates a non-decimal timer base");
+var spacedBase = Step(RestartStabilityState.Initial, Sample(), begin: 1_010_000, end: 1_010_100).State;
+ExpectStability("a non-decimal timer base accepts the exact truncated separation",
+    Step(spacedBase, Sample(), begin: 1_021_931, end: 1_021_931 + 100, minimumSeparation: 11_931),
+    RestartStabilityVerdict.Continue, "stability-pending", 2);
+ExpectStability("a non-decimal timer base rejects one tick under the separation",
+    Step(spacedBase, Sample(), begin: 1_021_930, end: 1_021_930 + 100, minimumSeparation: 11_931),
+    RestartStabilityVerdict.Failed, "sample-spacing", 1);
+
+// F6: spacing applies only to accepted samples. An unresolved sample closer than
+// the minimum separation still records a waiting result; the next accepted sample
+// is measured from the last accepted sample.
+var unresolvedNearSeparation = Step(spacedBase, Sample(WindowObservation.Missing(0)),
+    begin: 1_015_000, end: 1_015_100);
+ExpectStability("an unresolved sample is not subject to accepted-sample spacing",
+    unresolvedNearSeparation, RestartStabilityVerdict.Continue, "waiting-null", 0);
+ExpectStability("spacing is measured from the last accepted sample after an unresolved sample",
+    Step(unresolvedNearSeparation.State, Sample(), begin: 1_110_000, end: 1_110_100),
+    RestartStabilityVerdict.Continue, "stability-pending", 1);
+ExpectStability("an accepted sample too close after an unresolved sample fails closed",
+    Step(unresolvedNearSeparation.State, Sample(), begin: 1_105_000, end: 1_105_100),
+    RestartStabilityVerdict.Failed, "sample-spacing", 0);
 
 Console.WriteLine($"{checks} deterministic probe configuration/scenario and focus/ownership/status checks passed; " +
     "no native calls executed.");

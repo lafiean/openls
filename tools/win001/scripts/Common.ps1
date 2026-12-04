@@ -888,6 +888,33 @@ function Get-RecordValue {
     return $property.Value
 }
 
+function Test-HasProperty {
+    # Presence test that distinguishes an absent property from a present
+    # null/false/zero value, so security-relevant evidence cannot default to a
+    # passing value when a field is missing or truncated.
+    param($Record, [string]$Name)
+    if ($null -eq $Record) { return $false }
+    return ($null -ne $Record.PSObject.Properties[$Name])
+}
+
+function Get-QpcMilliseconds([double]$Frequency, [int]$Milliseconds) {
+    # Mirror the probe's integer QPC arithmetic exactly: frequency * ms / 1000
+    # with truncation toward zero. A double-rounded division result would reject
+    # a legitimate journal on a timer base that is not an exact multiple of 1000.
+    if ($Frequency -le 0 -or $Milliseconds -le 0) { return [int64]0 }
+    return [int64]([math]::Truncate(([int64]$Frequency * [int64]$Milliseconds) / 1000.0))
+}
+
+function Test-WindowIdentity($Window, $Reference, [string[]]$Fields) {
+    # Presence-strict field-by-field window identity comparison.
+    if ($null -eq $Window -or $null -eq $Reference) { return $false }
+    foreach ($field in $Fields) {
+        if (-not (Test-HasProperty $Window $field) -or -not (Test-HasProperty $Reference $field)) { return $false }
+        if ((Get-RecordValue $Window $field) -ne (Get-RecordValue $Reference $field)) { return $false }
+    }
+    return $true
+}
+
 function Get-WatchdogStats([string]$Path) {
     # Watchdog sidecar: {"kind":"watchdog_start",...} then {"kind":"watchdog_exit",...}
     # with the watched child's exit code. Fail closed on structure, never on the
@@ -992,6 +1019,8 @@ function Get-ProbeJournalStats {
             HasJournalEnd = $false; DroppedRecords = $null; ExitCode = $null; UninitReturned = $null
             LatestStatus = $null; RestartStopCount = 0; RestartStartCount = 0; RestartStopIds = @()
             RestartStartIds = @(); RestartPairs = 0; RestartRejections = @(); CallbackPausedTransition = $false
+            StabilityRecordCount = 0; StabilityResult = 'none'; StabilitySampleCount = 0
+            StabilityConfirmedSamples = 0; StabilityIdentity = $null; StabilityProblems = [string[]]@()
             ParseErrors = [string[]]$parseErrors.ToArray()
             Problems = [string[]]$problems.ToArray()
             SettingsAdoption = 'unclassified; requires content and external presentation-trace review'
@@ -1056,7 +1085,13 @@ function Get-ProbeJournalStats {
     $restartStops = New-Object System.Collections.ArrayList
     $restartStarts = New-Object System.Collections.ArrayList
     $restartRejections = New-Object System.Collections.ArrayList
+    $restartRejectionRecords = New-Object System.Collections.ArrayList
+    $failureRecordIndexes = New-Object System.Collections.ArrayList
     $restartPrechecks = New-Object System.Collections.ArrayList
+    $restartStabilityBegins = New-Object System.Collections.ArrayList
+    $restartStabilitySamples = New-Object System.Collections.ArrayList
+    $restartStabilityErrors = New-Object System.Collections.ArrayList
+    $restartStabilityEnds = New-Object System.Collections.ArrayList
     $focusRecords = New-Object System.Collections.ArrayList
     $callbackRecords = New-Object System.Collections.ArrayList
     $callStartIndexById = @{}
@@ -1069,6 +1104,7 @@ function Get-ProbeJournalStats {
         $data = Get-RecordValue $record 'data'
         if ($kind -eq 'failure' -or $kind -eq 'cleanup_failure' -or $kind -eq 'cancelled') {
             $failureRecords++
+            [void]$failureRecordIndexes.Add([pscustomobject]@{ index = $index; kind = $kind })
             if (-not $failureKinds.ContainsKey($kind)) {
                 $failureKinds[$kind] = 0
                 [void]$failureKindOrder.Add($kind)
@@ -1145,11 +1181,27 @@ function Get-ProbeJournalStats {
             'restart_focus_sample' { [void]$problems.Add('diagnostic restart focus observation retains failed trial') }
             'restart_focus_error' { [void]$problems.Add('diagnostic restart focus observation retains failed trial') }
             'restart_focus_end' { [void]$problems.Add('diagnostic restart focus observation retains failed trial') }
+            'restart_stability_begin' {
+                [void]$restartStabilityBegins.Add([pscustomobject]@{ index = $index; data = $data })
+            }
+            'restart_stability_sample' {
+                [void]$restartStabilitySamples.Add([pscustomobject]@{ index = $index; data = $data })
+            }
+            'restart_stability_error' {
+                [void]$restartStabilityErrors.Add([pscustomobject]@{ index = $index; data = $data })
+            }
+            'restart_stability_end' {
+                [void]$restartStabilityEnds.Add([pscustomobject]@{ index = $index; data = $data })
+            }
             'restart_stop_rejected' {
                 [void]$restartRejections.Add("restart_stop_rejected:$([string](Get-RecordValue $data 'id')):$([string](Get-RecordValue $data 'code'))")
+                [void]$restartRejectionRecords.Add([pscustomobject]@{
+                        index = $index; kind = $kind; id = [string](Get-RecordValue $data 'id') })
             }
             'restart_start_rejected' {
                 [void]$restartRejections.Add("restart_start_rejected:$([string](Get-RecordValue $data 'id')):$([string](Get-RecordValue $data 'code'))")
+                [void]$restartRejectionRecords.Add([pscustomobject]@{
+                        index = $index; kind = $kind; id = [string](Get-RecordValue $data 'id') })
             }
             'restart_stop_precheck' {
                 [void]$restartPrechecks.Add([pscustomobject]@{
@@ -1467,6 +1519,661 @@ function Get-ProbeJournalStats {
         [void]$problems.Add('restart records were found in a non-restart trial')
     }
 
+    # --- WIN-001-C11 diagnostic stability observation --------------------------
+    # The probe must retain the failed trial: a stability observation is evidence
+    # about foreground identity only. It never converts the trial to success, so
+    # Completed stays false here and the records are still validated in full.
+    # Incomplete, forged, identity-unstable, out-of-order, non-monotonic or
+    # retention-losing sequences are reported as stability problems. Every
+    # security-relevant field must be present with a usable type: a missing
+    # counter or timestamp is never allowed to default to a passing zero.
+    $identityFields = @('hwnd', 'pid', 'isWindow', 'isVisible', 'rootHwnd', 'rootOwnerHwnd', 'className')
+    $stabilitySampleCodes = @(
+        'stability-confirmed', 'stability-pending', 'waiting-null', 'waiting-invalid-nonzero',
+        'cancelled', 'evidence-dropped', 'invalid-interval', 'target-identity-changed',
+        'callback-unordered', 'callback-contradicted', 'callback-incomplete',
+        'engine-error-or-missing', 'engine-identity-mismatch', 'deadline',
+        'unsafe-foreground-identity', 'foreground-rejected', 'output-identity-changed',
+        'sample-spacing'
+    )
+    # observation-error is an end reason only; it is never a sample code.
+    $stabilityEndReasons = @($stabilitySampleCodes + 'observation-error')
+    $stabilityProblems = New-Object System.Collections.ArrayList
+    $stabilityResult = 'none'
+    $stabilitySampleCount = 0
+    $stabilityConfirmedSamples = 0
+    $stabilityIdentity = $null
+    $stabilityRecordCount = $restartStabilityBegins.Count + $restartStabilitySamples.Count +
+        $restartStabilityEnds.Count + $restartStabilityErrors.Count
+    if ($stabilityRecordCount -gt 0) {
+        $stabilityResult = 'invalid'
+        $stabilitySampleCount = $restartStabilitySamples.Count
+        if (-not $restartTrial) {
+            [void]$stabilityProblems.Add('restart_stability records were found in a non-restart trial')
+        }
+        if ($restartStabilityBegins.Count -ne 1) {
+            [void]$stabilityProblems.Add("restart_stability_begin record count $($restartStabilityBegins.Count) (expected 1)")
+        }
+        if ($restartStabilityEnds.Count -ne 1) {
+            [void]$stabilityProblems.Add("restart_stability_end record count $($restartStabilityEnds.Count) (expected 1)")
+        }
+        if ($restartStabilityErrors.Count -gt 0) {
+            [void]$stabilityProblems.Add("$($restartStabilityErrors.Count) restart_stability_error record(s); the diagnostic did not complete")
+        }
+        $beginData = $null
+        $endData = $null
+        $beginIndex = -1
+        $endIndex = -1
+        if ($restartStabilityBegins.Count -eq 1) {
+            $beginData = $restartStabilityBegins[0].data
+            $beginIndex = [int]$restartStabilityBegins[0].index
+        }
+        if ($restartStabilityEnds.Count -eq 1) {
+            $endData = $restartStabilityEnds[0].data
+            $endIndex = [int]$restartStabilityEnds[0].index
+        }
+        if ($beginIndex -ge 0 -and $endIndex -ge 0 -and $endIndex -le $beginIndex) {
+            [void]$stabilityProblems.Add('restart_stability_end does not follow restart_stability_begin')
+        }
+
+        # QPC arithmetic is integer in the probe (frequency * ms / 1000). Mirror
+        # it exactly; a double-rounded division would reject a legitimate timer
+        # base that is not an exact multiple of 1000.
+        $frequency = 0.0
+        if ($null -ne $sessionData) { $frequency = [double](Get-RecordValue $sessionData 'frequency') }
+        if ($frequency -le 0) {
+            [void]$stabilityProblems.Add('session frequency is missing or invalid; the stability deadline cannot be verified')
+        }
+        $expectedDeadlineOffset = Get-QpcMilliseconds $frequency 250
+        $expectedMinSeparationQpc = Get-QpcMilliseconds $frequency 10
+        $outputPid = $null
+        if ($null -ne $sessionData) { $outputPid = Get-RecordValue $sessionData 'outputPid' }
+        if ($null -eq $outputPid) {
+            [void]$stabilityProblems.Add('session outputPid is missing; the observed output cannot be proven to be the engine-host process')
+        }
+
+        $step = $null
+        $restartReturnedQpc = [int64]0
+        $deadlineQpc = [int64]0
+        if ($null -ne $beginData) {
+            $step = Get-RecordValue $beginData 'step'
+            if (Test-HasProperty $beginData 'restartReturnedQpc') {
+                $restartReturnedQpc = [int64](Get-RecordValue $beginData 'restartReturnedQpc')
+            } else {
+                [void]$stabilityProblems.Add('restart_stability_begin has no restart return QPC')
+            }
+            if (Test-HasProperty $beginData 'deadlineQpc') {
+                $deadlineQpc = [int64](Get-RecordValue $beginData 'deadlineQpc')
+            } else {
+                [void]$stabilityProblems.Add('restart_stability_begin has no deadline QPC')
+            }
+            if ($null -eq $step -or [int]$step -lt 1) {
+                [void]$stabilityProblems.Add('restart_stability_begin has no valid restart step')
+            }
+            if ((Get-RecordValue $beginData 'diagnosticOnly') -ne $true -or
+                (Get-RecordValue $beginData 'failedTrial') -ne $true -or
+                (Get-RecordValue $beginData 'rejectionRetained') -ne $true) {
+                [void]$stabilityProblems.Add('restart_stability_begin does not retain the diagnostic/failed-trial/rejection flags')
+            }
+            if ([int](Get-RecordValue $beginData 'requiredSamples') -ne 3) {
+                [void]$stabilityProblems.Add("restart_stability_begin requiredSamples=$(Get-RecordValue $beginData 'requiredSamples') (expected 3)")
+            }
+            if ([int](Get-RecordValue $beginData 'windowMs') -ne 250 -or
+                [int](Get-RecordValue $beginData 'sampleMs') -ne 15) {
+                [void]$stabilityProblems.Add('restart_stability_begin window/sample bounds were not 250/15 ms')
+            }
+            if ([int](Get-RecordValue $beginData 'minimumSeparationMs') -ne 10) {
+                [void]$stabilityProblems.Add("restart_stability_begin minimumSeparationMs=$(Get-RecordValue $beginData 'minimumSeparationMs') (expected 10)")
+            }
+            if ($restartReturnedQpc -le 0) {
+                [void]$stabilityProblems.Add('restart_stability_begin has no restart return QPC')
+            }
+            if ($frequency -gt 0 -and $restartReturnedQpc -gt 0) {
+                $expectedDeadline = [int64]($restartReturnedQpc + $expectedDeadlineOffset)
+                if ($deadlineQpc -ne $expectedDeadline) {
+                    [void]$stabilityProblems.Add("restart_stability_begin deadlineQpc=$deadlineQpc is not restartReturnedQpc+250ms ($expectedDeadline)")
+                }
+            }
+        }
+
+        $previousStart = $null
+        $lastAcceptedStart = $null
+        $beforeSequenceBase = $null
+        $previousTail = $null
+        $previousWatermark = $null
+        $expectedConsecutive = 0
+        $ordinal = 0
+        foreach ($sampleRecord in $restartStabilitySamples) {
+            $ordinal++
+            $data = $sampleRecord.data
+            $sampleIndex = [int]$sampleRecord.index
+
+            # Every sample must live strictly inside the observation window.
+            if ($beginIndex -ge 0 -and $sampleIndex -le $beginIndex) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal appears before restart_stability_begin")
+            }
+            if ($endIndex -ge 0 -and $sampleIndex -ge $endIndex) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal appears after restart_stability_end")
+            }
+
+            # Strict presence for every field whose absence would previously have
+            # cast to a passing zero/false.
+            $requiredSampleFields = @(
+                'step', 'sample', 'intervalStartQpc', 'intervalEndQpc', 'restartReturnedQpc', 'deadlineQpc',
+                'verdict', 'code', 'terminal', 'consecutive', 'candidate', 'foregroundKind',
+                'rawForegroundKind', 'target', 'originalTarget', 'foreground', 'engineForeground',
+                'engineError', 'beforeSequence', 'watermark', 'callback', 'tailCount', 'tail',
+                'callbackPublicationInFlight', 'publicationFaults', 'contradicted', 'callbackDropped',
+                'tailOverflow', 'journalDropped'
+            )
+            foreach ($requiredField in $requiredSampleFields) {
+                if (-not (Test-HasProperty $data $requiredField)) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal is missing '$requiredField'")
+                }
+            }
+
+            $number = Get-RecordValue $data 'sample'
+            if ($null -eq $number -or [int]$number -ne $ordinal) {
+                [void]$stabilityProblems.Add("restart_stability_sample ordinal $number is not $ordinal")
+            }
+            if ($null -ne $beginData -and $null -ne $step -and
+                [int](Get-RecordValue $data 'step') -ne [int]$step) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal belongs to a different restart step")
+            }
+            if ((Get-RecordValue $data 'diagnosticOnly') -ne $true -or
+                (Get-RecordValue $data 'failedTrial') -ne $true -or
+                (Get-RecordValue $data 'rejectionRetained') -ne $true) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal does not retain the diagnostic/failed-trial/rejection flags")
+            }
+            $code = [string](Get-RecordValue $data 'code')
+            $isAccepted = ($code -ceq 'stability-pending' -or $code -ceq 'stability-confirmed')
+            if ($stabilitySampleCodes -notcontains $code) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal has unknown code '$code'")
+            }
+
+            $counterFields = @('callbackDropped', 'journalDropped', 'publicationFaults',
+                'callbackPublicationInFlight', 'tailOverflow')
+            $countersPresent = $true
+            foreach ($counterField in $counterFields) {
+                if (-not (Test-HasProperty $data $counterField)) { $countersPresent = $false }
+            }
+            if ($countersPresent -and
+                ((Get-RecordValue $data 'callbackDropped') -ne 0 -or
+                 (Get-RecordValue $data 'journalDropped') -ne 0 -or
+                 (Get-RecordValue $data 'publicationFaults') -ne 0 -or
+                 (Get-RecordValue $data 'callbackPublicationInFlight') -ne 0 -or
+                 (Get-RecordValue $data 'tailOverflow') -ne $false)) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal reports dropped or overlapping evidence")
+            }
+
+            # verdict/terminal must agree with the code.
+            if (Test-HasProperty $data 'verdict' -and (Test-HasProperty $data 'terminal')) {
+                $verdict = [string](Get-RecordValue $data 'verdict')
+                $terminal = (Get-RecordValue $data 'terminal') -eq $true
+                if ($code -ceq 'stability-pending') {
+                    if ($verdict -cne 'continue' -or $terminal) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal is pending but verdict/terminal are inconsistent")
+                    }
+                } elseif ($code -ceq 'stability-confirmed') {
+                    if ($verdict -cne 'confirmed' -or -not $terminal) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal is confirmed but verdict/terminal are inconsistent")
+                    }
+                } elseif ($code -ceq 'waiting-null' -or $code -ceq 'waiting-invalid-nonzero') {
+                    if ($verdict -cne 'continue' -or $terminal) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal is unresolved but verdict/terminal are inconsistent")
+                    }
+                } elseif ($stabilitySampleCodes -contains $code) {
+                    if ($verdict -cne 'failed' -or -not $terminal) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal is a terminal failure but verdict/terminal are inconsistent")
+                    }
+                }
+            }
+
+            # The consecutive counter must follow the classifier state machine:
+            # unresolved resets to 0, a pending sample increments, confirmation
+            # requires 3, and a terminal failure leaves the counter unchanged.
+            if (Test-HasProperty $data 'consecutive') {
+                $consecutive = [int](Get-RecordValue $data 'consecutive')
+                if ($code -ceq 'waiting-null' -or $code -ceq 'waiting-invalid-nonzero') {
+                    if ($consecutive -ne 0) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal is unresolved but reports consecutive=$consecutive (expected 0)")
+                    }
+                    $expectedConsecutive = 0
+                } elseif ($code -ceq 'stability-pending') {
+                    if ($consecutive -ne ($expectedConsecutive + 1)) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal reports consecutive=$consecutive (expected $($expectedConsecutive + 1))")
+                    } elseif ($consecutive -ge 3) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal reached consecutive=3 without confirming")
+                    }
+                    $expectedConsecutive = $consecutive
+                } elseif ($code -ceq 'stability-confirmed') {
+                    if ($consecutive -ne 3 -or $consecutive -ne ($expectedConsecutive + 1)) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal confirms with consecutive=$consecutive (expected 3 after $expectedConsecutive)")
+                    }
+                    $expectedConsecutive = 3
+                } elseif ($stabilitySampleCodes -contains $code) {
+                    if ($consecutive -ne $expectedConsecutive) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal changed consecutive=$consecutive on a terminal failure (expected $expectedConsecutive)")
+                    }
+                }
+            }
+
+            $target = Get-RecordValue $data 'target'
+            $originalTarget = Get-RecordValue $data 'originalTarget'
+            $foreground = Get-RecordValue $data 'foreground'
+            if ($null -eq $target -or $null -eq $originalTarget -or $null -eq $foreground) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal has no target or foreground identity")
+            } else {
+                foreach ($field in $identityFields) {
+                    if ((Get-RecordValue $target $field) -ne (Get-RecordValue $originalTarget $field)) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal target $field changed during observation")
+                    }
+                }
+                if ($null -ne $sessionData) {
+                    if ([int64](Get-RecordValue $target 'hwnd') -ne [int64](Get-RecordValue $sessionData 'hwnd') -or
+                        [int](Get-RecordValue $target 'pid') -ne [int](Get-RecordValue $sessionData 'sourcePid')) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal target is not the session target")
+                    }
+                }
+                if ((Get-RecordValue $target 'isWindow') -ne $true -or
+                    (Get-RecordValue $target 'isVisible') -ne $true -or
+                    [int64](Get-RecordValue $target 'rootHwnd') -ne [int64](Get-RecordValue $target 'hwnd') -or
+                    [string]::IsNullOrEmpty([string](Get-RecordValue $target 'className'))) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal target is not a valid, visible, top-level window")
+                }
+            }
+            $engine = Get-RecordValue $data 'engineForeground'
+            if ($null -ne (Get-RecordValue $data 'engineError')) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal reports an engine error")
+            }
+            if ($null -eq $engine -or (Get-RecordValue $engine 'isWindow') -ne $true) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal has no engine resolution")
+            } elseif ($null -ne $target -and $null -ne $foreground) {
+                $matchesTarget = $true
+                $matchesForeground = $true
+                foreach ($field in $identityFields) {
+                    if ((Get-RecordValue $engine $field) -ne (Get-RecordValue $target $field)) { $matchesTarget = $false }
+                    if ((Get-RecordValue $engine $field) -ne (Get-RecordValue $foreground $field)) { $matchesForeground = $false }
+                }
+                if (-not $matchesTarget -and -not $matchesForeground) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal engine identity matches neither the target nor the observed output")
+                }
+            }
+
+            # Re-derive the output identity for an accepted sample. The logged
+            # foregroundKind is evidence, not proof, so the reader must not trust
+            # it: the observed output must be a distinct, visible top-level window
+            # owned by the engine-host process (session outputPid) and resolved by
+            # the engine to the target or to that output.
+            if ($isAccepted -and $null -ne $foreground -and $null -ne $target) {
+                if ([string](Get-RecordValue $data 'foregroundKind') -cne 'engine-output' -or
+                    [string](Get-RecordValue $data 'rawForegroundKind') -cne 'valid') {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal is not a valid engine-output foreground")
+                }
+                if ([int64](Get-RecordValue $foreground 'hwnd') -eq [int64](Get-RecordValue $target 'hwnd')) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal treats the target itself as the observed engine output")
+                }
+                if ($null -ne $outputPid -and
+                    [int](Get-RecordValue $foreground 'pid') -ne [int]$outputPid) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal foreground pid $([int](Get-RecordValue $foreground 'pid')) is not the output pid $([int]$outputPid)")
+                }
+                if ((Get-RecordValue $foreground 'isWindow') -ne $true -or
+                    (Get-RecordValue $foreground 'isVisible') -ne $true -or
+                    [int64](Get-RecordValue $foreground 'rootHwnd') -ne [int64](Get-RecordValue $foreground 'hwnd') -or
+                    [string]::IsNullOrEmpty([string](Get-RecordValue $foreground 'className'))) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal output identity is not a visible top-level window")
+                }
+                if ($null -eq $engine -or (Get-RecordValue $engine 'isWindow') -ne $true -or
+                    ([int64](Get-RecordValue $engine 'hwnd') -ne [int64](Get-RecordValue $target 'hwnd') -and
+                     [int64](Get-RecordValue $engine 'hwnd') -ne [int64](Get-RecordValue $foreground 'hwnd'))) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal engine did not resolve the target or the observed output")
+                }
+                $sampleCandidate = Get-RecordValue $data 'candidate'
+                if ($null -eq $sampleCandidate) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal has no retained candidate identity")
+                } elseif (-not (Test-WindowIdentity $sampleCandidate $foreground $identityFields)) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal candidate does not match the observed output")
+                }
+            }
+
+            $callback = Get-RecordValue $data 'callback'
+            $watermarkValue = Get-RecordValue $data 'watermark'
+            $beforeSequenceValue = Get-RecordValue $data 'beforeSequence'
+            $callbackComplete = ($null -ne $callback -and
+                (Test-HasProperty $callback 'status') -and (Test-HasProperty $callback 'error') -and
+                (Test-HasProperty $callback 'hwnd') -and (Test-HasProperty $callback 'qpc') -and
+                (Test-HasProperty $callback 'sequence'))
+            if (-not $callbackComplete -or
+                [int](Get-RecordValue $callback 'status') -ne 2 -or
+                [double](Get-RecordValue $callback 'error') -ne 0 -or
+                ($null -ne $target -and [int64](Get-RecordValue $callback 'hwnd') -ne [int64](Get-RecordValue $target 'hwnd'))) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal latest callback is not a complete, error-free active status for the target")
+            }
+            if ($null -ne $watermarkValue -and $null -ne $beforeSequenceValue -and
+                [int64]$watermarkValue -le [int64]$beforeSequenceValue) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal has no fresh callback watermark")
+            }
+
+            # The tail must be non-empty and cumulative. An empty tail with a stale
+            # latest callback, or a watermark that regresses between samples,
+            # previously passed because continuity was only checked when non-empty.
+            $tailPresent = Test-HasProperty $data 'tail'
+            $tailRaw = Get-RecordValue $data 'tail'
+            $tail = @()
+            if ($tailPresent -and $null -ne $tailRaw) { $tail = @($tailRaw) }
+            if (-not $tailPresent) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal has no callback tail")
+            }
+            if ($tail.Count -lt 1) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal has an empty callback tail")
+            }
+            $tailCountValue = Get-RecordValue $data 'tailCount'
+            if ($null -eq $tailCountValue -or [int]$tailCountValue -ne $tail.Count) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal tailCount does not match the tail")
+            }
+            $intervalEndValue = Get-RecordValue $data 'intervalEndQpc'
+            $sequence = if ($null -ne $beforeSequenceValue) { [int64]$beforeSequenceValue } else { [int64]0 }
+            $tailQpc = [int64]0
+            $tailOrdered = $true
+            foreach ($entry in $tail) {
+                if ($null -eq $intervalEndValue -or
+                    [int64](Get-RecordValue $entry 'sequence') -ne $sequence + 1 -or
+                    [int64](Get-RecordValue $entry 'qpc') -lt $tailQpc -or
+                    [int64](Get-RecordValue $entry 'qpc') -gt [int64]$intervalEndValue) {
+                    $tailOrdered = $false
+                    break
+                }
+                $sequence = [int64](Get-RecordValue $entry 'sequence')
+                $tailQpc = [int64](Get-RecordValue $entry 'qpc')
+            }
+            if (-not $tailOrdered) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal callback tail is not ordered")
+            } elseif ($tail.Count -gt 0 -and $callbackComplete) {
+                $lastEntry = $tail[$tail.Count - 1]
+                if ($null -eq $watermarkValue -or $sequence -ne [int64]$watermarkValue -or
+                    [int64](Get-RecordValue $callback 'sequence') -ne [int64]$watermarkValue -or
+                    [int64](Get-RecordValue $callback 'qpc') -ne $tailQpc -or
+                    (Get-RecordValue $callback 'status') -ne (Get-RecordValue $lastEntry 'status') -or
+                    (Get-RecordValue $callback 'error') -ne (Get-RecordValue $lastEntry 'error') -or
+                    [int64](Get-RecordValue $callback 'hwnd') -ne [int64](Get-RecordValue $lastEntry 'hwnd')) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal callback watermark is incomplete")
+                }
+            }
+            if ($null -ne $beforeSequenceValue) {
+                if ($null -eq $beforeSequenceBase) { $beforeSequenceBase = [int64]$beforeSequenceValue }
+                elseif ([int64]$beforeSequenceValue -ne $beforeSequenceBase) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal beforeSequence changed during observation")
+                }
+            }
+            if ($null -ne $watermarkValue) {
+                if ($null -ne $previousWatermark -and [int64]$watermarkValue -lt $previousWatermark) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal callback watermark regressed")
+                }
+                $previousWatermark = [int64]$watermarkValue
+            }
+            if ($null -ne $previousTail) {
+                if ($tail.Count -lt $previousTail.Count) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal callback tail shrank")
+                } else {
+                    for ($tailIndex = 0; $tailIndex -lt $previousTail.Count; $tailIndex++) {
+                        $prior = $previousTail[$tailIndex]
+                        $current = $tail[$tailIndex]
+                        if ([int64](Get-RecordValue $prior 'sequence') -ne [int64](Get-RecordValue $current 'sequence') -or
+                            [int64](Get-RecordValue $prior 'qpc') -ne [int64](Get-RecordValue $current 'qpc') -or
+                            (Get-RecordValue $prior 'status') -ne (Get-RecordValue $current 'status') -or
+                            (Get-RecordValue $prior 'error') -ne (Get-RecordValue $current 'error') -or
+                            [int64](Get-RecordValue $prior 'hwnd') -ne [int64](Get-RecordValue $current 'hwnd')) {
+                            [void]$stabilityProblems.Add("restart_stability_sample $ordinal callback tail is not a cumulative prefix of the previous sample")
+                            break
+                        }
+                    }
+                }
+            }
+            $previousTail = $tail
+
+            # Sample timestamps must agree with the begin record.
+            $startValue = Get-RecordValue $data 'intervalStartQpc'
+            $finishValue = Get-RecordValue $data 'intervalEndQpc'
+            if ($null -ne $beginData) {
+                $sampleDeadline = Get-RecordValue $data 'deadlineQpc'
+                $sampleReturned = Get-RecordValue $data 'restartReturnedQpc'
+                if ($null -eq $sampleDeadline -or [int64]$sampleDeadline -ne $deadlineQpc) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal deadlineQpc does not match restart_stability_begin")
+                }
+                if ($null -eq $sampleReturned -or [int64]$sampleReturned -ne $restartReturnedQpc) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal restartReturnedQpc does not match restart_stability_begin")
+                }
+            }
+            if ($null -eq $startValue -or $null -eq $finishValue) {
+                [void]$stabilityProblems.Add("restart_stability_sample $ordinal has an invalid observation interval")
+            } else {
+                $start = [int64]$startValue
+                $finish = [int64]$finishValue
+                if ($finish -lt $start -or $start -lt $restartReturnedQpc) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal has an invalid observation interval")
+                }
+                if ($deadlineQpc -gt 0 -and $finish -ge $deadlineQpc) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal was observed at or after the fixed deadline")
+                }
+                # Spacing applies to accepted samples only; unresolved samples break
+                # the run but do not participate. All starts stay non-decreasing.
+                if ($null -ne $previousStart -and $start -lt $previousStart) {
+                    [void]$stabilityProblems.Add("restart_stability_sample $ordinal interval precedes the previous sample")
+                }
+                if ($isAccepted) {
+                    if ($null -ne $lastAcceptedStart -and $expectedMinSeparationQpc -gt 0 -and
+                        ($start - $lastAcceptedStart) -lt $expectedMinSeparationQpc) {
+                        [void]$stabilityProblems.Add("restart_stability_sample $ordinal is closer than the minimum sample separation")
+                    }
+                    $lastAcceptedStart = $start
+                }
+                $previousStart = $start
+            }
+        }
+        $stabilityConfirmedSamples = $expectedConsecutive
+
+        if ($null -ne $endData) {
+            $requiredEndFields = @(
+                'step', 'samples', 'reason', 'confirmedSamples', 'candidate', 'deadlineQpc', 'endedQpc',
+                'cleanupFollows'
+            )
+            foreach ($requiredField in $requiredEndFields) {
+                if (-not (Test-HasProperty $endData $requiredField)) {
+                    [void]$stabilityProblems.Add("restart_stability_end is missing '$requiredField'")
+                }
+            }
+            $endReason = [string](Get-RecordValue $endData 'reason')
+            if ((Get-RecordValue $endData 'diagnosticOnly') -ne $true -or
+                (Get-RecordValue $endData 'failedTrial') -ne $true -or
+                (Get-RecordValue $endData 'rejectionRetained') -ne $true) {
+                [void]$stabilityProblems.Add('restart_stability_end does not retain the diagnostic/failed-trial/rejection flags')
+            }
+            if ((Get-RecordValue $endData 'cleanupFollows') -ne $true) {
+                [void]$stabilityProblems.Add('restart_stability_end does not record the retained cleanup')
+            }
+            if ([int](Get-RecordValue $endData 'samples') -ne $restartStabilitySamples.Count) {
+                [void]$stabilityProblems.Add("restart_stability_end samples=$(Get-RecordValue $endData 'samples') does not match $($restartStabilitySamples.Count) sample record(s)")
+            }
+            if ($null -ne $step -and [int](Get-RecordValue $endData 'step') -ne [int]$step) {
+                [void]$stabilityProblems.Add('restart_stability_end belongs to a different restart step')
+            }
+            $endDeadline = Get-RecordValue $endData 'deadlineQpc'
+            if ($null -ne $beginData -and ($null -eq $endDeadline -or [int64]$endDeadline -ne $deadlineQpc)) {
+                [void]$stabilityProblems.Add('restart_stability_end deadlineQpc does not match restart_stability_begin')
+            }
+            $lastSampleData = $null
+            $lastCode = $null
+            $lastSampleEnd = $null
+            if ($restartStabilitySamples.Count -gt 0) {
+                $lastSampleData = $restartStabilitySamples[$restartStabilitySamples.Count - 1].data
+                $lastCode = [string](Get-RecordValue $lastSampleData 'code')
+                $lastSampleEnd = Get-RecordValue $lastSampleData 'intervalEndQpc'
+            }
+            $endedValue = Get-RecordValue $endData 'endedQpc'
+            if ($null -ne $lastSampleEnd -and $null -ne $endedValue -and [int64]$endedValue -lt [int64]$lastSampleEnd) {
+                [void]$stabilityProblems.Add('restart_stability_end endedQpc precedes the final sample')
+            }
+            if ([int](Get-RecordValue $endData 'confirmedSamples') -ne $expectedConsecutive) {
+                [void]$stabilityProblems.Add("restart_stability_end confirmedSamples=$(Get-RecordValue $endData 'confirmedSamples') does not match the validated consecutive count $expectedConsecutive")
+            }
+            if ($endReason -ceq 'stability-confirmed') {
+                if ($lastCode -cne 'stability-confirmed') {
+                    [void]$stabilityProblems.Add("restart_stability_end reason 'stability-confirmed' does not match the final sample '$lastCode'")
+                }
+                if ($restartStabilitySamples.Count -lt 3) {
+                    [void]$stabilityProblems.Add("stability-confirmed requires at least 3 sample records (found $($restartStabilitySamples.Count))")
+                }
+                $acceptedForegrounds = New-Object System.Collections.ArrayList
+                foreach ($sampleRecord in $restartStabilitySamples) {
+                    $sampleCode = [string](Get-RecordValue $sampleRecord.data 'code')
+                    if ($sampleCode -cne 'stability-pending' -and $sampleCode -cne 'stability-confirmed') { continue }
+                    [void]$acceptedForegrounds.Add((Get-RecordValue $sampleRecord.data 'foreground'))
+                }
+                if ($acceptedForegrounds.Count -lt 3) {
+                    [void]$stabilityProblems.Add("stability-confirmed has fewer than 3 accepted engine-output samples (found $($acceptedForegrounds.Count))")
+                }
+                if ($acceptedForegrounds.Count -gt 0) {
+                    $firstForeground = $acceptedForegrounds[0]
+                    for ($identityIndex = 1; $identityIndex -lt $acceptedForegrounds.Count; $identityIndex++) {
+                        foreach ($field in $identityFields) {
+                            if ((Get-RecordValue $acceptedForegrounds[$identityIndex] $field) -ne (Get-RecordValue $firstForeground $field)) {
+                                [void]$stabilityProblems.Add("stability sample $($identityIndex + 1) foreground $field changed")
+                            }
+                        }
+                    }
+                    $stabilityIdentity = [pscustomobject]@{
+                        hwnd = Get-RecordValue $firstForeground 'hwnd'
+                        pid = Get-RecordValue $firstForeground 'pid'
+                        className = Get-RecordValue $firstForeground 'className'
+                        rootHwnd = Get-RecordValue $firstForeground 'rootHwnd'
+                        rootOwnerHwnd = Get-RecordValue $firstForeground 'rootOwnerHwnd'
+                    }
+                }
+            } else {
+                $confirmedRecords = @($restartStabilitySamples | Where-Object {
+                        [string](Get-RecordValue $_.data 'code') -ceq 'stability-confirmed' })
+                if ($confirmedRecords.Count -gt 0) {
+                    [void]$stabilityProblems.Add('a stability-confirmed sample exists but restart_stability_end does not report confirmation')
+                }
+                if ($stabilityEndReasons -notcontains $endReason) {
+                    [void]$stabilityProblems.Add("restart_stability_end has unknown reason '$endReason'")
+                }
+            }
+        }
+
+        $terminalSamples = @($restartStabilitySamples | Where-Object {
+                (Get-RecordValue $_.data 'terminal') -eq $true })
+        if ($terminalSamples.Count -gt 1) {
+            [void]$stabilityProblems.Add("$($terminalSamples.Count) terminal stability samples (expected at most 1)")
+        }
+        if ($terminalSamples.Count -eq 1 -and $restartStabilitySamples.Count -gt 0 -and
+            $terminalSamples[0].index -ne $restartStabilitySamples[$restartStabilitySamples.Count - 1].index) {
+            [void]$stabilityProblems.Add('a stability sample follows the terminal sample')
+        }
+
+        if ($beginIndex -ge 0 -and $endIndex -gt $beginIndex) {
+            for ($inside = $beginIndex + 1; $inside -lt $endIndex; $inside++) {
+                $insideKind = [string](Get-RecordValue $all[$inside] 'kind')
+                if ($insideKind -eq 'restart_stability_sample' -or $insideKind -eq 'restart_stability_error') { continue }
+                if ($insideKind -match '^call_' -or $insideKind -match '^restart_(?!stability_)' -or
+                    $insideKind -match '^focus' -or $insideKind -match '^session' -or
+                    $insideKind -eq 'phase' -or $insideKind -eq 'observation_end' -or
+                    $insideKind -eq 'cleanup_failure') {
+                    [void]$stabilityProblems.Add("record '$insideKind' occurred during the diagnostic stability observation")
+                }
+            }
+        }
+
+        if ($null -ne $step -and $beginIndex -ge 0 -and $endIndex -ge 0) {
+            $stepStartId = 'restart-start-' + [int]$step
+            $acceptedStepStart = $null
+            foreach ($record in $restartStarts) {
+                if ([string]$record.id -ceq $stepStartId) { $acceptedStepStart = $record }
+            }
+            if ($null -ne $acceptedStepStart) {
+                [void]$stabilityProblems.Add("accepted $stepStartId contradicts the retained failed restart")
+            }
+            $rejectionBefore = $false
+            $rejectionInside = $false
+            foreach ($rejectionRecord in $restartRejectionRecords) {
+                if ([string]$rejectionRecord.id -cne $stepStartId) { continue }
+                if ([string]$rejectionRecord.kind -cne 'restart_start_rejected') { continue }
+                if ($rejectionRecord.index -lt $beginIndex) { $rejectionBefore = $true }
+                if ($rejectionRecord.index -gt $beginIndex -and $rejectionRecord.index -lt $endIndex) { $rejectionInside = $true }
+            }
+            if (-not $rejectionBefore) {
+                [void]$stabilityProblems.Add("$stepStartId has no restart_start_rejected record before the observation")
+            }
+            if ($rejectionInside) {
+                [void]$stabilityProblems.Add("$stepStartId was rejected again inside the diagnostic observation")
+            }
+        }
+
+        if ($endIndex -ge 0) {
+            $failureAfterEnd = $false
+            foreach ($failureRecord in $failureRecordIndexes) {
+                if ([string]$failureRecord.kind -ceq 'failure' -and $failureRecord.index -gt $endIndex) {
+                    $failureAfterEnd = $true
+                    break
+                }
+            }
+            if (-not $failureAfterEnd) {
+                [void]$stabilityProblems.Add('the stability observation did not retain a failure record after restart_stability_end')
+            }
+        }
+        if ($failureRecords -lt 1) {
+            [void]$stabilityProblems.Add('the stability observation did not retain a failure record')
+        }
+        if ($null -ne $sessionEndExit -and [int]$sessionEndExit -ne 3) {
+            [void]$stabilityProblems.Add("session_end exitCode=$sessionEndExit does not retain the failed trial (expected 3)")
+        }
+        if ($uninitReturned -ne $true) {
+            [void]$stabilityProblems.Add('the stability observation did not retain successful cleanup')
+        }
+        if ($null -eq $droppedRecords) {
+            [void]$stabilityProblems.Add('journal_end droppedRecords is missing; record loss cannot be verified')
+        } elseif ([int64]$droppedRecords -ne 0) {
+            [void]$stabilityProblems.Add("journal dropped records under the stability observation: $droppedRecords")
+        }
+
+        # Require the actual UnInit call evidence after the observation, not just
+        # the session_end boolean that claims cleanup happened.
+        if ($endIndex -ge 0) {
+            $uninitStartIndex = -1
+            $uninitEndIndex = -1
+            if ($callStartIndexById.ContainsKey('uninit')) { $uninitStartIndex = [int]$callStartIndexById['uninit'] }
+            if ($callEndIndexById.ContainsKey('uninit')) { $uninitEndIndex = [int]$callEndIndexById['uninit'] }
+            $uninitSummary = $null
+            foreach ($call in $callSummaries) {
+                if ([string]$call.id -ceq 'uninit') { $uninitSummary = $call }
+            }
+            if ($uninitEndIndex -le $endIndex) {
+                [void]$stabilityProblems.Add('no UnInit call_end was recorded after the stability observation')
+            } elseif ($uninitStartIndex -le $endIndex) {
+                [void]$stabilityProblems.Add('the UnInit call_start did not follow the stability observation')
+            } elseif ($uninitEndIndex -le $uninitStartIndex) {
+                [void]$stabilityProblems.Add('the UnInit call_end precedes its call_start')
+            } elseif ($null -eq $uninitSummary -or $null -ne $uninitSummary.exception -or
+                $null -ne $uninitSummary.nativeError) {
+                [void]$stabilityProblems.Add('the UnInit call did not complete error-free')
+            }
+        }
+
+        if ($stabilityProblems.Count -eq 0) {
+            if ($null -ne $endData -and [string](Get-RecordValue $endData 'reason') -ceq 'stability-confirmed') {
+                $stabilityResult = 'confirmed-failed-trial'
+                $stabilityConfirmedSamples = 3
+            } else {
+                $stabilityResult = 'unconfirmed-failed-trial'
+            }
+        } else {
+            $stabilityResult = 'invalid'
+        }
+        foreach ($stabilityProblem in $stabilityProblems) {
+            [void]$problems.Add('stability observation: ' + $stabilityProblem)
+        }
+    }
+
     $terminalComplete = ($sessionCount -eq 1 -and $sessionEndCount -eq 1 -and $journalEndCount -eq 1 -and
         $journalEndIndex -eq ($all.Length - 1) -and $sessionEndIndex -eq ($journalEndIndex - 1) -and $all.Length -gt 0)
     $truncated = ($journalEndCount -eq 0 -or $sessionEndCount -eq 0 -or
@@ -1516,6 +2223,12 @@ function Get-ProbeJournalStats {
         RestartPairs = $restartPairs
         RestartRejections = [string[]]$restartRejections.ToArray()
         CallbackPausedTransition = $restartPausedTransition
+        StabilityRecordCount = $stabilityRecordCount
+        StabilityResult = $stabilityResult
+        StabilitySampleCount = $stabilitySampleCount
+        StabilityConfirmedSamples = $stabilityConfirmedSamples
+        StabilityIdentity = $stabilityIdentity
+        StabilityProblems = [string[]]$stabilityProblems.ToArray()
         ParseErrors = [string[]]$parseErrors.ToArray()
         Problems = [string[]]$problems.ToArray()
         SettingsAdoption = 'unclassified; requires content and external presentation-trace review'

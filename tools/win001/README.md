@@ -85,6 +85,12 @@ download by roughly ten. There is no .NET runtime requirement on the gaming PC.
   record, and its session engine hash/trial/policy/HWND/PID match the run.
   `Get-ProbeJournalStats` is total (problems are data, not exceptions); see
   `Test-JournalReader.ps1` and `fixtures/journal/`.
+- A `restart_stability_*` sequence is diagnostic evidence only. It must retain
+  the original `restart_start_rejected`, failure record, exit 3 and `UnInit`,
+  contain three ordered same-identity samples at or above the minimum separation
+  inside the immutable 250 ms deadline, and report no drop or overlap. The
+  journal reader reports a confirmed sequence as `confirmed-failed-trial`, never
+  as a completed trial.
 
 ## PHASE4-S2 shadow-only harness
 

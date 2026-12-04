@@ -13,7 +13,10 @@ diagnostic restart-stop classification and strict reader fixtures, not executed 
 Windows; WIN-001-C10 adds a bounded diagnostic-only post-rejection observation
 and publishes complete/incremental packages from `48a1913` on `development`
 (delivery record `93849e3`; not executed on Windows; Windows telemetry delivery
-observations reported); PHASE4-S2 adds a shadow-only policy observer in `4a920f7`,
+observations reported); WIN-001-C11 supersedes C10's single-sample classifier with
+a bounded three-sample stability observation and corrects the journal reader for
+the reviewed identity/presence/tail/ordering/QPC/spacing/cleanup/state-machine
+findings, not executed on Windows; PHASE4-S2 adds a shadow-only policy observer in `4a920f7`,
 published with delivery record `f84e809` on `origin/development`, and a clean
 cross-published win-x64 application package, with no Windows/native execution;
 PHASE4-S2-HARNESS adds an auditable PowerShell 5.1 physical harness, deterministic
@@ -54,6 +57,17 @@ record:
 [C10 toolkit record](./reference/WIN001_TOOLKIT.md#win-001-c10-diagnostic-restart-focus-observation-2026-12-04).
 The C10 delivery owner has released tracked ownership. Windows behavior remains
 unverified; C9's local run informed the diagnostic only.
+
+**C11 supersession (2026-12-04).** C10's single-sample `restart_focus_*` producer
+is superseded and removed. C11 retains the same diagnostic contract (failed trial,
+original rejection, exit code 3, `UnInit` cleanup, no native call and no restart
+acceptance) but requires three consecutive observations of one verified
+engine-output identity inside one immutable 250 ms deadline. Historical C10
+journals and fixtures remain readable only as rejected/failed evidence. See
+[the C11 toolkit record](./reference/WIN001_TOOLKIT.md#win-001-c11-probe-stability-observation-and-reader-corrections-2026-12-04).
+Managed checks and a macOS cross-target build only; no Windows, `.NET` 10 runtime
+or Windows PowerShell 5.1 execution has occurred, so native behavior, settings
+adoption, capture continuity, output FPS and input latency remain unverified.
 
 ## PHASE4-S2 shadow-only source and package
 
