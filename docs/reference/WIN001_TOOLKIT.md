@@ -9,7 +9,8 @@ in the C3 matrix. Load: WIN-001 / Windows acceptance / packaging tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
 `testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
 implementation commit `907032a`; C3 implementation `6aeb690` and package source
-`f27a717` and package source `0dac301`; C4 implementation on top of `1aa260e`.
+`f27a717` and package source `0dac301`; C4 implementation on top of `1aa260e`;
+C5 implementation/package source `c08e3cd`.
 Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
@@ -486,6 +487,21 @@ matrix rerun. No Windows runtime actuation was performed for C5. The package now
 ships `step-marker-checks.exe`; `Test-Environment.ps1` verifies it and
 `Invoke-ManagedChecks.ps1` runs it as a required check, which gives the operator a
 direct Windows-hosted test of the simultaneous writer/reader path.
+
+Package built from clean worktree package-source commit `c08e3cd` on
+`development` (`dirty: false`). All 14 tools were republished from `c08e3cd`
+(this correction did not reuse prior binaries). Complete package: `278` files,
+80.1 MiB, ZIP `37,040,463` bytes, SHA-256
+`4a4a847428aaf3dada6411be9b81348ae1ecfaf6667815a136a8e8c282b6c61d`.
+Incremental update against the exact C4 package `f2a2d72`: `38` changed files
+plus update metadata (`40` included files, 43 ZIP entries), `1,360,385` bytes,
+SHA-256 `5f6740e7500308f4e7feda5f491d75775b5a1e184173e5d8560290f8e7e96f71`,
+with no `results/` paths. Extracting the update over a copy of the C4 base
+reproduced all `278` complete-package hashes (0 differences); all 15 packaged
+executables are PE32+ x86-64; no `Lossless.dll` or PDB is present. Staged in the
+shared builds directory as `win001-toolkit-c08e3cd.zip` and
+`win001-toolkit-update-c08e3cd.zip`; staged copies were SHA-256 verified and no
+existing package was overwritten.
 
 Next: apply the C5 update/complete package, run the graphics gate, and rerun the
 telemetry and policy matrices. A passing run must show exit `0` plus the

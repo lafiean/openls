@@ -1019,8 +1019,9 @@ the behavior they describe.
 ## WIN-001-C5 telemetry marker file sharing correction: 2026-12-04
 
 - Owner: Copilot SDK agent. Starting commit: `3e273c1` on `development`.
-  Implementation commit: recorded by the package-record commit that follows this
-  handoff. No `main` promotion, no production actuation, no force-push.
+  Implementation/package-source commit:
+  `c08e3cd92668ab9782d5d3d3117b369fc9ed3d7a`. No `main` promotion, no production
+  actuation, no force-push.
 - Scope: fix the Windows sharing violation that stopped telemetry/policy analysis
   while the workload still held its marker file open; handle incomplete trailing
   records; preserve fail-closed marker/eligibility semantics; add portable
@@ -1068,9 +1069,19 @@ the behavior they describe.
   26,501 samples, zero nulls and 284.7 s duration; the telemetry matrix result
   files and telemetry stderr were inspected. No raw evidence, hostnames, private
   paths, HWND/PID values or engine paths are committed.
-- Packages: built from the clean implementation commit recorded below; complete
-  and incremental hashes and staged archive names are in the package-record
-  commit and [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04).
+- Packages: built from clean worktree package-source commit `c08e3cd` on
+  `development` (`dirty: false`). All 14 tools were republished from this commit.
+  Complete package: `278` files, 80.1 MiB, ZIP `37,040,463` bytes, SHA-256
+  `4a4a847428aaf3dada6411be9b81348ae1ecfaf6667815a136a8e8c282b6c61d`.
+  Incremental update against exact C4 base `f2a2d72`: `38` changed files plus
+  metadata (`40` included files, 43 ZIP entries), `1,360,385` bytes, SHA-256
+  `5f6740e7500308f4e7feda5f491d75775b5a1e184173e5d8560290f8e7e96f71`, no
+  `results/` paths. Extracting the update over a copy of the C4 base reproduced
+  all 278 complete-package hashes (0 differences); all 15 executables are PE32+
+  x86-64; no `Lossless.dll` or PDB is packaged. Staged in the shared builds
+  directory as `win001-toolkit-c08e3cd.zip` and
+  `win001-toolkit-update-c08e3cd.zip`; staged copies were SHA-256 verified and no
+  existing archive was overwritten.
 - Limitations: macOS does not enforce Windows share modes, so the concurrent case
   validates snapshot/partial handling only. C5 has not run on Windows. A Windows
   rerun must produce exit `0` plus the analysis artifacts; automatic-only remains

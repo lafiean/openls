@@ -158,9 +158,14 @@ SHA-256 `9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`
 against base `907032a`. C4 package `f2a2d72`: complete ZIP SHA-256
 `631f643c7b94ea5937db7f2073368df1732c59c6122a418ddd2e482adc185e89` and update
 ZIP SHA-256 `5c0fe1c2cca7c453d773d25efb8995718d0f7874eff41024aefa03a8a8de6394`
-against exact base `0dac301` (274-file manifest reproduced, 0 differences). See
-[WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#win-001-c4-post-activation-focus-settlement-2026-12-04)
-and the [C4 handoff](../history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04);
+against exact base `0dac301` (274-file manifest reproduced, 0 differences). C5
+package `c08e3cd`: complete ZIP SHA-256
+`4a4a847428aaf3dada6411be9b81348ae1ecfaf6667815a136a8e8c282b6c61d` and update
+ZIP SHA-256 `5f6740e7500308f4e7feda5f491d75775b5a1e184173e5d8560290f8e7e96f71`
+against exact base `f2a2d72` (278-file manifest reproduced, 0 differences; 14
+tools including `step-marker-checks`). See
+[WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04)
+and the [C5 handoff](../history/PROGRESS_ARCHIVE.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04);
 package layout:
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#package).
 

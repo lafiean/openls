@@ -408,7 +408,12 @@ Checks: `37` new portable marker checks plus `153` telemetry, `1396` delivery,
 `6` present-summary Python cases. The concurrent writer/reader regression fails on
 Windows with the previous read-only share mode; on macOS the share mode is not
 enforced, so the same case there validates snapshot and partial-record handling
-only. Windows matrix reruns remain the coordinator's next gate. Package details:
+only. Windows matrix reruns remain the coordinator's next gate. Implementation/package
+source commit `c08e3cd`: complete package `278` files, ZIP SHA-256
+`4a4a847428aaf3dada6411be9b81348ae1ecfaf6667815a136a8e8c282b6c61d`; incremental
+update against exact C4 base `f2a2d72` SHA-256
+`5f6740e7500308f4e7feda5f491d75775b5a1e184173e5d8560290f8e7e96f71`. Package
+details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04);
 handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04).
