@@ -878,6 +878,10 @@ changed, so every win-x64 binary was republished
   `win001-toolkit-update-c9-27d186d.zip`; no existing archive was overwritten.
   An intermediate `12bfab0` build (before the post-call callback evidence
   correction in `27d186d`) was discarded, so exactly one C9 package is staged
+- package source commit `27d186d`; published delivery commit `b987e3c`. The only
+  difference between them is repository documentation (`docs/ACTIVE_TASKS.md`,
+  `docs/reference/WIN001_TOOLKIT.md`), neither of which is packaged, so the
+  packaged tree is identical
 
 ### Limitations and next action
 

@@ -59,7 +59,9 @@ update against exact base `598f3b9`, `50` files, SHA-256
 `b071006f8bb421d957c740080bf20a0b35bffc78ac35e3f3e83473a88009779d` (overlay
 reproduced all `313` manifest hashes); staged uniquely as
 `win001-toolkit-c9-27d186d` on the shared builds volume (the earlier `12bfab0`
-package was superseded within the task). No production
+package was superseded within the task). Package source is `27d186d`; the
+published delivery commit is the documentation-only successor, and the packaged
+tree is identical because only repository docs changed. No production
 `openls/*`, controller, ABI, capture, telemetry, policy, manifest or watchdog code
 changed; no bypass or DXGI trial was added; C9 has not run on Windows, so restart
 capability, teardown completion, adoption, continuity, output FPS and latency
