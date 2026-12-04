@@ -19,7 +19,7 @@ cross-published win-x64 application package, with no Windows/native execution;
 PHASE4-S2-HARNESS adds an auditable PowerShell 5.1 physical harness, deterministic
 shadow-log fixtures, explicit `--no-auto-fg --fg-shadow` scenarios and the
 self-contained package identity gate, not executed on Windows; its acceptance was
-corrected at `f80e8fa` to require ordered post-activation terminals, the default
+corrected at `0982f66` to require ordered post-activation terminals, the default
 20s dwell, a workload-live manual stop and changed-epoch stop evidence);
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
@@ -92,7 +92,7 @@ writer and delivered implementation `5766a8e` (delivery record `76a01c5`). It ad
 (synthetic stdout fixtures) and three workload configs with marked hold segments.
 Windows execution remains the coordinator/operator gate.
 
-**Acceptance correction (2026-12-04, content commit `f80e8fa` from `21d9cef`).**
+**Acceptance correction (2026-12-04, content commit `0982f66` from `21d9cef`).**
 An independent source-based review found that the original 25/25/30 s timelines,
 10 s observation and any-`fg-shadow`-line gate could not establish a terminal
 `requestedOutputFps=60.0` decision after the default 20 s dwell, and that the
@@ -105,9 +105,10 @@ correction:
 - anchors all evidence by log index: the activation callback must be new, decisions
   must follow the activation-request line (not merely the callback line, so a
   concurrent evaluation between the native target change and the `[cb]` log is not
-  discarded), the stop callback must follow the stop request, and the
-  `Stopped/UserStopped` decision must have a changed epoch with no later Running
-  decision or activation callback;
+  discarded), no workload-targeted Paused/Stopped decision may interrupt the
+  active interval before the stop request, the stop callback must follow the stop
+  request, and the `Stopped/UserStopped` decision must have a changed epoch with no
+  later Running decision or activation callback;
 - requires ordered scenario terminals: stable45 `Generating/Generating` at
   `requestedOutputFps=60.0` at least 20 s after activation; stable60
   `Bypassed/NativeSufficient` with `none`; drop/recovery baseline
@@ -129,18 +130,18 @@ correction:
 Deterministic checks are `Passed: 36; failed: 0` on the build host (PowerShell
 7.7.0 parser/fixture/manifest/provenance). The standalone stage is
 `artifacts/phase4-s2-selfcontained/harness/`: 277 manifest files, manifest sidecar
-SHA-256 `22ec096c53e994085fd1d7ef280b35555e223bdda829d67dfa1a9a957f9d6e89`.
-Archive `phase4-s2-shadow-harness-f80e8fa.zip` has SHA-256
-`256bac24ad86e43b1f78dc2742c0502cd691b8b42a4f01fd68e6041c753a2c3b`; it is staged
+SHA-256 `db0eee669dc5022ae35e6b24cfc9a3c753a5a32d4798c521b6552b4c1b59e995`.
+Archive `phase4-s2-shadow-harness-0982f66.zip` has SHA-256
+`b1baf4e8edf4700f8a42d435cc0e13a26ae9a1a7e770df5cc22822c8b5aa7af5`; it is staged
 uniquely in the shared builds area as
-`phase4-s2-shadow-harness-f80e8fa.zip` with the archive and its 277-file
+`phase4-s2-shadow-harness-0982f66.zip` with the archive and its 277-file
 manifest/sidecar verified by `shasum -a 256 -c` and the deterministic checks
-rerun from the staged copy. The prior `7a1522a` staging is superseded. The empty
-`phase4-s2-shadow-harness-7a1522a` directory from that staging could not be
-removed because the mount reported `Resource busy`; it contains only an
-`INCOMPLETE-DO-NOT-USE.txt` marker.
+rerun from the staged copy. The earlier `7a1522a` and intermediate `f80e8fa`
+staging are superseded. The empty `phase4-s2-shadow-harness-7a1522a` directory
+from that staging could not be removed because the mount reported
+`Resource busy`; it contains only an `INCOMPLETE-DO-NOT-USE.txt` marker.
 
-Published on `origin/development`: content commit `f80e8fa`, with the
+Published on `origin/development`: content commit `0982f66`, with the
 documentation delivery `1d11c70` and the final identity corrections in the
 following docs commit. These are build-host checks; no Windows execution, native
 adoption, capture continuity, output-rate or input-latency result is claimed. Graceful shutdown is

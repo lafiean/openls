@@ -1245,7 +1245,7 @@ binaries or private results. Exact delivery commit/package metadata are recorded
 
 Task start: `development` at `bae5563` (sole tracked writer); implementation
 `5766a8e`, delivery record `76a01c5`. Acceptance correction content commit
-`f80e8fa` from `21d9cef`. This delivery adds an independently reviewable
+`0982f66` from `21d9cef`. This delivery adds an independently reviewable
 PowerShell 5.1 physical harness for the self-contained `4a920f7` application
 package. It is a source deliverable only: Windows execution is the
 coordinator/operator gate, and no native adoption, capture continuity, output-FPS
@@ -1261,8 +1261,8 @@ transfer and must be preserved.
 Deliverables:
 
 - `tools/win001/scripts/Test-ShadowPolicy.ps1` — physical harness with ordered
-  terminal acceptance, an activation-request decision anchor and a workload-live
-  manual stop.
+  terminal acceptance, an activation-request decision anchor, an interruption
+  gate and a workload-live manual stop.
 - `tools/win001/scripts/ShadowHarnessCommon.ps1` — pure shadow-log parser,
   ordered evidence/stop gates, explicit-argument builder, `--fps-line` parser and
   package-identity checks.
@@ -1324,15 +1324,15 @@ the harness normally records forced termination after manual stop as cleanup
 instead of claiming a clean shutdown. Keep every run directory, including
 failures. Standalone stage: `artifacts/phase4-s2-selfcontained/harness/` (277
 manifest files; sidecar SHA-256
-`22ec096c53e994085fd1d7ef280b35555e223bdda829d67dfa1a9a957f9d6e89`). Archive
-`phase4-s2-shadow-harness-f80e8fa.zip` SHA-256
-`256bac24ad86e43b1f78dc2742c0502cd691b8b42a4f01fd68e6041c753a2c3b` is staged
-uniquely in the shared builds area as `phase4-s2-shadow-harness-f80e8fa.zip`;
+`db0eee669dc5022ae35e6b24cfc9a3c753a5a32d4798c521b6552b4c1b59e995`). Archive
+`phase4-s2-shadow-harness-0982f66.zip` SHA-256
+`b1baf4e8edf4700f8a42d435cc0e13a26ae9a1a7e770df5cc22822c8b5aa7af5` is staged
+uniquely in the shared builds area as `phase4-s2-shadow-harness-0982f66.zip`;
 the 277-file manifest and sidecar and the deterministic checks were re-verified
-from the staged copy. The prior `7a1522a` staging is superseded. The empty
-`phase4-s2-shadow-harness-7a1522a` directory from that staging could not be
-removed because the mount reported `Resource busy`; it contains only
-`INCOMPLETE-DO-NOT-USE.txt`. Next owner:
+from the staged copy. The earlier `7a1522a` and intermediate `f80e8fa` staging
+are superseded. The empty `phase4-s2-shadow-harness-7a1522a` directory from that
+staging could not be removed because the mount reported `Resource busy`; it
+contains only `INCOMPLETE-DO-NOT-USE.txt`. Next owner:
 coordinator/operator on Windows PowerShell 5.1.
 
 ## Remaining limitations

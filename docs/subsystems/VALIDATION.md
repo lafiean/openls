@@ -177,7 +177,7 @@ diagnostic overhead, not a production budget.
 
 PHASE4-S2-HARNESS adds a physical shadow-mode launcher and `36/36` deterministic
 parser/fixture/manifest/provenance checks on the build host (content correction
-`f80e8fa`). It fixes the explicit `--dll`, `--capture wgc`, `--no-auto-fg`,
+`0982f66`). It fixes the explicit `--dll`, `--capture wgc`, `--no-auto-fg`,
 `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25`, `--fg-band 5` and
 `--fps-line 1000` invocation, and gates the self-contained `4a920f7` package at
 `197/197` manifest files plus workload foreground/PID, startup markers and
