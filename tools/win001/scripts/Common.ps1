@@ -167,7 +167,10 @@ function Test-WindowsAppsAliasPath([string]$Path) {
 }
 
 function Get-PythonCommand {
-    foreach ($name in @('python.exe', 'python3.exe')) {
+    # Windows uses executables and must reject the Microsoft Store alias. Build-host
+    # checks on macOS/Linux keep using their normal python3/python commands.
+    $names = if ($env:OS -eq 'Windows_NT') { @('python.exe', 'python3.exe') } else { @('python3', 'python') }
+    foreach ($name in $names) {
         $candidate = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue
         if ($candidate -and -not (Test-WindowsAppsAliasPath $candidate.Source)) {
             return [pscustomobject]@{ File = $candidate.Source; Prefix = @() }
@@ -504,15 +507,20 @@ function Get-PowerPlanName {
 
 function Ensure-NativeHelpers {
     if ('Win001.Native' -as [type]) { return }
-    Add-Type -Namespace Win001 -Name Native -MemberDefinition @'
+    # This is a complete namespace/class compilation unit, not a member list.
+    # -MemberDefinition would wrap it in another class and fail to compile.
+    Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class Native {
-    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int command);
-    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
+namespace Win001 {
+    public static class Native {
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int command);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+    }
 }
 '@
 }

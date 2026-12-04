@@ -32,15 +32,20 @@ $Bypass = @('-NoProfile','-ExecutionPolicy','Bypass','-File')
 Rules:
 
 - Keep the workload window visible and foreground during native probes. Do not
-  click the console.
-- A failed baseline blocks settings-change trials.
+  click the console. The default strict focus policy accepts only the exact target;
+  review the structured `focus` record before retrying with
+  `-FocusPolicy engine-output`.
+- A failed baseline blocks settings-change trials for the same capture API, engine
+  hash and focus policy.
 - No script modifies the engine, system graphics settings or security settings.
 - Results go to `results\<timestamp>-<experiment>\`. Keep failures.
 
 Next, after reviewing the baseline evidence:
 
 ```powershell
-& $PS @Bypass .\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1
+& $PS @Bypass .\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1 -FocusPolicy strict
+# After reviewing the focus evidence, the opt-in policy may be used:
+# & $PS @Bypass .\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1 -FocusPolicy engine-output
 & $PS @Bypass .\scripts\Test-TelemetryLatency.ps1 -Repetitions 5
 & $PS @Bypass .\scripts\Test-FpsDropRecovery.ps1 -Repetitions 3
 & $PS @Bypass .\scripts\Test-Overhead.ps1

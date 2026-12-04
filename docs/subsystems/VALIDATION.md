@@ -52,8 +52,9 @@ If only a newer runtime is installed, prefix check runs with
 10.0.15 and is not a reproduction.
 
 Recorded counts (branch-specific, not additive): Phase 1 `54` config/scenario +
-`9` Python; Phase 2 `126`; age fix `150`; low-latency `150` + `1358`; Phase 3
-`4449` policy + `153` telemetry. INT-001 reproduced `150` telemetry + `1358`
+`9` Python; WIN-001-C3 extends the probe to `77` configuration/scenario and
+focus/ownership/status checks; Phase 2 `126`; age fix `150`; low-latency `150` +
+`1358`; Phase 3 `4449` policy + `153` telemetry. INT-001 reproduced `150` telemetry + `1358`
 delivery on the retired `integration/telemetry-controller` (content now on
 `development`) and built/published the frontend,
 probe, telemetry-latency and telemetry-perf projects. INT-002 merged Phase 3 onto
@@ -80,7 +81,7 @@ dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-containe
 dotnet publish experiments/telemetry-latency -c Release -r win-x64 --self-contained false -o experiments/telemetry-latency/bin/win-x64
 ```
 
-### WIN-001 toolkit (C2 corrected; Windows execution of the corrected workload pending)
+### WIN-001 toolkit (C3 probe correction; C2 graphics smoke and C1 launchers verified on Windows)
 
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md) packages a controlled DXGI
 workload, native/telemetry/policy launchers and a self-contained Windows x64 tool
@@ -96,11 +97,14 @@ python3 tools/win001/package.py --force --validation artifacts/win001-build-vali
 
 The C2 workload checks are `102` assertions: `48` timeline/config plus `54`
 DXGI/D3D contract regressions (descriptor validation, writable-buffer rule,
-HRESULT/feature-level names, struct layout and verified vtable slots). The launcher
-regression is `37` checks on PowerShell 7.7 and includes the WindowsApps Python
-alias filter, Steam path composition and unittest-stderr handling. PowerShell 5.1
-compatibility analysis reports no findings. Before any Windows experiment, run the
-standalone graphics gate:
+HRESULT/feature-level names, struct layout and verified vtable slots). WIN-001-C3
+adds `23` deterministic native-probe focus/ownership/status checks for `77` probe
+checks total. The launcher regression is `37` checks: it passed on Windows with the
+`Get-PythonCommand` patch and on the macOS build host, and includes the WindowsApps
+Python alias filter, Steam path composition and unittest-stderr handling. The C3
+`Ensure-NativeHelpers` source-compilation patch was verified on Windows by the
+operator. PowerShell 5.1 compatibility analysis reports no findings. Before any
+Windows experiment, run the standalone graphics gate:
 
 ```powershell
 .\tools\presentation-workload.exe --graphics-smoke --seconds 3
@@ -119,9 +123,17 @@ evidence, stop only owned PIDs, require a passing native baseline before
 settings-change trials, and never modify the engine, system graphics settings or
 security configuration. `package.py --base-package <prior> --update-zip <out>`
 writes an incremental update with only changed files and no `results/` tree. The
-C1 launchers did run on Windows; the corrected C2 workload has not. D3D
-presentation, ETW delivery, native trials and GPU/input-latency behavior remain
-pending.
+C1 launchers passed on Windows, and the C2 graphics smoke later passed there
+(D3D11 `FLIP_DISCARD`, 180 frames/3 s, 60 FPS). The C3 probe and the new
+`-FocusPolicy` launcher wiring have not run on Windows; the two local PowerShell
+patches were separately verified there by the operator. The C2 native baseline
+reached an active callback and then failed the fail-closed foreground guard; C3
+instruments that predicate and offers an opt-in `-FocusPolicy engine-output`
+path. Settings-change trials remain blocked until a baseline passes for the same
+policy. ETW delivery has reported Windows
+observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
+but native settings adoption, capture continuity and input latency remain
+unverified.
 
 ## Windows handoff and evidence checklist
 
@@ -143,7 +155,10 @@ Required gates:
    FG off/on and multiplier one separately; determine resource recreation and
    asynchronous behavior; record what can be observed/acknowledged. Run WGC and
    DXGI separately. A call return, active status, or continuous presents do not
-   prove capture-resource preservation.
+   prove capture-resource preservation. Run the strict baseline diagnostic first;
+   only use `-FocusPolicy engine-output` after reviewing the structured `focus`
+   record and confirming the engine-host window identity. Keep the baseline gate
+   keyed by capture API, engine hash, policy and freshness window.
 2. **Telemetry attribution/clock.** Verify provider GUID, event ID/version,
    keyword, raw-QPC units/frequency/epoch, one count per present start, and
    observer agreement. Exclude stop events and unrelated same-ID providers.

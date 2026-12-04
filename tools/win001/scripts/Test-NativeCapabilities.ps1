@@ -7,6 +7,7 @@ param(
     [double]$BaselineSeconds = 10,
     [double]$HoldSeconds = 10,
     [double]$DelaySeconds = 8,
+    [ValidateSet('strict', 'engine-output')][string]$FocusPolicy = 'strict',
     [switch]$SkipBaseline
 )
 
@@ -46,9 +47,13 @@ foreach ($api in $captures) {
         if ($baselineGate) {
             $gateSha = $null
             $gateAt = $null
+            $gatePolicy = 'strict'
             if ($baselineGate.PSObject.Properties['engineSha256']) { $gateSha = $baselineGate.engineSha256 }
             if ($baselineGate.PSObject.Properties['atUtc']) { $gateAt = $baselineGate.atUtc }
-            if ($gateSha -eq $engine.Sha256 -and $gateAt) {
+            if ($baselineGate.PSObject.Properties['focusPolicy'] -and $baselineGate.focusPolicy) {
+                $gatePolicy = [string]$baselineGate.focusPolicy
+            }
+            if ($gateSha -eq $engine.Sha256 -and $gatePolicy -eq $FocusPolicy -and $gateAt) {
                 try {
                     $age = (Get-Date).ToUniversalTime() - ([datetime]::Parse($gateAt)).ToUniversalTime()
                     $fresh = ($age.TotalHours -le 24)
@@ -58,7 +63,8 @@ foreach ($api in $captures) {
         if (-not $fresh) {
             Write-Note "No fresh successful $api baseline. Running the baseline gate now ..."
             & (Join-Path $PSScriptRoot 'Test-NativeBaseline.ps1') -Capture $api -EnginePath $EnginePath `
-                -BaselineSeconds $BaselineSeconds -HoldSeconds $HoldSeconds -DelaySeconds $DelaySeconds
+                -BaselineSeconds $BaselineSeconds -HoldSeconds $HoldSeconds -DelaySeconds $DelaySeconds `
+                -FocusPolicy $FocusPolicy
             if ($LASTEXITCODE -ne 0) {
                 Write-Fail "Baseline failed for $api. Settings-change trials are not run."
                 $failed = $true
@@ -98,6 +104,7 @@ foreach ($api in $captures) {
                     '--baseline-seconds', $BaselineSeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
                     '--hold-seconds', $HoldSeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
                     '--delay-seconds', $DelaySeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
+                    '--focus-policy', $FocusPolicy,
                     '--timeout-seconds', '180'
                 )
                 Write-Note "Trial $trial (rep $rep): probe running; keep the workload window focused ..."
@@ -122,6 +129,7 @@ foreach ($api in $captures) {
                         kind = 'native-capability-trial'
                         capture = $api
                         trial = $trial
+                        focusPolicy = $FocusPolicy
                         repetition = $rep
                         ok = $ok
                         probeExit = $probe.ExitCode
@@ -151,6 +159,7 @@ foreach ($api in $captures) {
         schema = 1
         kind = 'native-capability-session'
         capture = $api
+        focusPolicy = $FocusPolicy
         engine = $engine
         atUtc = (Get-Date).ToUniversalTime().ToString('o')
         trials = @($trialResults)

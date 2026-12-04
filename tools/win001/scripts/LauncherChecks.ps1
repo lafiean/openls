@@ -190,8 +190,8 @@ switch ($mode) {
     }
     Assert-True 'Timeout: owned process cleaned up' (-not $stillRunning) "pid=$($timeout.ProcessId)"
 
-    $python3 = Get-Command python3 -CommandType Application -ErrorAction SilentlyContinue
-    if ($python3) {
+    $python = Get-PythonCommand
+    if ($python) {
         $pythonTests = Join-Path $WorkDirectory 'python tests'
         New-Item -ItemType Directory -Path $pythonTests -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $pythonTests 'test_stderr.py') -Encoding UTF8 -Value @'
@@ -205,7 +205,7 @@ class StderrCase(unittest.TestCase):
         self.assertTrue(True)
 '@
         $pythonLog = Join-Path $WorkDirectory 'python-unittest'
-        $pythonResult = Invoke-PythonUnittest -Python ([pscustomobject]@{ File = $python3.Source; Prefix = @() }) `
+        $pythonResult = Invoke-PythonUnittest -Python $python `
             -ScriptRoot $pythonTests -LogBase $pythonLog
         $pythonStdout = if (Test-Path -LiteralPath $pythonResult.StdOut -PathType Leaf) {
             Get-Content -Raw -LiteralPath $pythonResult.StdOut
@@ -220,7 +220,7 @@ class StderrCase(unittest.TestCase):
         Assert-True 'Python unittest: program stdout captured separately' ($pythonStdout -match 'PY-STDOUT-MARKER' -and
             $pythonStdout -notmatch 'PY-STDERR-MARKER')
     } else {
-        Add-Check 'Python unittest stderr regression' $false 'python3 was not available'
+        Add-Check 'Python unittest stderr regression' $false 'No usable Python command was found'
     }
 
     $result = [pscustomobject]@{

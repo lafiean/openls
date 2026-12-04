@@ -10,10 +10,39 @@ namespace NativeFgProbe;
 internal static class Program
 {
     [DllImport("user32.dll")] private static extern bool IsWindow(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flags);
+    private const uint GaRoot = 2;
+    private const uint GaRootOwner = 3;
     private sealed record Status(int Value, nint Hwnd, int Error, long Qpc);
     private static Status? status;
     // Root until process exit, including late callbacks after UnInit. No library unload.
     private static Native.StatusListener? callback;
+
+    private static WindowObservation ObserveWindow(nint hwnd)
+    {
+        if (hwnd == 0 || !IsWindow(hwnd)) return WindowObservation.Missing((long)hwnd);
+        return new WindowObservation((long)hwnd, Native.WindowPid(hwnd), true, IsWindowVisible(hwnd),
+            (long)GetAncestor(hwnd, GaRoot), (long)GetAncestor(hwnd, GaRootOwner), Native.WinClass(hwnd));
+    }
+
+    // Runs on the native owner only. Drains query error information before the next
+    // native call so it is attributed to this observation, not to a later operation.
+    private static (nint Hwnd, string? Error) QueryEngineForegroundOnCurrentThread()
+    {
+        try
+        {
+            nint hwnd = Native.GetForegroundWindowEx();
+            return (hwnd, Native.LastNativeError());
+        }
+        catch (Exception ex) { return (0, ex.GetType().Name + ": " + ex.Message); }
+    }
+
+    private static object WindowData(WindowObservation window) => new
+    {
+        hwnd = window.Hwnd, pid = window.Pid, isWindow = window.IsWindow, isVisible = window.IsVisible,
+        rootHwnd = window.RootHwnd, rootOwnerHwnd = window.RootOwnerHwnd, className = window.ClassName
+    };
 
     public static int Main(string[] args)
     {
@@ -23,8 +52,9 @@ internal static class Program
                 "--capture wgc|dxgi --trial " + string.Join('|', Options.Trials) + " --output NEW.jsonl\n" +
                 "Optional: --target-a 144 --target-b 120 --multiplier-a 2 --multiplier-b 3 --delay-seconds 5 " +
                 "--baseline-seconds 10 --hold-seconds 10 --timeout-seconds 180 --gpu 0 --display 0 " +
-                "--scale 1.5 --scaling-type off|ls1 --sync 1 --gsync true|false\n" +
-                "Numeric bounds are diagnostic guardrails, not verified native ranges. Read README.md before testing.");
+                "--scale 1.5 --scaling-type off|ls1 --sync 1 --gsync true|false --focus-policy strict|engine-output\n" +
+                "Numeric bounds are diagnostic guardrails, not verified native ranges. Read README.md before testing. " +
+                "The default strict focus policy rejects every foreground window except the target.");
             return 0;
         }
         try
@@ -116,16 +146,74 @@ internal static class Program
         int result = 3;
         var trial = Trial.Create(o);
 
-        void Target(bool requireActive)
+        string? lastFocusSignature = null;
+
+        (nint Hwnd, string? Error) EngineForeground()
+        {
+            if (core is null) return (0, "core thread not started");
+            try
+            {
+                // Re-entrant Invoke runs inline on the native owner; this guard is also
+                // evaluated inside an ApplySettings dispatch and must not deadlock.
+                return core.IsCoreThread
+                    ? QueryEngineForegroundOnCurrentThread()
+                    : core.Invoke(QueryEngineForegroundOnCurrentThread);
+            }
+            catch (Exception ex) { return (0, ex.GetType().Name + ": " + ex.Message); }
+        }
+
+        FocusObservation ObserveFocus(bool includeEngine)
+        {
+            nint foreground = Native.GetForegroundWindow();
+            WindowObservation? engine = null;
+            string? engineError = null;
+            if (includeEngine && foreground != o.Hwnd)
+            {
+                var (hwnd, error) = EngineForeground();
+                engine = ObserveWindow(hwnd);
+                engineError = error;
+            }
+            var s = Volatile.Read(ref status);
+            CallbackObservation callback = s is null
+                ? new CallbackObservation(null, null, 0, -1)
+                : new CallbackObservation(s.Value, s.Error, s.Hwnd.ToInt64(),
+                    (long)Stopwatch.GetElapsedTime(s.Qpc).TotalMilliseconds);
+            return new FocusObservation(o.Pid, Environment.ProcessId, (long)Native.GetConsoleWindow(),
+                ObserveWindow(o.Hwnd), ObserveWindow(foreground), engine, engineError, callback);
+        }
+
+        void Guard(FocusRequirement requirement, bool includeEngine)
         {
             log.Check();
             if (stopped.WaitOne(0)) throw new OperationCanceledException();
-            var s = Volatile.Read(ref status);
-            if (!IsWindow(o.Hwnd) || Native.WindowPid(o.Hwnd) != o.Pid)
-                throw new InvalidOperationException("Target closed or HWND/PID ownership changed; aborting without reactivation.");
-            if (requireActive && (Native.GetForegroundWindow() != o.Hwnd || s is not { Value: 2, Error: 0 } || s.Hwnd != o.Hwnd))
-                throw new InvalidOperationException("Target is no longer foreground/active or callback reported an error; aborting.");
+            FocusObservation observation = ObserveFocus(includeEngine);
+            FocusDecision decision = FocusGuard.Evaluate(observation, requirement, o.AllowEngineOutput);
+            if (!decision.Allowed || decision.Signature != lastFocusSignature)
+            {
+                log.Add("focus", new
+                {
+                    requirement = requirement.ToString(), policy = o.FocusPolicy,
+                    verdict = decision.Allowed ? "allow" : "deny", code = decision.Code,
+                    foregroundKind = decision.ForegroundKind, detail = decision.Detail,
+                    target = WindowData(observation.Target), foreground = WindowData(observation.Foreground),
+                    engineForeground = observation.EngineForeground is null
+                        ? null : WindowData(observation.EngineForeground),
+                    engineError = observation.EngineError,
+                    callback = new
+                    {
+                        status = observation.Callback.Status, error = observation.Callback.Error,
+                        hwnd = observation.Callback.Hwnd, ageMs = observation.Callback.AgeMilliseconds
+                    },
+                    probePid = observation.ProbePid, consoleHwnd = observation.ConsoleHwnd
+                });
+                lastFocusSignature = decision.Signature;
+            }
+            if (stopped.WaitOne(0)) throw new OperationCanceledException();
+            if (!decision.Allowed) throw new InvalidOperationException(decision.Detail + " See journal focus record.");
         }
+
+        void Target(bool requireActive) =>
+            Guard(requireActive ? FocusRequirement.ActiveTarget : FocusRequirement.OwnershipOnly, requireActive);
 
         void Wait(double seconds, bool active)
         {
@@ -143,10 +231,11 @@ internal static class Program
             log.Add("call_request", new { id, name, requested, arguments });
             return core!.Invoke(() =>
             {
+                // Clear any pre-existing thread-local information before the focus guard,
+                // so a guard query can never be attributed to this operation.
+                string? priorError = Native.LastNativeError();
                 if (!cleanup && stopped.WaitOne(0)) throw new OperationCanceledException();
                 if (name == "ApplySettings" && !id.StartsWith("restart-")) Target(id != "initial");
-                // Clear any pre-existing thread-local information to avoid attributing it to this operation.
-                string? priorError = Native.LastNativeError();
                 long started = Stopwatch.GetTimestamp();
                 log.Add("call_start", new { id, name, requested, started, priorError, arguments });
                 object? returned = null;
@@ -182,7 +271,7 @@ internal static class Program
             log.Add("session", new { schema = 1, frequency = Stopwatch.Frequency, outputPid = Environment.ProcessId,
                 sourcePid = o.Pid, hwnd = o.Hwnd.ToInt64(), engineSha256 = engineHash, version.FileVersion, version.ProductVersion,
                 probeSha256 = assemblyHash, os = RuntimeInformation.OSDescription, runtime = RuntimeInformation.FrameworkDescription,
-                o.Capture, o.Trial, o.DelaySeconds, o.BaselineSeconds, o.HoldSeconds,
+                o.Capture, o.Trial, o.FocusPolicy, o.DelaySeconds, o.BaselineSeconds, o.HoldSeconds,
                 initial = trial.Initial.Arguments(o), changed = trial.Changed.Arguments(o),
                 settingsAdoption = "unverified", internalCaptureContinuity = "unobservable via declared ABI" });
             nint module = Native.LoadCore(o.Dll);
@@ -210,7 +299,8 @@ internal static class Program
             log.Add("focus_delay", new { seconds = o.DelaySeconds });
             Console.WriteLine($"Probe PID {Environment.ProcessId}; focus target now. Trial {o.Trial}; Ctrl+C stops.");
             Wait(o.DelaySeconds, false);
-            if (Native.GetForegroundWindow() != o.Hwnd) throw new InvalidOperationException("Focus the exact target before activation.");
+            // The engine has not been activated yet, so only the exact target is accepted.
+            Guard(FocusRequirement.TargetForeground, includeEngine: false);
             Apply("initial", trial.Initial);
             // Drop Init status; an active callback from this activation is required.
             Volatile.Write(ref status, null);

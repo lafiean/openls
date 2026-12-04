@@ -21,8 +21,8 @@ cross-subsystem rows it triggers.
 If a Tier 1 summary and Tier 2 reference disagree, the reference at its stated
 commit wins. The Phase 2, delivery and Phase 3 runbooks are now in Tier 2 with
 their branch provenance. The WIN-001 Windows toolkit (workload, launchers and
-package) is documented in Tier 2; its C1 launchers ran on Windows and its C2
-workload correction is delivered but not yet executed on Windows. Phase 3 is
+package) is documented in Tier 2; its C1 launchers and C2 graphics smoke ran on
+Windows, and C3 instruments the native probe foreground guard. Phase 3 is
 integrated on `development` (INT-002) — the branch is the consolidated active
 implementation, not merged to main; the runbook records its
 pre-reconciliation contract and [POLICY](./subsystems/POLICY.md) records the

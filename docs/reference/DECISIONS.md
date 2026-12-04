@@ -208,6 +208,29 @@ wiring):**
   not a fast-telemetry mode; the 100 ms provisional tolerance and 1.25 s holdback
   stay independent.
 
+## Native probe foreground policy: 2026-12-04
+
+**D-040 (diagnostic probe only; no production wiring):** keep the native-probe
+focus guard fail-closed by default and make engine-output acceptance an explicit,
+provisional opt-in.
+
+- The C2-package WGC baseline reached `status=2 error=0` for the correct target
+  after `Activate`, then failed because Win32 foreground was no longer the target.
+  The engine-output-window hypothesis is not confirmed.
+- The probe records the exact ownership, Win32 foreground, engine
+  `GetForegroundWindowEx` (native STA) and callback facts before deciding.
+- `strict` accepts only the target HWND and is the default. Target closure,
+  ownership changes, callback errors/non-active states, cancellation and watchdog
+  termination remain fatal.
+- `engine-output` accepts only a visible, top-level, engine-host (probe PID) window
+  that is not the console and is confirmed by the engine as either the foreground
+  HWND or the source target. Unrelated applications and target-PID siblings are
+  rejected. This policy is provisional and does not prove settings adoption or
+  capture continuity.
+- No settings-change trial runs until the baseline passes for the same capture
+  API, engine hash, focus policy and freshness window. The production tolerance
+  and automation behavior are unchanged.
+
 ## Delivery latency decisions
 
 Delivery decisions (2026-12-02, `development/low-latency-telemetry`):

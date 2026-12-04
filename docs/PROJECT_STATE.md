@@ -1,9 +1,9 @@
 # Project state
 
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
-2026-12-03 (repository consolidated to `main` + `development`; WIN-001-C1
-launchers verified on Windows; WIN-001-C2 DXGI workload runtime correction
-delivered; corrected workload not yet executed on Windows). Load: always (Tier 0).
+2026-12-04 (WIN-001-C2 graphics smoke passed on Windows; WIN-001-C3 native probe
+foreground correction delivered; native baseline still blocked by the fail-closed
+focus guard; Windows telemetry delivery observations reported). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -80,7 +80,9 @@ Windows run then failed in the controlled workload at
 `IDXGISwapChain.GetBuffer(1)` (`DXGI_ERROR_INVALID_CALL`) before any telemetry was
 collected. WIN-001-C2 corrects the D3D11 FLIP_DISCARD buffer strategy, the context
 vtable indices, diagnostics and discovery scripts, and adds a standalone graphics
-smoke test. The corrected workload has not yet run on Windows. Counts are
+smoke test. The corrected workload and graphics smoke then passed on Windows; the
+first native baseline reached an active callback and stopped at the probe's
+fail-closed foreground guard, which WIN-001-C3 now instruments. Counts are
 branch-specific, not combined results; see
 [VALIDATION](./subsystems/VALIDATION.md).
 
@@ -110,9 +112,10 @@ index used the wrong slot. C2 now uses one buffer-0 view re-bound after each
 Present, centralizes verified vtable/contract definitions, adds adapter/feature
 level/`GetDesc1`/HRESULT diagnostics, and adds `--graphics-smoke`. It also fixes
 Python-alias, unittest-stderr and Steam-registry discovery and adds full and
-incremental packages. The corrected workload has **not** run on Windows; the next
-gate is `presentation-workload.exe --graphics-smoke --seconds 3` requiring
-`GRAPHICS_SMOKE=PASS`, then telemetry baselines. Details:
+incremental packages. *Dated correction (2026-12-04):* the corrected workload then
+passed the Windows graphics gate (`GRAPHICS_SMOKE=PASS`: D3D11 `FLIP_DISCARD`,
+180 frames/3 s, 60 FPS), and the first native WGC baseline reached an active
+callback before failing the probe's fail-closed foreground guard. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
 
 ### Development phases and reported checks
@@ -262,8 +265,50 @@ analysis with no findings. Full package (274 files) SHA-256
 update (18 entries, 258,559 bytes) SHA-256
 `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd` against base
 `ca3ae2f`. Production wiring, policy, telemetry algorithm and native ABI were not
-changed. The corrected workload has not executed on Windows; graphics smoke and the
-telemetry/native gates remain.
+changed. *Dated correction (2026-12-04):* the graphics smoke and first WGC native
+baseline executed on Windows; see the C3 section below. Native settings/adoption
+and capture-continuity gates remain.
+
+## WIN-001-C3 native probe foreground correction: 2026-12-04
+
+Operator-reported Windows runtime evidence now exists beyond packaging. The C2
+graphics smoke passed (RX 6700 XT, D3D11 `FLIP_DISCARD`, 180 frames/3 s, 60 FPS,
+engine DLL `3.2.2.0`). The first corrected WGC baseline
+(`20261204-001424-native-baseline-wgc-r1`) saw all 11 exports, `Init` true
+(20.19 ms), `ApplySettings` void (0.58 ms), `Activate` true (28.60 ms), and a
+callback with `status=2 error=0` for target HWND `394726`/source PID `8752`. It
+then aborted in the active focus guard because Win32 foreground was no longer the
+target; `UnInit` was clean, the probe/watchdog exited 3, and the workload ran at
+60.004 FPS over 661 presents. The suspected engine-output-window foreground is
+**not confirmed**.
+
+WIN-001-C3 keeps the guard fail-closed and instruments it. A pure `FocusGuard`
+classifier (23 new deterministic cases; `77` probe checks total) records the
+requirement, policy, verdict/code and target/foreground/engine/callback facts in
+the journal. `--focus-policy strict` remains the default. The opt-in, provisional
+`--focus-policy engine-output` accepts only a visible, top-level, engine-host
+(probe PID) window that is not the console and is confirmed by
+`GetForegroundWindowEx` on the native STA as either the foreground HWND or the
+source target. Target closure/ownership changes, callback errors/non-active
+states, unrelated applications, cancellation and watchdog termination remain
+fatal. Launchers expose `-FocusPolicy` and key the baseline gate by policy.
+
+The two verified local PowerShell patches are incorporated: `LauncherChecks.ps1`
+uses `Get-PythonCommand` (37/37 on Windows), and `Ensure-NativeHelpers` compiles a
+complete `Win001` namespace with `Add-Type -TypeDefinition`. `Get-PythonCommand`
+also resolves `python3`/`python` on non-Windows build hosts to preserve the
+cross-platform launcher regression.
+
+Windows delivery observations were also reported: with 20 ms flushing, 64 KiB
+buffers and a 1250 ms holdback over 50 s, confirmed median was 60 FPS (`1874`
+healthy, `1816` confirmed, `1865` provisional available) and `2997`
+event-to-callback samples had median 32 ms/p95 42/p99 45/max 46.7958 ms with zero
+ETW/queue loss or late deliveries. Automatic-only rejected one late event at
+1250 ms (max 1991.7483 ms) and one at 2500 ms (max 2835.0625 ms), with zero
+ETW/queue losses; 2500 ms exceeds the default 2 s freshness horizon and is
+diagnostic only. Production tolerances are unchanged and Q-024 remains open.
+Details: [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md),
+[TELEMETRY](./subsystems/TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04).
 
 ## Evidence vocabulary
 

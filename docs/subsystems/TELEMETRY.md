@@ -88,6 +88,30 @@ The moved runbooks are now local references:
 [Phase 2](../reference/PHASE2_TESTING.md) (branch provenance `789e254`) and
 [low-latency delivery](../reference/TELEMETRY_LATENCY.md) (provenance `bd7c4f4`).
 
+## Windows delivery evidence: reported 2026-12-04
+
+Operator-reported Windows runtime observations from the physical gaming PC
+(engine DLL `3.2.2.0`, RX 6700 XT; not rerun on the build host). Keep them scoped
+to the stated configuration and label them as single-run observations, not release
+budgets.
+
+- `--flush-ms 20`, 64 KiB buffers, 1250 ms confirmed holdback, 50 s: confirmed
+  median 60 FPS; `1874` healthy windows, `1816` confirmed windows and `1865`
+  provisional views available; `2997` event-to-callback observations with median
+  32 ms, p95 42 ms, p99 45 ms and maximum 46.7958 ms; zero ETW loss, buffers lost,
+  queue drops or late deliveries.
+- Automatic-only (`--flush-ms 0`): at the 1250 ms holdback one late event was
+  rejected with maximum 1991.7483 ms; at the 2500 ms holdback one late event was
+  rejected with maximum 2835.0625 ms. Both had zero ETW/queue losses. The 2500 ms
+  holdback exceeds the default 2 s freshness horizon and is diagnostic only.
+- Negative automatic-only evidence is preserved. No production tolerance was
+  weakened, and the 100 ms provisional tolerance remains independent of the
+  confirmed holdback.
+
+These observations do not close Q-024 or establish input latency, GPU cost, or
+general engine behavior. Repeat under controlled idle/CPU/GPU/competing-ETW load
+before treating any figure as a budget.
+
 ## Reconciliation items
 
 From the [historical reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),

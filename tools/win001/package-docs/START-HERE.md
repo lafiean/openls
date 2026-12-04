@@ -33,9 +33,13 @@ Keep one display configuration and record its refresh rate.
   or security configuration. Do not do that manually either.
 - Scripts launch and stop only the processes they own. Do not run two probes or two
   collectors against the same target at the same time.
-- During a native probe the workload window **must stay foreground**. Do not click
-  the console or another window until the probe finishes.
-- Do not run a settings-change trial until a native baseline passes.
+- During a native probe keep the workload window foreground. Do not click the
+  console or another window. The default strict focus policy accepts only the exact
+  target; if the engine focuses its own output window the probe aborts and writes a
+  structured `focus` record. Review that record before retrying with
+  `-FocusPolicy engine-output`.
+- Do not run a settings-change trial until a native baseline passes for the same
+  capture API, engine hash and focus policy.
 - Results may contain machine paths and are private until you run the sanitizer.
 
 ## Folder map
@@ -137,7 +141,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-NativeBas
 
 Each run launches the workload, focuses it, runs the unchanged-profile baseline with
 the probe watchdog, and checks that the workload actually submitted the planned pace.
-If the baseline fails, stop: settings-change trials are not valid.
+If the baseline fails, stop: settings-change trials are not valid. If it aborts in
+the focus guard, inspect the `focus` record in `probe.jsonl`. Only after confirming
+that the foreground window is the engine-host output window retry the same baseline:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-NativeBaseline.ps1 -Capture wgc -FocusPolicy engine-output
+```
 
 Or run all four automatically:
 

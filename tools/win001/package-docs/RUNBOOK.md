@@ -131,8 +131,18 @@ probe watchdog and a stable workload submission rate, then writes
 passing baseline for the same capture API and engine hash within 24 hours.
 
 Keep the workload window foreground until the probe finishes. Do not click the
-console: the probe validates the exact target ownership and foreground state before
-activation and before each live settings submission.
+console. The probe validates target ownership and a structured foreground policy
+before activation and before each live settings submission. The default
+`-FocusPolicy strict` accepts only the exact target HWND. If the baseline aborts
+with an `engine-output-focused-strict-policy` or `foreground-not-target` code,
+inspect the `focus` record in `probe.jsonl` (target, Win32 foreground and
+`GetForegroundWindowEx` HWND/PID/class/visibility, callback status/error/HWND/age).
+Only after that review confirms the engine-host output window may you repeat the
+same baseline with the opt-in, provisional policy:
+
+```powershell
+.\scripts\Test-NativeBaseline.ps1 -Capture wgc -FocusPolicy engine-output
+```
 
 ### 6.2 Independent experiments
 
@@ -155,12 +165,15 @@ one is not assumed to equal bypass. FG off/on is not the same experiment as
 multiplier one.
 
 ```powershell
-.\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1
+.\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1 -FocusPolicy strict
+# Only after a passing baseline with the reviewed opt-in policy:
+.\scripts\Test-NativeCapabilities.ps1 -Capture both -Repeat 1 -FocusPolicy engine-output
 ```
 
 Run WGC and DXGI as separate conditions; also test with the real frontend if the
 operator wants application-level context. `Test-NativeCapabilities.ps1` enforces the
-baseline gate unless `-SkipBaseline` is explicitly supplied.
+baseline gate for the same focus policy unless `-SkipBaseline` is explicitly
+supplied.
 
 ### 6.3 What the evidence can and cannot say
 
@@ -407,8 +420,10 @@ To replace an earlier toolkit without losing evidence:
 | Graphics smoke fails before rendering | Read `GRAPHICS_SMOKE=FAIL` diagnostics: adapter, feature level, requested/actual swap chain and HRESULT |
 | Python tests skipped | Microsoft Store `WindowsApps` alias only; install Python or use `py.exe -3` |
 | Workload fails to start | D3D11/DXGI/d3dcompiler_47 present; visible desktop; GPU driver |
-| Probe aborts "not foreground" | Do not click the console; rerun and keep the workload focused |
-| Probe aborts "HWND/PID ownership changed" | Window closed or PID reused; start a fresh workload |
+| Probe aborts "foreground-not-target" | Read the `focus` record: compare target, Win32 foreground and engine `GetForegroundWindowEx` HWND/PID/class. Do not click the console. |
+| Probe aborts "engine-output-focused-strict-policy" | Strict policy rejected a verified engine-host output window. Review the record, then rerun the baseline with `-FocusPolicy engine-output`. |
+| Probe aborts "callback-not-active" | Callback was missing, paused, errored, or named another HWND; do not retry blindly |
+| Probe aborts "target-not-window" or "target-owner-changed" | Window closed or PID reused; start a fresh workload |
 | Watchdog forced termination | Engine hang or deadline; retain sidecar and logs |
 | ETW access denied | Elevated shell or *Performance Log Users* |
 | `AutomaticOnly` on explicit flush | Provisional delivery unavailable; inspect loss/queue/diagnostics |

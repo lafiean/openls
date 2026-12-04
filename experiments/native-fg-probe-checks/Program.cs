@@ -45,5 +45,93 @@ Reject(Args("noop", "--pid", "2")); // Duplicate key.
 Reject(Args("noop", "--unknown", "2"));
 Reject(Args("noop")[..^1]);
 Reject(Args("noop", "--gsync", "yes"));
+Reject(Args("noop", "--focus-policy", "loose"));
+Check(!Options.Parse(Args("baseline")).AllowEngineOutput, "Engine-output policy must be opt-in");
 Check(Options.Parse(Args("mode", "--scaling-type", "ls1")).ScalingType == 1, "LS1 profile selection failed");
-Console.WriteLine($"{checks} deterministic probe configuration/scenario checks passed; no native calls executed.");
+Check(Options.Parse(Args("baseline", "--focus-policy", "engine-output")).AllowEngineOutput,
+    "Explicit engine-output policy was not parsed");
+
+const long TargetHwnd = 0x1234;
+const long OutputHwnd = 0x2222;
+const long ConsoleHwnd = 0x777;
+const int TargetPid = 8752;
+const int ProbePid = 5000;
+
+WindowObservation Window(long hwnd, int pid, bool visible = true, bool topLevel = true) =>
+    new(hwnd, pid, true, visible, topLevel ? hwnd : 0x10, topLevel ? hwnd : 0x10,
+        topLevel ? "EngineOutputClass" : "ChildClass");
+CallbackObservation Callback(int? status, int? error, long hwnd, long age = 12) =>
+    new(status, error, hwnd, age);
+FocusObservation Observe(WindowObservation target, WindowObservation foreground,
+    WindowObservation? engine, CallbackObservation callback, int expectedPid = TargetPid,
+    string? engineError = null) =>
+    new(expectedPid, ProbePid, ConsoleHwnd, target, foreground, engine, engineError, callback);
+void Expect(string name, FocusObservation observation, FocusRequirement requirement,
+    bool allowEngineOutput, bool allowed, string code)
+{
+    var decision = FocusGuard.Evaluate(observation, requirement, allowEngineOutput);
+    Check(decision.Allowed == allowed && decision.Code == code,
+        $"{name}: expected {allowed}/{code}, got {decision.Allowed}/{decision.Code}: {decision.Detail}");
+}
+FocusObservation Active(WindowObservation? foreground = null, WindowObservation? engine = null,
+    CallbackObservation? callback = null, WindowObservation? target = null)
+{
+    target ??= Window(TargetHwnd, TargetPid);
+    return Observe(target, foreground ?? target, engine, callback ?? Callback(2, 0, TargetHwnd));
+}
+
+Expect("target focused and active", Active(), FocusRequirement.ActiveTarget, false, true, "target-focused");
+Expect("ownership-only ignores foreground",
+    Active(Window(0x9999, 1234)), FocusRequirement.OwnershipOnly, false, true, "target-owned");
+Expect("pre-activation needs exact target",
+    Active(Window(OutputHwnd, ProbePid)), FocusRequirement.TargetForeground, false, false,
+    "pre-activation-foreground-not-target");
+Expect("callback not yet active",
+    Active(callback: Callback(null, null, 0)), FocusRequirement.ActiveTarget, false, false, "callback-not-active");
+Expect("callback paused",
+    Active(callback: Callback(1, 0, TargetHwnd)), FocusRequirement.ActiveTarget, false, false, "callback-not-active");
+Expect("callback error",
+    Active(callback: Callback(2, 3, TargetHwnd)), FocusRequirement.ActiveTarget, false, false, "callback-not-active");
+Expect("callback for another window",
+    Active(callback: Callback(2, 0, OutputHwnd)), FocusRequirement.ActiveTarget, false, false, "callback-not-active");
+Expect("target closed",
+    Active(target: WindowObservation.Missing(TargetHwnd)), FocusRequirement.OwnershipOnly, false, false,
+    "target-not-window");
+Expect("target ownership changed",
+    Active(target: Window(TargetHwnd, 9999)), FocusRequirement.ActiveTarget, false, false, "target-owner-changed");
+Expect("unrelated foreground app",
+    Active(Window(0x9999, 1234), Window(0x9999, 1234)), FocusRequirement.ActiveTarget, true, false,
+    "foreground-not-target");
+Expect("target-process sibling window",
+    Active(Window(0x3333, TargetPid), Window(TargetHwnd, TargetPid)), FocusRequirement.ActiveTarget, true, false,
+    "foreground-not-target");
+Expect("probe console",
+    Active(Window(ConsoleHwnd, ProbePid), Window(ConsoleHwnd, ProbePid)), FocusRequirement.ActiveTarget, true, false,
+    "foreground-not-target");
+Expect("engine output requires explicit policy",
+    Active(Window(OutputHwnd, ProbePid), Window(OutputHwnd, ProbePid)), FocusRequirement.ActiveTarget, false, false,
+    "engine-output-focused-strict-policy");
+Expect("engine output accepted by opt-in policy",
+    Active(Window(OutputHwnd, ProbePid), Window(OutputHwnd, ProbePid)), FocusRequirement.ActiveTarget, true, true,
+    "engine-output-focused");
+Expect("engine still reports source target",
+    Active(Window(OutputHwnd, ProbePid), Window(TargetHwnd, TargetPid)), FocusRequirement.ActiveTarget, true, true,
+    "engine-output-focused");
+Expect("engine reports an unrelated window",
+    Active(Window(OutputHwnd, ProbePid), Window(0x9999, 1234)), FocusRequirement.ActiveTarget, true, false,
+    "foreground-not-target");
+Expect("engine query unavailable",
+    Active(Window(OutputHwnd, ProbePid)), FocusRequirement.ActiveTarget, true, false, "foreground-not-target");
+Expect("engine query reported an error",
+    Observe(Window(TargetHwnd, TargetPid), Window(OutputHwnd, ProbePid), null, Callback(2, 0, TargetHwnd),
+        engineError: "InvalidOperationException: query failed"),
+    FocusRequirement.ActiveTarget, true, false, "foreground-not-target");
+Expect("engine output hidden",
+    Active(Window(OutputHwnd, ProbePid, visible: false), Window(OutputHwnd, ProbePid)),
+    FocusRequirement.ActiveTarget, true, false, "foreground-not-target");
+Expect("engine output is a child window",
+    Active(Window(OutputHwnd, ProbePid, topLevel: false), Window(OutputHwnd, ProbePid)),
+    FocusRequirement.ActiveTarget, true, false, "foreground-not-target");
+
+Console.WriteLine($"{checks} deterministic probe configuration/scenario and focus/ownership/status checks passed; " +
+    "no native calls executed.");

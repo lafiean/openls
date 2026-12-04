@@ -6,17 +6,19 @@ namespace NativeFgProbe;
 internal sealed record Options(string Dll, nint Hwnd, int Pid, int Capture, string Trial,
     string Output, float TargetA, float TargetB, int MultiplierA, int MultiplierB,
     int DelaySeconds, int BaselineSeconds, int HoldSeconds, int TimeoutSeconds,
-    int Gpu, int Display, float Scale, int ScalingType, int Sync, bool Gsync)
+    int Gpu, int Display, float Scale, int ScalingType, int Sync, bool Gsync, string FocusPolicy)
 {
     public static readonly string[] Trials =
         ["baseline", "noop", "target", "multiplier", "mode", "fg-disable", "fg-enable", "multiplier-one", "restart"];
+
+    public bool AllowEngineOutput => FocusPolicy == "engine-output";
 
     public static Options Parse(string[] args)
     {
         var values = new Dictionary<string, string>();
         string[] keys = ["dll", "hwnd", "pid", "capture", "trial", "output", "target-a", "target-b",
             "multiplier-a", "multiplier-b", "delay-seconds", "baseline-seconds", "hold-seconds",
-            "timeout-seconds", "gpu", "display", "scale", "scaling-type", "sync", "gsync"];
+            "timeout-seconds", "gpu", "display", "scale", "scaling-type", "sync", "gsync", "focus-policy"];
         for (int i = 0; i < args.Length; i += 2)
         {
             if (!args[i].StartsWith("--") || i + 1 == args.Length ||
@@ -43,6 +45,9 @@ internal sealed record Options(string Dll, nint Hwnd, int Pid, int Capture, stri
         int capture = Required("capture") switch { "wgc" => 1, "dxgi" => 0, _ => throw new ArgumentException("Use wgc or dxgi.") };
         int scalingType = Get("scaling-type", "off") switch { "off" => 0, "ls1" => 1, _ => throw new ArgumentException("Use off or ls1.") };
         if (!bool.TryParse(Get("gsync", "true"), out bool gsync)) throw new ArgumentException("--gsync: true or false.");
+        string focusPolicy = Get("focus-policy", "strict");
+        if (focusPolicy is not ("strict" or "engine-output"))
+            throw new ArgumentException("--focus-policy: strict or engine-output.");
         var result = new Options(Path.GetFullPath(Required("dll")), (nint)hwnd,
             Integer("pid", "0", 1, int.MaxValue), capture, trial, Path.GetFullPath(Required("output")),
             Real("target-a", "144", 10, 1000), Real("target-b", "120", 10, 1000),
@@ -50,7 +55,7 @@ internal sealed record Options(string Dll, nint Hwnd, int Pid, int Capture, stri
             Integer("delay-seconds", "5", 0, 60), Integer("baseline-seconds", "10", 2, 120),
             Integer("hold-seconds", "10", 2, 120), Integer("timeout-seconds", "180", 20, 600),
             Integer("gpu", "0", 0, 31), Integer("display", "0", 0, 31), Real("scale", "1.5", 1, 4),
-            scalingType, Integer("sync", "1", 0, 5), gsync);
+            scalingType, Integer("sync", "1", 0, 5), gsync, focusPolicy);
         if (result.TargetA == result.TargetB || result.MultiplierA == result.MultiplierB)
             throw new ArgumentException("A and B values must differ.");
         if (result.TimeoutSeconds < result.DelaySeconds + result.BaselineSeconds + 2 * result.HoldSeconds + 30)

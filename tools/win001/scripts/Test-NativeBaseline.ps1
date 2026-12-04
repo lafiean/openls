@@ -8,6 +8,7 @@ param(
     [double]$BaselineSeconds = 10,
     [double]$HoldSeconds = 10,
     [double]$DelaySeconds = 8,
+    [ValidateSet('strict', 'engine-output')][string]$FocusPolicy = 'strict',
     [switch]$SkipPresentationGate,
     [switch]$RequireAdminNoteOnly
 )
@@ -69,8 +70,12 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
             '--baseline-seconds', $BaselineSeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
             '--hold-seconds', $HoldSeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
             '--delay-seconds', $DelaySeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
+            '--focus-policy', $FocusPolicy,
             '--timeout-seconds', '180'
         )
+        if ($FocusPolicy -ne 'strict') {
+            Write-Warn "Focus policy '$FocusPolicy' is opt-in and provisional; review the strict diagnostic snapshot first."
+        }
         Write-Note 'Running native-fg-probe baseline (watchdog active, 180 s deadline) ...'
         $probe = Invoke-ToolProcess -FilePath (Get-ToolPath 'native-fg-probe') -Arguments $arguments -LogBase (Join-Path $run 'probe')
         Write-Note "Probe exit code: $($probe.ExitCode)"
@@ -138,6 +143,7 @@ for ($rep = 1; $rep -le $Repeat; $rep++) {
         kind = 'native-capability-baseline'
         ok = $ok
         capture = $Capture
+        focusPolicy = $FocusPolicy
         repetition = $rep
         atUtc = (Get-Date).ToUniversalTime().ToString('o')
         engine = $engine
@@ -177,6 +183,7 @@ if ($allOk -and $gateRun) {
             atUtc = (Get-Date).ToUniversalTime().ToString('o')
             ok = $true
             engineSha256 = $engine.Sha256
+            focusPolicy = $FocusPolicy
             runDirectory = $gateRun.runDirectory
             note = 'Gate for settings-change trials: baseline schedule completed with stable workload pacing.'
         })

@@ -110,15 +110,73 @@ separately from multiplier one. The multiplier-one experiment does not assume
 that one is accepted or provides bypass. Only fixed-mode multiplier one is tested.
 
 At every live submission the target HWND/PID must still match, the last callback
-must be active/error-free for that target, and the exact target must be foreground.
-Baseline aborts if these conditions fail. Observation after a change continues
-through off/paused/error statuses to retain evidence; a later submission requires
-active status again. No automatic restart/recovery occurs. A target closure or
-Ctrl+C prevents subsequent changes; teardown uses UnInit on the owner. If the
-engine hangs, the parent records a forced termination after its deadline (180s
-default); Ctrl+C allows eight seconds before forced termination. Callback rooting
-lasts until process exit; callback data arriving during teardown is still logged.
-Callback age is observable but not a native heartbeat or completion signal.
+must be active/error-free for that target, and the foreground requirement is
+evaluated by the focus guard described below. Baseline aborts if these conditions
+fail. Observation after a change continues through off/paused/error statuses to
+retain evidence; a later submission requires active status again. No automatic
+restart/recovery occurs. A target closure or Ctrl+C prevents subsequent changes;
+teardown uses UnInit on the owner. If the engine hangs, the parent records a forced
+termination after its deadline (180s default); Ctrl+C allows eight seconds before
+forced termination. Callback rooting lasts until process exit; callback data
+arriving during teardown is still logged. Callback age is observable but not a
+native heartbeat or completion signal.
+
+## Foreground diagnostics and focus policy
+
+The C2 Windows baseline (engine 3.2.2.0, WGC) completed Init, the initial profile,
+and Activate, then aborted immediately in the active guard: the callback was
+`status=2 error=0` for the correct target HWND/PID, but Win32
+`GetForegroundWindow()` was no longer that HWND. The suspected cause is that the
+engine creates and focuses its own output window; that was **not** confirmed and
+must not be assumed. The probe therefore keeps a fail-closed guard and records the
+evidence needed to classify the transition.
+
+Every guard evaluation has two independent inputs:
+
+1. **Ownership and callback:** the target is still a window owned by the expected
+   PID, and the latest callback is `status=2`, `error=0`, and names that target.
+   A target closure/ownership change, callback error, non-active or wrong-target
+   callback, cancellation, or watchdog termination is never accepted.
+2. **Foreground identity:** the requirement is `ownership-only` (inactive waits),
+   `target-foreground` (before activation), or `active-target` (live submissions).
+
+`--focus-policy strict` is the default and accepts only the exact target HWND. On
+failure the journal contains a structured `focus` record with the requirement,
+policy, verdict, machine-readable code, and these facts: target/foreground/
+engine foreground HWND, PID, class, visibility, root/root-owner, callback
+status/error/HWND/age, probe PID, and console HWND. Window titles are deliberately
+not collected.
+
+`--focus-policy engine-output` is an **opt-in, provisional** policy for the
+suspected engine-output transition. It accepts a non-target foreground window only
+when all of these hold:
+
+- the window belongs to the probe process that loaded `Lossless.dll` (the engine
+  host), is visible, is top-level, and is not the probe console;
+- the engine's `GetForegroundWindowEx` (queried on the native STA with re-entrant
+  dispatch, and with its thread-local error information drained) returns either
+  that foreground HWND or the source target HWND;
+- the target and callback requirements above still pass.
+
+An unrelated foreground application, a target-PID sibling window, the console, an
+invisible or child window, an engine query failure, or an engine answer that
+matches neither window is rejected even under the opt-in policy. The opt-in policy
+does not prove settings adoption or capture continuity; it only permits the
+observation schedule to continue after reviewing the identity evidence. The
+default remains strict until Windows evidence supports a corrected default.
+
+Recommended Windows sequence:
+
+```powershell
+# 1. Diagnostic-first: keep the fail-closed default, collect the focus snapshot.
+.\scripts\Test-NativeBaseline.ps1 -Capture wgc
+
+# 2. Only after reviewing focus records, repeat the baseline with the opt-in policy.
+.\scripts\Test-NativeBaseline.ps1 -Capture wgc -FocusPolicy engine-output
+
+# 3. Settings-change trials remain gated on a passing baseline for the same policy.
+.\scripts\Test-NativeCapabilities.ps1 -Capture wgc -FocusPolicy engine-output
+```
 
 Example (substitute the real external DLL path, HWND and window-owner PID):
 
@@ -131,7 +189,9 @@ The console shows the **worker/output PID**, distinct from the watchdog PID.
 Focus the workload within the initial five-second delay; do not interact with
 the console during capture. Use a known HWND from your window inspection tool;
 the probe validates HWND ownership and never selects an arbitrary foreground
-window. Use `--delay-seconds` to allow more time. `--help` lists all settings.
+window. The default strict policy also rejects engine-created output unless the
+explicit `--focus-policy engine-output` opt-in and its identity checks are used.
+Use `--delay-seconds` to allow more time. `--help` lists all settings.
 `--scaling-type ls1 --scale 1.5` can select a previously validated nonidentity
 scaling profile; preserve the same geometry/settings across trials and record
 visible scaling/content evidence. The default raw-scaling profile alone cannot

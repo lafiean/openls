@@ -466,3 +466,15 @@ Follow the [Windows runbook](../../experiments/native-fg-probe/README.md) next.
 Native loading, ABI compatibility, callback and watchdog behavior, settings
 adoption, WGC/DXGI continuity, GPU cost, and input latency remain untested here.
 Phase 1 remains in progress.
+
+### Dated correction: 2026-12-04 (WIN-001-C3)
+
+The isolated probe did later run on Windows. The first corrected WGC baseline
+reached `status=2 error=0` for the exact target after `Activate`, then aborted in
+the active focus guard because Win32 foreground was no longer that HWND. The
+engine-output-window explanation is suspected but unconfirmed. WIN-001-C3 keeps
+the guard fail-closed, records the exact ownership/foreground/engine/callback
+facts, and adds an opt-in `--focus-policy engine-output` path; see
+[WIN001_TOOLKIT](./WIN001_TOOLKIT.md#win-001-c3-native-probe-foreground-correction-2026-12-04)
+and the [probe runbook](../../experiments/native-fg-probe/README.md). Settings
+adoption, capture continuity, GPU cost and input latency remain unverified.

@@ -1,9 +1,10 @@
 # WIN-001 Windows testing toolkit
 
 **Metadata** — Scope: transferable Windows test workload, launchers, native and
-telemetry runbook packaging. Status: toolkit prepared; WIN-001-C1 launchers ran on
-Windows; WIN-001-C2 workload runtime correction delivered; corrected workload not
-yet executed on Windows. Load: WIN-001 / Windows acceptance / packaging tasks.
+telemetry runbook packaging. Status: WIN-001-C1 launchers and WIN-001-C2 graphics
+smoke ran on Windows; WIN-001-C3 corrects the native probe foreground guard and
+packages the opt-in focus policy. Load: WIN-001 / Windows acceptance / packaging
+tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
 `testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
 implementation commit `907032a`. Related:
@@ -226,6 +227,91 @@ These are build-host checks. Windows execution of the corrected workload, graphi
 smoke, ETW delivery, native trials and adoption/capture review remain pending. The
 expected next results are `GRAPHICS_SMOKE=PASS` and a workload window with continuous
 animation; only then can the telemetry baselines be rerun.
+
+## WIN-001-C3 native probe foreground correction (2026-12-04)
+
+This section records operator-reported Windows runtime evidence supplied for C2
+and the C3 probe/packaging correction. The C3 build and deterministic checks were
+run on the macOS build host. The C3 probe and the new `-FocusPolicy` launcher
+wiring have **not** executed on Windows; the two local PowerShell patches were
+separately verified on Windows by the operator.
+
+### C2 workload and native baseline evidence
+
+The physical Windows PC (Radeon RX 6700 XT) passed the standalone graphics gate:
+D3D11 `FLIP_DISCARD`, 180 frames over 3 s, 60 FPS, engine DLL file version
+`3.2.2.0`. The C2 workload correction is therefore runtime-verified for this
+graphics-smoke condition; telemetry and native trials were not yet run at that
+point.
+
+The first corrected WGC baseline (`20261204-001424-native-baseline-wgc-r1`)
+produced:
+
+- all 11 exports present; `Init` true in 20.19 ms; `ApplySettings` returned void in
+  0.58 ms; `Activate` true in 28.60 ms;
+- callback `status=2 error=0` with target HWND `394726` and source PID `8752`;
+- immediate abort in the active focus guard; clean `UnInit`; probe/watchdog exit 3;
+- workload submission rate 60.004 FPS over 661 presents.
+
+No settings-change trial is valid before this gate passes. The suspected cause is
+that the engine created and focused its own output window, but that identity was
+**not confirmed**. The C3 probe therefore keeps the guard fail-closed and
+instruments the exact predicate instead of relaxing it.
+
+### Probe correction
+
+`experiments/native-fg-probe` now separates platform observation from a pure
+`FocusGuard` classifier and records a structured `focus` journal entry on every
+policy transition or failure. The record includes the requirement, policy, verdict,
+machine-readable code and detail, target/foreground/engine-foreground
+HWND/PID/class/visibility/root facts, callback status/error/HWND/age, probe PID and
+console HWND. Titles are not collected.
+
+- The default `--focus-policy strict` accepts only the exact target HWND. Target
+  closure, target ownership changes, non-active/wrong-target/error callbacks,
+  cancellation and watchdog termination are never accepted.
+- `--focus-policy engine-output` is opt-in and provisional. It accepts a
+  non-target foreground window only when it belongs to the probe process that
+  loaded `Lossless.dll`, is visible, is top-level, is not the console, and the
+  engine's `GetForegroundWindowEx` (queried on the native STA) returns either that
+  HWND or the source target. Unrelated PIDs, target-PID siblings, hidden/child
+  windows, engine query failures and engine disagreement are rejected.
+- Engine queries run through `CoreThread` with its re-entrant inline path when the
+  guard is already on the STA, so an ApplySettings guard cannot deadlock. Query
+  error information is drained on the calling STA before the next native call.
+- The pure classifier adds 23 deterministic cases to the existing 54, for `77`
+  probe checks. `Test-NativeBaseline.ps1` and `Test-NativeCapabilities.ps1` expose
+  `-FocusPolicy strict|engine-output` (default `strict`); the baseline gate is
+  keyed by policy.
+
+### Verified PowerShell patches incorporated
+
+The local Windows-verified patches are now source:
+
+- `LauncherChecks.ps1` uses `Get-PythonCommand` and passes its `File`/`Prefix` to
+  `Invoke-PythonUnittest` instead of constructing a `python3` command directly
+  (37/37 checks passed on Windows).
+- `Common.ps1` `Ensure-NativeHelpers` uses `Add-Type -TypeDefinition` with an
+  explicit `Win001` namespace instead of passing a complete C# compilation unit
+  through `-MemberDefinition`; the helper compiles and collection proceeds.
+- `Get-PythonCommand` keeps Windows alias filtering and now also resolves
+  `python3`/`python` on non-Windows build hosts, preserving the cross-platform
+  launcher regression.
+
+### Windows delivery evidence (operator-reported)
+
+A 50 s run with `--flush-ms 20`, 64 KiB buffers and the 1250 ms confirmed holdback
+reported a confirmed median of 60 FPS, `1874` healthy windows, `1816` confirmed
+windows and `1865` provisional views available. It recorded `2997`
+event-to-callback observations with median 32 ms, p95 42 ms, p99 45 ms and maximum
+46.7958 ms, with zero ETW loss, buffers lost, queue drops or late deliveries.
+
+Automatic-only (`--flush-ms 0`) rejected one late event at the 1250 ms holdback
+(maximum 1991.7483 ms) and one at the 2500 ms holdback (maximum 2835.0625 ms),
+with zero ETW/queue losses. The 2500 ms holdback exceeds the default 2 s freshness
+horizon and is diagnostic only. These are single-run operator observations, not a
+release budget. Production tolerances are unchanged; the negative automatic-only
+results are retained for separate investigation. Q-024 remains open.
 
 ## Source layout
 
