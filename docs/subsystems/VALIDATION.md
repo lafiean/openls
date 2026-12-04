@@ -53,7 +53,8 @@ If only a newer runtime is installed, prefix check runs with
 
 Recorded counts (branch-specific, not additive): Phase 1 `54` config/scenario +
 `9` Python; WIN-001-C3 extends the probe to `77` configuration/scenario and
-focus/ownership/status checks; Phase 2 `126`; age fix `150`; low-latency `150` +
+focus/ownership/status checks; WIN-001-C4 adds `22` settlement transition/deadline
+cases for `99` probe checks; Phase 2 `126`; age fix `150`; low-latency `150` +
 `1358`; Phase 3 `4449` policy + `153` telemetry. INT-001 reproduced `150` telemetry + `1358`
 delivery on the retired `integration/telemetry-controller` (content now on
 `development`) and built/published the frontend,
@@ -81,7 +82,7 @@ dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-containe
 dotnet publish experiments/telemetry-latency -c Release -r win-x64 --self-contained false -o experiments/telemetry-latency/bin/win-x64
 ```
 
-### WIN-001 toolkit (C3 probe correction; C2 graphics smoke and C1 launchers verified on Windows)
+### WIN-001 toolkit (C4 settlement diagnostic; C3 probe ran on Windows; C2 graphics smoke and C1 launchers verified on Windows)
 
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md) packages a controlled DXGI
 workload, native/telemetry/policy launchers and a self-contained Windows x64 tool
@@ -98,8 +99,9 @@ python3 tools/win001/package.py --force --validation artifacts/win001-build-vali
 The C2 workload checks are `102` assertions: `48` timeline/config plus `54`
 DXGI/D3D contract regressions (descriptor validation, writable-buffer rule,
 HRESULT/feature-level names, struct layout and verified vtable slots). WIN-001-C3
-adds `23` deterministic native-probe focus/ownership/status checks for `77` probe
-checks total. The launcher regression is `37` checks: it passed on Windows with the
+adds `23` deterministic native-probe focus/ownership/status checks; WIN-001-C4 adds
+`22` post-activation settlement transition/deadline cases, for `99` probe checks
+total. The launcher regression is `37` checks: it passed on Windows with the
 `Get-PythonCommand` patch and on the macOS build host, and includes the WindowsApps
 Python alias filter, Steam path composition and unittest-stderr handling. The C3
 `Ensure-NativeHelpers` source-compilation patch was verified on Windows by the
@@ -125,19 +127,24 @@ security configuration. `package.py --base-package <prior> --update-zip <out>`
 writes an incremental update with only changed files and no `results/` tree. The
 C1 launchers passed on Windows, and the C2 graphics smoke later passed there
 (D3D11 `FLIP_DISCARD`, 180 frames/3 s, 60 FPS). The C3 probe and the new
-`-FocusPolicy` launcher wiring have not run on Windows; the two local PowerShell
-patches were separately verified there by the operator. The C2 native baseline
-reached an active callback and then failed the fail-closed foreground guard; C3
-instruments that predicate and offers an opt-in `-FocusPolicy engine-output`
-path. Settings-change trials remain blocked until a baseline passes for the same
-policy. ETW delivery has reported Windows
+`-FocusPolicy` launcher wiring ran on Windows in the `0dac301` package; the strict
+WGC baseline produced a precise null-foreground record and failed closed, and the
+two local PowerShell patches were separately verified there by the operator. The
+C2 native baseline reached an active callback and then failed the fail-closed
+foreground guard; C3 instruments that predicate and offers an opt-in
+`-FocusPolicy engine-output` path; C4 adds a bounded post-activation settlement
+diagnostic for the transient null Win32 foreground. C4 has not run on Windows.
+Settings-change trials remain blocked until a baseline passes for the same policy.
+ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain
-unverified. C3 packages are built from `0dac301` (implementation `6aeb690`):
+unverified. C3 packages were built from `0dac301` (implementation `6aeb690`):
 complete ZIP SHA-256
 `147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36` and update ZIP
 SHA-256 `9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`
-against base `907032a`; see
+against base `907032a`. C4 package hashes are recorded in
+[WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#win-001-c4-post-activation-focus-settlement-2026-12-04)
+and the progress handoff; see
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#package).
 
 ## Windows handoff and evidence checklist

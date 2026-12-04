@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="../native-fg-probe/Trial.cs" Link="Trial.cs" />
     <Compile Include="../native-fg-probe/FocusGuard.cs" Link="FocusGuard.cs" />
+    <Compile Include="../native-fg-probe/FocusSettlement.cs" Link="FocusSettlement.cs" />
     <Compile Include="../../openls/Profile.cs" Link="Profile.cs" />
     <Compile Include="../../openls/Native.cs" Link="Native.cs" />
   </ItemGroup>

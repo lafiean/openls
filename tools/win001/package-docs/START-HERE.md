@@ -35,9 +35,11 @@ Keep one display configuration and record its refresh rate.
   collectors against the same target at the same time.
 - During a native probe keep the workload window foreground. Do not click the
   console or another window. The default strict focus policy accepts only the exact
-  target; if the engine focuses its own output window the probe aborts and writes a
-  structured `focus` record. Review that record before retrying with
-  `-FocusPolicy engine-output`.
+  target; a bounded post-activation settlement (250 ms) tolerates only a transient
+  null Win32 foreground while the target, callback and engine identity stay valid,
+  and a sustained null still fails. If the engine focuses its own output window the
+  probe aborts and writes structured `focus`/`focus_settlement` records. Review
+  those records before retrying with `-FocusPolicy engine-output`.
 - Do not run a settings-change trial until a native baseline passes for the same
   capture API, engine hash and focus policy.
 - Results may contain machine paths and are private until you run the sanitizer.

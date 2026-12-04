@@ -85,10 +85,11 @@ inspection/runtime evidence.
 ## Trials and scheduling
 
 Every invocation is a fresh session: apply initial settings while inactive,
-activate the exact HWND once, require a matching active callback within 15s,
-observe baseline for 10s, submit B, observe for 10s, submit A, observe for 10s,
-then UnInit. The return to A is a second experiment, not confirmed rollback.
-Values other than the named argument stay identical. `setupPhase` remains zero.
+activate the exact HWND once, require a matching active callback within 15s, run
+the bounded post-activation focus settlement described below, observe baseline for
+10s, submit B, observe for 10s, submit A, observe for 10s, then UnInit. The return
+to A is a second experiment, not confirmed rollback. Values other than the named
+argument stay identical. `setupPhase` remains zero.
 
 | `--trial` | Initial A -> first change B -> second change A |
 |---|---|
@@ -164,6 +165,43 @@ matches neither window is rejected even under the opt-in policy. The opt-in poli
 does not prove settings adoption or capture continuity; it only permits the
 observation schedule to continue after reviewing the identity evidence. The
 default remains strict until Windows evidence supports a corrected default.
+
+### Bounded post-activation focus settlement
+
+Win-001-C3's strict WGC baseline (`20261204-010200-native-baseline-wgc-r1`)
+recorded a precise transition: 4 ms after `Activate` returned true, Win32
+`GetForegroundWindow()` was `0` with no window, while `GetForegroundWindowEx` on
+the native STA still resolved the exact target and the callback was
+`status=2 error=0` for that target. The fail-closed guard denied, correctly, but
+the evidence could not distinguish a transient activation transition from a lost
+foreground. The probe therefore adds one bounded settlement decision after a real
+activation.
+
+- The window starts when the matching active callback is observed after `Activate`
+  returns true and lasts at most `250` ms, sampled every `15` ms.
+- Settlement continues only while **all** of these hold: Win32 foreground is null,
+  the target is still a window owned by the expected PID, the callback is
+  `status=2`, `error=0` for that target, and the engine's
+  `GetForegroundWindowEx` resolves the exact target HWND.
+- Any actual foreground ends settlement immediately and is evaluated by the
+  ordinary `FocusGuard` with the configured policy, so strict and opt-in
+  engine-output semantics are unchanged. An unrelated app, target-PID sibling,
+  console, engine-output window under strict, engine disagreement, target
+  closure/ownership change, callback error/non-active state, cancellation or
+  watchdog termination aborts immediately.
+- A null foreground that persists to the deadline aborts with
+  `settlement-timeout`; sustained null is never accepted as valid focus.
+- Settlement never submits settings. It runs once per initial activation, never
+  during an ordinary active phase, so a later transient null still fails normally;
+  restart activation is a separate control and does not reuse this grace.
+
+Each decision transition and terminal outcome writes a `focus_settlement` journal
+record with the phase, window/sample, elapsed and activation-age milliseconds,
+verdict, code, detail, and the same target/foreground/engine/callback facts as the
+`focus` record. `focus_settlement_begin` records the bounded parameters. The
+settlement is diagnostic: it does not prove that Windows ever restores the target
+foreground, and a passing baseline still requires the ordinary active guard to
+hold for the rest of the schedule.
 
 Recommended Windows sequence:
 

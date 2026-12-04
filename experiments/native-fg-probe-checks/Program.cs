@@ -133,5 +133,68 @@ Expect("engine output is a child window",
     Active(Window(OutputHwnd, ProbePid, topLevel: false), Window(OutputHwnd, ProbePid)),
     FocusRequirement.ActiveTarget, true, false, "foreground-not-target");
 
+// Post-activation settlement: a transient null Win32 foreground is tolerated only
+// while the target/callback/engine identity facts hold and only inside the deadline.
+var noForeground = WindowObservation.Missing(0);
+FocusObservation Settling(WindowObservation? foreground = null, WindowObservation? engine = null,
+    CallbackObservation? callback = null, WindowObservation? target = null, string? engineError = null) =>
+    Observe(target ?? Window(TargetHwnd, TargetPid), foreground ?? noForeground,
+        engine ?? Window(TargetHwnd, TargetPid), callback ?? Callback(2, 0, TargetHwnd), engineError: engineError);
+void Settle(string name, FocusObservation observation, double elapsedMs, bool allowEngineOutput,
+    SettlementVerdict verdict, string code)
+{
+    var step = FocusSettlement.Evaluate(observation, elapsedMs, FocusSettlement.WindowMilliseconds, allowEngineOutput);
+    Check(step.Verdict == verdict && step.Code == code,
+        $"{name}: expected {verdict}/{code}, got {step.Verdict}/{step.Code}: {step.Detail}");
+}
+Check(FocusSettlement.WindowMilliseconds > 0 && FocusSettlement.SampleMilliseconds > 0 &&
+    FocusSettlement.SampleMilliseconds <= FocusSettlement.WindowMilliseconds, "Invalid settlement bounds");
+
+Settle("null foreground keeps settling", Settling(), 0, false,
+    SettlementVerdict.Continue, "settlement-wait-null-foreground");
+Settle("null foreground just before the deadline", Settling(), FocusSettlement.WindowMilliseconds - 0.001, false,
+    SettlementVerdict.Continue, "settlement-wait-null-foreground");
+Settle("sustained null foreground times out at the deadline", Settling(), FocusSettlement.WindowMilliseconds, false,
+    SettlementVerdict.Abort, "settlement-timeout");
+Settle("sustained null foreground past the deadline", Settling(), FocusSettlement.WindowMilliseconds + 500, false,
+    SettlementVerdict.Abort, "settlement-timeout");
+Settle("engine query failure aborts settlement",
+    Observe(Window(TargetHwnd, TargetPid), noForeground, null, Callback(2, 0, TargetHwnd),
+        engineError: "InvalidOperationException: query failed"),
+    1, false, SettlementVerdict.Abort, "settlement-engine-mismatch");
+Settle("engine returning zero aborts settlement", Settling(engine: WindowObservation.Missing(0)),
+    1, false, SettlementVerdict.Abort, "settlement-engine-mismatch");
+Settle("engine returning an unrelated window aborts settlement", Settling(engine: Window(0x9999, 1234)),
+    1, false, SettlementVerdict.Abort, "settlement-engine-mismatch");
+Settle("engine returning the probe window aborts settlement", Settling(engine: Window(OutputHwnd, ProbePid)),
+    1, false, SettlementVerdict.Abort, "settlement-engine-mismatch");
+Settle("callback paused during settlement", Settling(callback: Callback(1, 0, TargetHwnd)),
+    1, false, SettlementVerdict.Abort, "settlement-callback-not-active");
+Settle("callback error during settlement", Settling(callback: Callback(2, 3, TargetHwnd)),
+    1, false, SettlementVerdict.Abort, "settlement-callback-not-active");
+Settle("callback for another window during settlement", Settling(callback: Callback(2, 0, OutputHwnd)),
+    1, false, SettlementVerdict.Abort, "settlement-callback-not-active");
+Settle("no callback during settlement", Settling(callback: Callback(null, null, 0, -1)),
+    1, false, SettlementVerdict.Abort, "settlement-callback-not-active");
+Settle("target closed during settlement", Settling(target: WindowObservation.Missing(TargetHwnd)),
+    1, false, SettlementVerdict.Abort, "settlement-target-not-window");
+Settle("target owner changed during settlement", Settling(target: Window(TargetHwnd, 9999)),
+    1, false, SettlementVerdict.Abort, "settlement-target-owner-changed");
+Settle("foreground returns to the target", Settling(foreground: Window(TargetHwnd, TargetPid)),
+    1, false, SettlementVerdict.Settled, "settlement-target-focused");
+Settle("unrelated foreground aborts immediately", Settling(foreground: Window(0x9999, 1234)),
+    1, false, SettlementVerdict.Abort, "settlement-foreground-not-target");
+Settle("target-PID sibling aborts immediately", Settling(foreground: Window(0x3333, TargetPid)),
+    1, false, SettlementVerdict.Abort, "settlement-foreground-not-target");
+Settle("console foreground aborts immediately", Settling(foreground: Window(ConsoleHwnd, ProbePid)),
+    1, false, SettlementVerdict.Abort, "settlement-foreground-not-target");
+Settle("engine output still needs the explicit policy", Settling(foreground: Window(OutputHwnd, ProbePid)),
+    1, false, SettlementVerdict.Abort, "settlement-engine-output-focused-strict-policy");
+Settle("engine output accepted under the opt-in policy", Settling(foreground: Window(OutputHwnd, ProbePid)),
+    1, true, SettlementVerdict.Settled, "settlement-engine-output-focused");
+Settle("engine output without engine confirmation aborts immediately",
+    Observe(Window(TargetHwnd, TargetPid), Window(OutputHwnd, ProbePid), null, Callback(2, 0, TargetHwnd)),
+    1, true, SettlementVerdict.Abort, "settlement-foreground-not-target");
+
 Console.WriteLine($"{checks} deterministic probe configuration/scenario and focus/ownership/status checks passed; " +
     "no native calls executed.");

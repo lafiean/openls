@@ -933,3 +933,71 @@ the behavior they describe.
   `-FocusPolicy engine-output`; run settings-change trials only after a passing
   baseline for that policy; rerun telemetry matrices and Q-024 measurements; publish
   sanitized engine-scoped evidence.
+
+## WIN-001-C4 post-activation focus settlement: 2026-12-04
+
+- Owner: Copilot SDK agent. Starting commit: `1aa260e` on `development`.
+  Implementation/package-source commit: this C4 commit (exact SHA recorded with the
+  package record below). No `main` promotion, no production actuation, no
+  force-push.
+- Scope: explain and bound the null Win32 foreground observed immediately after
+  native activation; add a pure settlement classifier and deterministic cases;
+  keep the strict default and the engine-output identity checks; do not add
+  production wiring or actuation.
+- Operator-supplied raw evidence is staged under
+  `/Volumes/Main-Data/OpenLS/results/0dac301`. Environment run
+  `20261204-010147` passed: 274 manifest entries, `37/37` launcher checks, 15
+  Python tests, 77 probe checks, 102 workload checks and
+  `GRAPHICS_SMOKE=PASS`. Strict WGC run
+  `20261204-010200-native-baseline-wgc-r1` used engine `3.2.2.0` (SHA-256
+  `626B196D799606CD4250B7B29E04228692AB70CF56A5D1BBB56D748C8219F0EB`) and
+  recorded target HWND `1705782`/source PID `11856` valid and visible, active
+  `status=2 error=0` callback (age 2 ms) for that target, and engine
+  `GetForegroundWindowEx` resolving the exact target. About 4.5 ms after
+  `Activate` returned true, Win32 `GetForegroundWindow()` was HWND `0` with no
+  window. `UnInit` was clean, the probe/watchdog exited 3, and the workload
+  submitted 593 presents at 60.0075 FPS over the 9.89 s baseline segment. This is
+  not evidence of an engine-owned output window; the engine-output policy cannot
+  repair a null foreground.
+- Probe changes: [FocusSettlement.cs](../../experiments/native-fg-probe/FocusSettlement.cs)
+  is a pure per-sample classifier; [Program.cs](../../experiments/native-fg-probe/Program.cs)
+  owns the clock and journal. After the initial `Activate` returns true and the
+  matching active callback is observed, settlement samples every 15 ms for at most
+  250 ms and continues only while Win32 foreground is null, the target is a window
+  owned by the expected PID, the callback is active/error-free for it, and the
+  engine resolves the exact target. Any actual foreground is evaluated by the
+  unchanged `FocusGuard`; a null foreground at the deadline aborts with
+  `settlement-timeout`. Unrelated apps, target-PID siblings, the console,
+  engine-output under strict, engine disagreement/query failure, target
+  closure/ownership changes, callback errors/non-active states, cancellation and
+  watchdog termination abort immediately. Settlement never submits settings, runs
+  once per initial activation and never during an ordinary active phase. Restart is
+  a separate control and does not reuse the grace. `focus_settlement_begin` and
+  `focus_settlement` records log every transition/terminal outcome with
+  elapsed/activation-age milliseconds and the same identity facts as `focus`.
+- Docs: [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#win-001-c4-post-activation-focus-settlement-2026-12-04),
+  [D-041](../reference/DECISIONS.md#post-activation-focus-settlement-2026-12-04),
+  probe README, package RUNBOOK/START-HERE/QUICK-START troubleshooting, PROJECT_STATE,
+  VALIDATION and INDEX. Package docs warn that `settlement-timeout`/null foreground
+  must not be retried with `-FocusPolicy engine-output`.
+- Build-host checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`,
+  not a reproduction of SDK 10.0.404/runtime 10.0.15): `99` probe checks (`22` new
+  settlement cases), `102` workload, `153` telemetry, `1396` delivery, `4563`
+  policy, `43` combined, `37/37` launcher on PowerShell 7.7.0, 17 scripts parsed
+  with no errors, `9` `test_analyze.py` and `6` present-summary Python cases,
+  frontend/probe/checks builds with 0 errors, and the probe's Windows x64 publish.
+  The frontend and all unchanged tools were not modified. These are managed
+  checks, not Windows settlement evidence.
+- Packages: recorded with the published package in the follow-up package-record
+  commit (complete package and an incremental update against exact base `0dac301`,
+  never containing `results/`).
+- Limitations: C4 has not executed on Windows. Settlement is diagnostic: a timeout
+  proves only that Win32 foreground did not return within 250 ms, not capture loss
+  or engine failure; a settled run does not prove the foreground stays valid for
+  the schedule. Native settings adoption, capture continuity, GPU cost and input
+  latency remain unverified.
+- Next action: apply the update/complete package, run the graphics gate and the
+  strict WGC (then DXGI) baseline, review `focus` and `focus_settlement` records,
+  and keep failures as negative evidence. Do not retry a null/settlement timeout
+  with `-FocusPolicy engine-output`; settings-change trials remain gated per
+  capture API, engine hash and policy.

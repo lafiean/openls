@@ -1,6 +1,6 @@
 # Architectural decisions and open questions
 
-**Metadata** — Scope: accepted decisions D-001..D-036 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
+**Metadata** — Scope: accepted decisions D-001..D-041 and open questions Q-001..Q-024. Status: current, with dated branch-scoped notes. Load: design/policy/native decisions. Related: [ROADMAP](./ROADMAP.md), [ARCHITECTURE](./ARCHITECTURE.md).
 
 Initial record: 2026-12-01. These are project directions and constraints; they do
 not assert that the feature is implemented or that native experiments passed.
@@ -230,6 +230,41 @@ provisional opt-in.
 - No settings-change trial runs until the baseline passes for the same capture
   API, engine hash, focus policy and freshness window. The production tolerance
   and automation behavior are unchanged.
+
+## Post-activation focus settlement: 2026-12-04
+
+**D-041 (diagnostic probe only; fail-closed; no production wiring):** tolerate a
+transient null Win32 foreground for one bounded settlement window after
+activation, and never treat sustained null as valid focus.
+
+- Evidence: strict WGC run `20261204-010200-native-baseline-wgc-r1` (engine
+  `3.2.2.0`, SHA-256 `626B196D…F0EB`) recorded, about 4.5 ms after `Activate`
+  returned true, Win32 foreground HWND `0` (no window), `GetForegroundWindowEx`
+  resolving the exact target HWND `1705782`/PID `11856`, and an active
+  `status=2 error=0` callback for that target (age 2 ms). `UnInit` was clean and
+  the probe/watchdog exited 3. This is not evidence of an engine-owned output
+  window; it does not justify changing engine-output identity or the default
+  policy.
+- The settlement classifier is pure and deterministic. It continues only while
+  Win32 foreground is null, the target is a window owned by the expected PID, the
+  callback is active/error-free for that target, and the engine resolves the exact
+  target. Any actual foreground ends settlement and is evaluated by the unchanged
+  `FocusGuard`, so strict and opt-in engine-output decisions are identical.
+- The window is 250 ms sampled every 15 ms, starting when the matching active
+  callback is observed after the activation return. The deadline aborts with
+  `settlement-timeout`; sustained null is a failure, not a newly accepted steady
+  state.
+- Settlement never submits settings and runs once per initial activation. It is not
+  re-entered during an ordinary active phase, so later transient null foregrounds
+  still fail normally. Restart is a separate control: its post-activation waits are
+  ownership-only and do not reuse the settlement grace.
+- Abort codes: `settlement-target-not-window`, `settlement-target-owner-changed`,
+  `settlement-callback-not-active`, `settlement-engine-mismatch`,
+  `settlement-<guard code>` for an actual foreground, and `settlement-timeout`.
+- The settlement is diagnostic. Passing it does not prove Windows restored the
+  target foreground, and no runtime Windows evidence exists for this change yet.
+  If a later run shows sustained null beyond 250 ms, the design must be revisited
+  and documented rather than widening the grace silently.
 
 ## Delivery latency decisions
 

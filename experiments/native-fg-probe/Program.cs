@@ -54,7 +54,10 @@ internal static class Program
                 "--baseline-seconds 10 --hold-seconds 10 --timeout-seconds 180 --gpu 0 --display 0 " +
                 "--scale 1.5 --scaling-type off|ls1 --sync 1 --gsync true|false --focus-policy strict|engine-output\n" +
                 "Numeric bounds are diagnostic guardrails, not verified native ranges. Read README.md before testing. " +
-                "The default strict focus policy rejects every foreground window except the target.");
+                "The default strict focus policy rejects every foreground window except the target. A bounded " +
+                "post-activation settlement (" + FocusSettlement.WindowMilliseconds + " ms, " +
+                FocusSettlement.SampleMilliseconds + " ms samples) tolerates only a transient null Win32 foreground " +
+                "while the target, callback and engine identity remain valid; a sustained null foreground aborts.");
             return 0;
         }
         try
@@ -215,6 +218,56 @@ internal static class Program
         void Target(bool requireActive) =>
             Guard(requireActive ? FocusRequirement.ActiveTarget : FocusRequirement.OwnershipOnly, requireActive);
 
+        // One bounded decision window per real activation. It never runs during an
+        // ordinary active phase and never submits settings; a sustained null
+        // foreground is a failure, not a new steady state.
+        void Settle(string phase, long activationQpc)
+        {
+            long started = Stopwatch.GetTimestamp();
+            string? lastCode = null;
+            int samples = 0;
+            log.Add("focus_settlement_begin", new
+            {
+                phase, windowMs = FocusSettlement.WindowMilliseconds, sampleMs = FocusSettlement.SampleMilliseconds,
+                activationAgeMs = Stopwatch.GetElapsedTime(activationQpc).TotalMilliseconds
+            });
+            while (true)
+            {
+                log.Check();
+                if (stopped.WaitOne(0)) throw new OperationCanceledException();
+                FocusObservation observation = ObserveFocus(includeEngine: true);
+                double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                SettlementStep step = FocusSettlement.Evaluate(
+                    observation, elapsedMs, FocusSettlement.WindowMilliseconds, o.AllowEngineOutput);
+                samples++;
+                if (step.Code != lastCode || step.IsTerminal)
+                {
+                    log.Add("focus_settlement", new
+                    {
+                        phase, windowMs = FocusSettlement.WindowMilliseconds,
+                        sampleMs = FocusSettlement.SampleMilliseconds, sample = samples, elapsedMs,
+                        activationAgeMs = Stopwatch.GetElapsedTime(activationQpc).TotalMilliseconds,
+                        verdict = step.Verdict.ToString().ToLowerInvariant(), code = step.Code, detail = step.Detail,
+                        target = WindowData(observation.Target), foreground = WindowData(observation.Foreground),
+                        engineForeground = observation.EngineForeground is null
+                            ? null : WindowData(observation.EngineForeground),
+                        engineError = observation.EngineError,
+                        callback = new
+                        {
+                            status = observation.Callback.Status, error = observation.Callback.Error,
+                            hwnd = observation.Callback.Hwnd, ageMs = observation.Callback.AgeMilliseconds
+                        },
+                        probePid = observation.ProbePid, consoleHwnd = observation.ConsoleHwnd
+                    });
+                    lastCode = step.Code;
+                }
+                if (step.Verdict == SettlementVerdict.Settled) return;
+                if (step.Verdict == SettlementVerdict.Abort)
+                    throw new InvalidOperationException(step.Detail + " See journal focus_settlement record.");
+                if (stopped.WaitOne((int)FocusSettlement.SampleMilliseconds)) throw new OperationCanceledException();
+            }
+        }
+
         void Wait(double seconds, bool active)
         {
             long begin = Stopwatch.GetTimestamp();
@@ -311,6 +364,9 @@ internal static class Program
                 if (Stopwatch.GetElapsedTime(activation).TotalSeconds > 15) throw new TimeoutException("No matching active callback.");
                 Wait(0.05, false);
             }
+            // The active requirement begins here; allow only this bounded, identity-checked
+            // settlement for the transient null Win32 foreground observed after activation.
+            Settle("post-activation", activation);
             log.Add("phase", new { name = "baseline", baselineOutput = "requires external trace/content review" });
             Wait(o.BaselineSeconds, true);
             for (int step = 1; step <= 2; step++)
@@ -323,6 +379,9 @@ internal static class Program
                     Wait(1, false); // Separate restart control only; waits run on main, never the STA.
                     Call("restart-apply-" + step, "ApplySettings", () => { trial.Initial.Profile(o).Apply(); return null; }, trial.Initial.Arguments(o));
                     Volatile.Write(ref status, null);
+                    // Restart activation is a separate control: its post-activation waits are
+                    // ownership-only, so no settlement grace is reused here. The ordinary active
+                    // guard re-engages at the next live submission.
                     Call("restart-start-" + step, "Activate", () => { Target(false); return Native.Activate(o.Hwnd); });
                 }
                 else if (o.Trial != "baseline") Apply("change-" + step, step == 1 ? trial.Changed : trial.Initial);

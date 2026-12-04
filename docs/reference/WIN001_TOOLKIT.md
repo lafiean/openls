@@ -2,13 +2,14 @@
 
 **Metadata** — Scope: transferable Windows test workload, launchers, native and
 telemetry runbook packaging. Status: WIN-001-C1 launchers and WIN-001-C2 graphics
-smoke ran on Windows; WIN-001-C3 corrects the native probe foreground guard and
-packages the opt-in focus policy. Load: WIN-001 / Windows acceptance / packaging
-tasks.
+smoke ran on Windows; WIN-001-C3 corrected and instrumented the native probe
+foreground guard; WIN-001-C4 adds a bounded post-activation focus settlement
+diagnostic. Load: WIN-001 / Windows acceptance / packaging tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
 `testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
 implementation commit `907032a`; C3 implementation `6aeb690` and package source
-`f27a717` and package source `0dac301`. Related:
+`f27a717` and package source `0dac301`; C4 implementation on top of `1aa260e`.
+Related:
 [VALIDATION](../subsystems/VALIDATION.md), [PHASE1](./PHASE1.md),
 [TELEMETRY_LATENCY](./TELEMETRY_LATENCY.md), [PHASE2_TESTING](./PHASE2_TESTING.md),
 [ACTIVE_TASKS](../ACTIVE_TASKS.md), [PROJECT_STATE](../PROJECT_STATE.md).
@@ -315,6 +316,99 @@ with zero ETW/queue losses. The 2500 ms holdback exceeds the default 2 s freshne
 horizon and is diagnostic only. These are single-run operator observations, not a
 release budget. Production tolerances are unchanged; the negative automatic-only
 results are retained for separate investigation. Q-024 remains open.
+
+## WIN-001-C4 post-activation focus settlement (2026-12-04)
+
+This section records the next Windows run of the C3 package and the C4 diagnostic
+correction. The C3 package was applied on the physical Windows host and executed;
+the strict WGC baseline failed with a newly precise focus snapshot. C4 changes only
+the diagnostic probe and package documentation. It does not relax the strict
+policy, does not change engine-output identity checks, and does not add production
+actuation.
+
+### C3 package Windows run
+
+The C3 package `0dac301` ran on the same host (Windows build 26300, Ryzen 5 5600X,
+Radeon RX 6700 XT, driver 32.0.21045.29003):
+
+- Environment verification passed: all `274` manifest entries, `37/37` launcher
+  checks, `15` Python tests, `77` probe checks, `102` workload checks and the
+  graphics gate (`GRAPHICS_SMOKE=PASS`, D3D11 `FLIP_DISCARD`, 180 frames/3 s,
+  60 FPS). These are the C3 executables, not the C4 build.
+- Strict WGC run `20261204-010200-native-baseline-wgc-r1` used engine `3.2.2.0`
+  (SHA-256 `626B196D799606CD4250B7B29E04228692AB70CF56A5D1BBB56D748C8219F0EB`).
+  Target HWND `1705782`, source PID `11856`; all 11 exports present; `Init` true
+  in 20.80 ms; `ApplySettings` void in 0.78 ms; `Activate` true in 29.86 ms;
+  callback `status=2 error=0` for the target.
+- About 4.5 ms after `Activate` returned, the structured `focus` record
+  contained: target HWND `1705782`/PID `11856`, visible and valid, class
+  `OpenLS-WIN001-Workload-11856`; Win32 `GetForegroundWindow()` HWND `0`, PID `0`
+  with no window; `GetForegroundWindowEx` on the native STA resolving the exact
+  target; callback `status=2 error=0` HWND `1705782` age `2` ms. The guard denied
+  with `foreground-not-target`/`none`, `UnInit` was clean, and the probe/watchdog
+  exited `3`. The workload submitted 593 presents at 60.0075 FPS over the 9.89 s
+  baseline segment before teardown.
+- This is **not** evidence of an engine-owned output HWND. The engine-output policy
+  cannot repair a null Win32 foreground, so C4 does not invoke or recommend it for
+  this failure. Native settings adoption and capture continuity remain unknown.
+
+### Settlement design
+
+[FocusSettlement.cs](../../experiments/native-fg-probe/FocusSettlement.cs) is a
+pure classifier; [Program.cs](../../experiments/native-fg-probe/Program.cs) owns
+the clock, sampling and journal. After the initial `Activate` returns true and the
+matching active callback is observed, the probe samples the focus observation every
+`15` ms for at most `250` ms and continues only while all of these hold:
+
+- Win32 foreground is null (no window, not merely a hidden window);
+- the target is still a window owned by the expected PID;
+- the callback is `status=2`, `error=0` for that target;
+- `GetForegroundWindowEx` resolves the exact target HWND.
+
+Any actual foreground ends settlement and is evaluated by the unchanged
+`FocusGuard` with the configured policy, so `strict` still rejects everything but
+the target and the opt-in `engine-output` policy keeps its identity checks. An
+unrelated app, target-PID sibling, console, engine-output window under strict,
+engine disagreement/query failure, target closure/ownership change, callback
+error/non-active state, cancellation or watchdog termination aborts immediately.
+A null foreground that reaches the deadline aborts with `settlement-timeout`;
+sustained null is never accepted. Settlement never submits settings, runs once per
+initial activation and never during an ordinary active phase. Restart is a separate
+control: its post-activation waits are ownership-only and do not reuse the
+settlement grace.
+
+The journal adds `focus_settlement_begin` and `focus_settlement` records. Each
+transition and the terminal outcome records the phase, window/sample, elapsed and
+activation-age milliseconds, verdict, code, detail and the same
+target/foreground/engine/callback facts as the `focus` record. `strict` remains
+the default; `engine-output` remains opt-in and provisional.
+
+### Checks and packaging
+
+Build-host checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`, not
+the Windows SDK 10.0.404/runtime 10.0.15): `99` probe checks (`22` new settlement
+cases), `102` workload, `153` telemetry, `1396` delivery, `4563` policy, `43`
+combined, `37/37` launcher, `9` `test_analyze.py` and `6` present-summary Python
+cases; frontend, probe, checks and Windows x64 publish succeed. The frontend was
+not changed. These are managed checks, not Windows settlement evidence; the
+settlement path has not executed on Windows yet.
+
+Package artifacts and their exact SHA-256 are recorded in
+[PROGRESS_ARCHIVE](../history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04)
+and in the C4 handoff. The complete package is built from the C4 commit; the
+incremental update is computed against the exact C3 package `0dac301` and never
+contains `results/`.
+
+### Limitations and next action
+
+Settlement is diagnostic. A run that times out proves only that Win32 foreground
+did not return within 250 ms; it does not prove capture loss or engine failure, and
+a settled run does not prove Windows kept the target foreground for the schedule.
+The C4 probe/package must run on Windows before any claim about the transition.
+Next: apply the update/complete package, run the graphics gate and the strict WGC
+baseline, then review `focus_settlement` records. Only after a passing strict
+baseline may the opt-in policy be considered for a *different* foreground identity
+(not for a null foreground). Settings-change trials remain gated per policy.
 
 ## Source layout
 

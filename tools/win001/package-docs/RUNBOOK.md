@@ -133,12 +133,26 @@ passing baseline for the same capture API and engine hash within 24 hours.
 Keep the workload window foreground until the probe finishes. Do not click the
 console. The probe validates target ownership and a structured foreground policy
 before activation and before each live settings submission. The default
-`-FocusPolicy strict` accepts only the exact target HWND. If the baseline aborts
-with an `engine-output-focused-strict-policy` or `foreground-not-target` code,
-inspect the `focus` record in `probe.jsonl` (target, Win32 foreground and
-`GetForegroundWindowEx` HWND/PID/class/visibility, callback status/error/HWND/age).
-Only after that review confirms the engine-host output window may you repeat the
-same baseline with the opt-in, provisional policy:
+`-FocusPolicy strict` accepts only the exact target HWND.
+
+A transient null Win32 foreground immediately after activation is not treated as
+valid focus. The probe runs one bounded post-activation settlement: it samples
+every 15 ms for at most 250 ms and continues only while the target is still owned
+by the expected PID, the callback is active and error-free for it, the engine
+resolves the exact target, and no foreground window exists. Any actual foreground
+is evaluated by the normal policy; a null foreground at the deadline aborts with
+`settlement-timeout`. Settlement never submits settings and is not repeated later
+in the active phase. Each transition is in `focus_settlement` records next to the
+`focus` records.
+
+If the baseline aborts with an `engine-output-focused-strict-policy` or
+`foreground-not-target` code,
+inspect the `focus`/`focus_settlement` records in `probe.jsonl` (target, Win32
+foreground and `GetForegroundWindowEx` HWND/PID/class/visibility, callback
+status/error/HWND/age). Only after that review confirms the engine-host output
+window may you repeat the same baseline with the opt-in, provisional policy. A
+`settlement-timeout` or a null Win32 foreground is not an engine-output identity
+and must not be retried with the opt-in policy:
 
 ```powershell
 .\scripts\Test-NativeBaseline.ps1 -Capture wgc -FocusPolicy engine-output
@@ -421,6 +435,9 @@ To replace an earlier toolkit without losing evidence:
 | Python tests skipped | Microsoft Store `WindowsApps` alias only; install Python or use `py.exe -3` |
 | Workload fails to start | D3D11/DXGI/d3dcompiler_47 present; visible desktop; GPU driver |
 | Probe aborts "foreground-not-target" | Read the `focus` record: compare target, Win32 foreground and engine `GetForegroundWindowEx` HWND/PID/class. Do not click the console. |
+| Probe aborts "settlement-timeout" | The Win32 foreground stayed null past the bounded 250 ms post-activation window even though the engine resolved the target and the callback was active. This is a diagnostic failure, not an engine-output identity; do not retry with `-FocusPolicy engine-output` without new evidence. |
+| `focus_settlement` shows `engine-mismatch` | Null foreground but the engine did not resolve the exact target; fail-closed. Inspect the record and keep the run as negative evidence. |
+| `focus_settlement` shows `callback-not-active` or an ownership code | Target/callback validity failed during settlement; do not retry blindly. |
 | Probe aborts "engine-output-focused-strict-policy" | Strict policy rejected a verified engine-host output window. Review the record, then rerun the baseline with `-FocusPolicy engine-output`. |
 | Probe aborts "callback-not-active" | Callback was missing, paused, errored, or named another HWND; do not retry blindly |
 | Probe aborts "target-not-window" or "target-owner-changed" | Window closed or PID reused; start a fresh workload |

@@ -2,8 +2,9 @@
 
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
 2026-12-04 (WIN-001-C2 graphics smoke passed on Windows; WIN-001-C3 native probe
-foreground correction delivered; native baseline still blocked by the fail-closed
-focus guard; Windows telemetry delivery observations reported). Load: always (Tier 0).
+correction ran on Windows and captured a precise null-foreground transition;
+WIN-001-C4 adds a bounded post-activation settlement diagnostic; Windows telemetry
+delivery observations reported). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -315,8 +316,55 @@ label/option normalization) on `development`. C3 complete package: 274 files,
 ZIP SHA-256
 `147671f206b12607561595a7d3995216b3cf4ce6dba182df32dc67f9f4a5ac36`; incremental
 update against exact base `907032a`: 18 entries, SHA-256
-`9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`. The C3 probe
-and `-FocusPolicy` wiring have not executed on Windows.
+`9f307bdb2aacb27c119847ee69081977774730c2d509a84bb6ac1edb9f8efb43`.
+
+*Dated correction (2026-12-04):* the C3 probe and `-FocusPolicy` launcher wiring
+did execute on Windows in the `0dac301` package. Environment verification passed
+(274 manifest entries, 37/37 launcher checks, 15 Python tests, 77 probe checks,
+102 workload checks, `GRAPHICS_SMOKE=PASS`). Strict WGC baseline
+`20261204-010200-native-baseline-wgc-r1` then produced the precise transition:
+about 4.5 ms after `Activate` returned true, target HWND `1705782`/PID `11856` was
+valid and visible, the callback was `status=2 error=0` for it, engine
+`GetForegroundWindowEx` resolved that exact target, but Win32 foreground was HWND
+`0` with no window. `UnInit` was clean and the probe/watchdog exited 3. This rules
+out using the engine-output policy to repair a null foreground; it is not evidence
+of an engine-owned output window. WIN-001-C4 addresses the transient-null case.
+
+## WIN-001-C4 post-activation focus settlement: 2026-12-04
+
+WIN-001-C4 adds a bounded, fail-closed settlement diagnostic to
+[experiments/native-fg-probe](../experiments/native-fg-probe/README.md#bounded-post-activation-focus-settlement)
+on `development` from start `1aa260e`. A pure
+[FocusSettlement.cs](../experiments/native-fg-probe/FocusSettlement.cs) classifier
+turns each sample into continue/settled/abort; [Program.cs](../experiments/native-fg-probe/Program.cs)
+owns the clock and journal.
+
+- After the initial `Activate` returns true and the matching active callback is
+  observed, sample every 15 ms for at most 250 ms. Continue only while Win32
+  foreground is null, the target is still owned by the expected PID, the callback
+  is active/error-free for it, and the engine resolves the exact target.
+- Any actual foreground ends settlement and is evaluated by the unchanged
+  `FocusGuard`, preserving strict and opt-in engine-output identity checks.
+  Unrelated apps, target-PID siblings, the console, engine disagreement/query
+  failure, target closure/ownership changes, callback errors/non-active states,
+  cancellation and watchdog termination abort immediately. A null foreground at
+  the deadline aborts with `settlement-timeout`; sustained null is never accepted.
+- Settlement never submits settings and runs once per initial activation, never
+  during an ordinary active phase. Restart is a separate control: its
+  post-activation waits are ownership-only and do not reuse the grace.
+- `focus_settlement_begin`/`focus_settlement` records log every transition and the
+  terminal outcome with elapsed/activation-age milliseconds and the same
+  identity facts as `focus`.
+
+Checks: `99` probe (22 new; the OS run of the C3 package reported 77), 102
+workload, 153 telemetry, 1396 delivery, 4563 policy, 43 combined, 37/37 launcher,
+9 `test_analyze.py` and 6 present-summary Python cases; frontend, probe and x64
+publish succeed on the macOS build host. These are managed checks, not Windows
+settlement evidence; C4 has not run on Windows. No production wiring, ABI,
+telemetry or tolerance change and no main promotion. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c4-post-activation-focus-settlement-2026-12-04),
+[D-041](./reference/DECISIONS.md#post-activation-focus-settlement-2026-12-04),
+[handoff](./history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04).
 
 ## Evidence vocabulary
 

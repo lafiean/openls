@@ -33,7 +33,9 @@ Rules:
 
 - Keep the workload window visible and foreground during native probes. Do not
   click the console. The default strict focus policy accepts only the exact target;
-  review the structured `focus` record before retrying with
+  a bounded 250 ms post-activation settlement tolerates only a transient null Win32
+  foreground while the target/callback/engine identity stays valid, and a sustained
+  null still fails. Review `focus`/`focus_settlement` records before retrying with
   `-FocusPolicy engine-output`.
 - A failed baseline blocks settings-change trials for the same capture API, engine
   hash and focus policy.
