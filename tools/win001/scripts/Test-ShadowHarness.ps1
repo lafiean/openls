@@ -45,7 +45,7 @@ $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('shadow-harness-tests-'
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 
 try {
-    foreach ($scriptFileName in @('ShadowHarnessCommon.ps1', 'Test-ShadowPolicy.ps1', 'Test-ShadowHarness.ps1')) {
+    foreach ($scriptFileName in @('ShadowHarnessCommon.ps1', 'Test-ShadowPolicy.ps1', 'Test-ShadowHarness.ps1', 'Test-ShadowHarnessRobustness.ps1')) {
         $parsePath = Join-Path $scripts $scriptFileName
         Add-Check ("PowerShell parser accepts " + $scriptFileName) {
             $tokens = $null
@@ -233,6 +233,42 @@ try {
         Assert-Contains 'problems' 'manual-stop callback observed' @($evidence.Problems)
     }
 
+    Add-Check 'Terminal persistence is monitored and a late regression fails closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'stable45.log')
+        $persistence = Test-ShadowTerminalPersistence -Summary $summary -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 -ExpectedTargetFps 60
+        if (-not $persistence.Ok) { throw ($persistence.Problems -join '; ') }
+        if (-not $persistence.LatestIsTerminal) { throw 'The latest Running decision was not terminal for the stable45 fixture.' }
+        $regressed = Get-ShadowLogSummary (Join-Path $fixtures 'terminal-regression.log')
+        $failed = Test-ShadowTerminalPersistence -Summary $regressed -Scenario 'stable45' -ExpectedHwnd 0x1A2B3C40 -ExpectedTargetFps 60
+        if ($failed.Ok) { throw 'A terminal regression inside the hold was accepted.' }
+        Assert-Contains 'problems' 'latest Running decision is still terminal' @($failed.Problems)
+    }
+    Add-Check 'Drop/recovery persistence is judged by the recovered decision' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'drop-recovery.log')
+        $persistence = Test-ShadowTerminalPersistence -Summary $summary -Scenario 'drop-recovery' -ExpectedHwnd 0x1A2B3C40 -ExpectedTargetFps 60
+        if (-not $persistence.Ok) { throw ($persistence.Problems -join '; ') }
+        Assert-Equal 'recovered reason' 'NativeSufficient' $persistence.LatestRunningDecision.PolicyReason
+    }
+    Add-Check 'Unavailable native telemetry fails the measurement gate' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'telemetry-unavailable.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload'
+        if ($evidence.Healthy) { throw 'native n/a readings were treated as healthy evidence.' }
+        if ($null -ne $evidence.NativeMin) { throw 'An unavailable measurement was converted into a numeric native rate.' }
+        if ($evidence.UnavailableCount -ne $evidence.Count) { throw 'Unavailable readings were not all counted as unavailable.' }
+    }
+    Add-Check 'Stale telemetry validity fails the measurement gate' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'telemetry-stale.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload'
+        if ($evidence.Healthy) { throw 'Running/Stale/Stale readings were accepted as healthy.' }
+        if ($evidence.UnhealthyTelemetryCount -ne $evidence.Count) { throw 'Stale readings were not counted as unhealthy.' }
+    }
+    Add-Check 'A reading attributed to another process name is rejected' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'foreign-process-attribution.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload'
+        if ($evidence.AttributionOk) { throw 'A reading attributed to another process name was accepted.' }
+        if ($evidence.Available) { throw 'A misattributed reading was accepted as available evidence.' }
+    }
+
     Add-Check 'Explicit app argument composition is fixed' {
         $actual = Get-ShadowOpenLsArguments -EnginePath 'C:\Lossless Scaling\Lossless.dll' -Capture wgc -TargetFps 60 -FloorFps 25 -BandFps 5
         Assert-Sequence 'arguments' @(
@@ -377,7 +413,7 @@ try {
 
     Add-Check 'Harness scripts contain no encoded commands or display changes' {
         $forbidden = @('-EncodedCommand', 'FromBase64String', 'EncodedCommand', 'ChangeDisplaySettings', 'EnumDisplaySettings', 'SetDisplayConfig', 'Set-DisplayResolution')
-        foreach ($name in @('ShadowHarnessCommon.ps1', 'Test-ShadowPolicy.ps1')) {
+        foreach ($name in @('ShadowHarnessCommon.ps1', 'Test-ShadowPolicy.ps1', 'Test-ShadowHarnessRobustness.ps1')) {
             $text = Get-Content -Raw -LiteralPath (Join-Path $scripts $name)
             foreach ($needle in $forbidden) {
                 if ($text.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0) {

@@ -11,6 +11,7 @@ instructions ship inside the package (`package-docs/START-HERE.md`), not here.
 | `scripts/Test-ShadowPolicy.ps1` | Bounded physical harness for the self-contained `4a920f7` shadow-only app |
 | `scripts/ShadowHarnessCommon.ps1` | Pure shadow-log parser, evidence gate, argument builder and package-identity checks |
 | `scripts/Test-ShadowHarness.ps1` | Deterministic parser/fixture/package checks; no Windows or native execution |
+| `scripts/Test-ShadowHarnessRobustness.ps1` | Deterministic orchestration checks (deadline, ownership, cleanup, persistence, telemetry health) with fakes and one bounded child kill |
 | `fixtures/journal/` | Sanitized probe JSONL/watchdog fixtures (real schema, synthetic identities) for the journal-reader regression |
 | `fixtures/telemetry-matrix/` | C5-shaped and edge-case response artifacts plus the reporting exit-status harness for the telemetry matrix reporting regression |
 | `fixtures/shadow-policy/` | Synthetic shadow stdout fixtures for the PHASE4-S2 parser/evidence regression |
@@ -136,16 +137,37 @@ main window. The console app is launched hidden so it cannot steal the target
 foreground; without such a window the harness records forced termination after
 manual stop instead of claiming a clean shutdown.
 
+The robustness correction (2026-12-04) adds one monotonic `Stopwatch` deadline per
+scenario whose remaining budget caps every startup, activation, decision, hold and
+stop wait (`Get-ShadowPhaseBudget`); sequential waits can no longer exceed
+`-ScenarioTimeoutSeconds`, and a pathological run fails closed with `deadline
+exhausted`. Workload ownership is recorded on a holder before any readiness or
+identity wait, so a startup that throws after spawning is still cleaned up. App
+and workload cleanup run as independently protected steps that are all attempted,
+failures are retained in the result, and an `incomplete`/`ok=false` result is
+written even when the full result cannot be composed. Process-tree termination
+drains redirected streams asynchronously and kills on a bounded wait. The terminal
+state is monitored for the whole `-PostTerminalHoldSeconds` window (the latest
+workload-targeted Running decision must still be terminal, with no contradicting
+decision) instead of being rechecked once. `--fps-line` evidence is gated on
+telemetry `Running/Valid/Valid`, a present native/output value and workload PID
+*and* process-name attribution; `n/a`, `Stopped`, `Stale`, `TraceFailure` or a
+foreign process is a failed measurement condition, never zero FPS.
+
 Run the deterministic checks first (they need no Windows host):
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-ShadowHarness.ps1
+powershell.exe -NoProfile -File .\scripts\Test-ShadowHarness.ps1
+powershell.exe -NoProfile -File .\scripts\Test-ShadowHarnessRobustness.ps1
 ```
 
-Require `Passed: 36; failed: 0`. Then, on the Windows host:
+Require `Passed: 42; failed: 0` and `Passed: 39; failed: 0`. These invoke the
+scripts directly under the operator-approved `RemoteSigned` execution policy; the
+harness does not change execution policy and no per-process `Bypass` is used.
+Then, on the Windows host:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-ShadowPolicy.ps1 `
+powershell.exe -NoProfile -File .\scripts\Test-ShadowPolicy.ps1 `
   -AppDirectory 'D:\OpenLS\phase4-s2-selfcontained\package\app' `
   -EnginePath 'D:\SteamLibrary\steamapps\common\Lossless Scaling\Lossless.dll' `
   -Capture wgc -Scenario all
@@ -155,6 +177,15 @@ If the ZIP is available, add `-PackageArchive 'D:\OpenLS\phase4-s2-selfcontained
 Keep every run directory, including failures. A passing schedule and observed
 hypothetical decision sequence are not native settings adoption, capture
 continuity, output FPS or input-latency evidence.
+
+Evidence boundary: the operator reported that the pre-correction `0982f66` harness
+deterministic suite passed `36/36` on Windows PowerShell 5.1, and separately that
+the C11 `Test-Environment.ps1` set (reported `494` checks) and the strict WGC
+baseline passed on the Windows host. The corrected `42/42` and `39/39` results are
+build-host checks (macOS ARM64, PowerShell 7.7.0); PowerShell 5.1 compatibility is
+reviewed and statically asserted, not executed, so a Windows PowerShell 5.1 run of
+the corrected harness remains the coordinator/operator gate. The archived stage
+identity is recorded in [PROJECT_STATE](../../docs/PROJECT_STATE.md).
 
 ## Windows-pending validation
 

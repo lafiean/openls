@@ -9,6 +9,92 @@ function Test-ShadowFinite([double]$Value) {
     return (-not ([double]::IsNaN($Value) -or [double]::IsInfinity($Value)))
 }
 
+# --- Monotonic deadlines -----------------------------------------------------
+# One deadline object bounds a whole scenario. Every phase converts its own
+# configured limit through Get-ShadowBoundedMilliseconds, so a phase can never
+# exceed the scenario's remaining budget. Elapsed time is read from a monotonic
+# Stopwatch (never wall-clock time, which can jump) and tests may substitute a
+# deterministic clock scriptblock.
+
+function New-ShadowDeadline {
+    param(
+        [Parameter(Mandatory = $true)][int]$Seconds,
+        [string]$Label = 'overall',
+        [scriptblock]$Clock = $null
+    )
+    if ($Seconds -lt 0) { throw 'A deadline budget must be non-negative.' }
+    $stopwatch = $null
+    $start = 0.0
+    if ($Clock) {
+        $start = [double](& $Clock)
+    } else {
+        $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    }
+    return [pscustomobject]@{
+        Kind = 'shadow-deadline'
+        Label = $Label
+        BudgetMilliseconds = [int64]($Seconds * 1000)
+        Clock = $Clock
+        StartMilliseconds = $start
+        Stopwatch = $stopwatch
+        CreatedUtc = (Get-Date).ToUniversalTime().ToString('o')
+    }
+}
+
+function Get-ShadowElapsedMilliseconds {
+    param(
+        [Parameter(Mandatory = $true)]$Deadline,
+        [scriptblock]$Clock = $null
+    )
+    $effective = $Clock
+    if (-not $effective) { $effective = $Deadline.Clock }
+    if ($effective) { return ([double](& $effective) - [double]$Deadline.StartMilliseconds) }
+    if ($null -eq $Deadline.Stopwatch) { throw 'The deadline has no monotonic clock.' }
+    return $Deadline.Stopwatch.Elapsed.TotalMilliseconds
+}
+
+function Get-ShadowRemainingMilliseconds {
+    param(
+        [Parameter(Mandatory = $true)]$Deadline,
+        [scriptblock]$Clock = $null
+    )
+    $remaining = [double]$Deadline.BudgetMilliseconds - (Get-ShadowElapsedMilliseconds -Deadline $Deadline -Clock $Clock)
+    if ($remaining -lt 0) { return [int64]0 }
+    return [int64]$remaining
+}
+
+function Test-ShadowDeadlineExpired {
+    param(
+        [Parameter(Mandatory = $true)]$Deadline,
+        [scriptblock]$Clock = $null
+    )
+    return ((Get-ShadowRemainingMilliseconds -Deadline $Deadline -Clock $Clock) -le 0)
+}
+
+function Get-ShadowBoundedMilliseconds {
+    param(
+        [Parameter(Mandatory = $true)]$Deadline,
+        [int]$PhaseSeconds,
+        [scriptblock]$Clock = $null
+    )
+    if ($PhaseSeconds -lt 0) { throw 'A phase budget must be non-negative.' }
+    $phase = [int64]($PhaseSeconds * 1000)
+    $remaining = Get-ShadowRemainingMilliseconds -Deadline $Deadline -Clock $Clock
+    if ($remaining -le 0) { return [int64]0 }
+    if ($phase -le 0) { return [int64]0 }
+    if ($phase -lt $remaining) { return $phase }
+    return $remaining
+}
+
+function Format-ShadowRemainingSeconds {
+    param(
+        [Parameter(Mandatory = $true)]$Deadline,
+        [scriptblock]$Clock = $null
+    )
+    $remaining = Get-ShadowRemainingMilliseconds -Deadline $Deadline -Clock $Clock
+    return [Math]::Round($remaining / 1000.0, 3)
+}
+
 function Get-ShadowScenarioCatalog {
     [pscustomobject]@{
         stable45 = [pscustomobject]@{
@@ -250,6 +336,21 @@ function Get-ShadowLogSummary([string]$Path) {
                 if ($Matches['native'] -ne 'n/a') { $fpsNative = [double]::Parse($Matches['native'], [Globalization.CultureInfo]::InvariantCulture) }
                 $fpsOutput = $null
                 if ($Matches['output'] -ne 'n/a') { $fpsOutput = [double]::Parse($Matches['output'], [Globalization.CultureInfo]::InvariantCulture) }
+                # The app logs telemetry <health>/<nativeValidity>/<outputValidity>.
+                # A reading is healthy only when the trace is running and both
+                # present-rate estimates are valid and present: an n/a value or a
+                # Stopped/Stale/TraceFailure token is unavailable evidence, not a
+                # zero measurement.
+                $telemetryText = $Matches['telemetry']
+                $healthToken = $telemetryText
+                $nativeValidity = $null
+                $outputValidity = $null
+                $telemetryParts = @($telemetryText -split '/')
+                if ($telemetryParts.Length -ge 1) { $healthToken = $telemetryParts[0] }
+                if ($telemetryParts.Length -ge 2) { $nativeValidity = $telemetryParts[1] }
+                if ($telemetryParts.Length -ge 3) { $outputValidity = $telemetryParts[2] }
+                $readingHealthy = ($healthToken -eq 'Running' -and $nativeValidity -eq 'Valid' -and
+                    $outputValidity -eq 'Valid' -and $null -ne $fpsNative -and $null -ne $fpsOutput)
                 [void]$fpsReadings.Add([pscustomobject]@{
                         Index = $index
                         Native = $fpsNative
@@ -258,7 +359,11 @@ function Get-ShadowLogSummary([string]$Path) {
                         Process = $Matches['process']
                         Mode = $Matches['mode']
                         EffectiveRatio = $Matches['eff']
-                        Telemetry = $Matches['telemetry']
+                        Telemetry = $telemetryText
+                        Health = $healthToken
+                        NativeValidity = $nativeValidity
+                        OutputValidity = $outputValidity
+                        Healthy = $readingHealthy
                         Raw = $line
                     })
             }
@@ -471,6 +576,89 @@ function Test-ShadowDropDecision {
     if ($Decision.Intent -ne 'Running') { return $false }
     if ($Decision.PolicyMode -ne 'Bypassed' -or $Decision.RequestedOutputFps -ne 'none') { return $false }
     return ($Decision.PolicyReason -eq 'BelowNativeFloor' -or $Decision.PolicyReason -eq 'ProvisionalProtection')
+}
+
+function Test-ShadowTerminalPersistence {
+    param(
+        [Parameter(Mandatory = $true)]$Summary,
+        [Parameter(Mandatory = $true)][ValidateSet('stable45', 'stable60', 'drop-recovery')][string]$Scenario,
+        [int64]$ExpectedHwnd = 0,
+        [double]$ExpectedTargetFps = 60,
+        [int]$AfterIndex = 0,
+        [int]$StopRequestIndex = 0
+    )
+    # The shadow logger emits only on state changes (plus a one-second throttle),
+    # so a stable terminal state produces no further lines. Persistence is
+    # therefore proven by requiring that the latest workload-targeted Running
+    # decision is still the terminal decision and that no contradicting Running
+    # decision appeared after the first terminal one. The physical harness polls
+    # this during the whole post-terminal hold instead of rechecking once.
+    $checks = New-Object System.Collections.ArrayList
+    $problems = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Name, [bool]$Ok, [string]$Detail)
+        [void]$checks.Add([pscustomobject]@{ Name = $Name; Passed = $Ok; Detail = $Detail })
+        if (-not $Ok) { [void]$problems.Add(($Name + ': ' + $Detail)) }
+    }
+
+    $relevant = @($Summary.Decisions | Where-Object {
+            $_.Index -gt $AfterIndex -and ($StopRequestIndex -le 0 -or $_.Index -le $StopRequestIndex)
+        })
+    $running = @($relevant | Where-Object { $_.Intent -eq 'Running' })
+    $targeted = @($running | Where-Object { $ExpectedHwnd -le 0 -or ($null -ne $_.TargetHwnd -and [int64]$_.TargetHwnd -eq $ExpectedHwnd) })
+    $terminals = @($targeted | Where-Object {
+            Test-ShadowScenarioTerminalDecision -Decision $_ -Scenario $Scenario -ExpectedTargetFps $ExpectedTargetFps
+        })
+
+    $firstTerminal = $null
+    $latestTerminal = $null
+    if ($terminals.Count -gt 0) {
+        $firstTerminal = $terminals[0]
+        $latestTerminal = $terminals[$terminals.Count - 1]
+    }
+    $latestRunning = $null
+    if ($targeted.Count -gt 0) { $latestRunning = $targeted[$targeted.Count - 1] }
+
+    & $add 'terminal decision present' ($terminals.Count -gt 0) ('no terminal ' + $Scenario + ' decision was observed')
+    $latestIsTerminal = $false
+    if ($latestRunning) {
+        $latestIsTerminal = Test-ShadowScenarioTerminalDecision -Decision $latestRunning -Scenario $Scenario -ExpectedTargetFps $ExpectedTargetFps
+    }
+    & $add 'latest Running decision is still terminal' ($null -ne $latestRunning -and $latestIsTerminal) (
+        ('latest Running index ' + $(if ($latestRunning) { $latestRunning.Index } else { 'none' })))
+
+    $contradictions = @()
+    if ($Scenario -ne 'drop-recovery' -and $firstTerminal) {
+        # For the stable scenarios any excursion out of the terminal policy state
+        # after it was first established invalidates the stable-condition claim.
+        # drop-recovery deliberately traverses baseline -> drop -> recovery, so it
+        # is judged by the latest decision only.
+        $contradictions = @($targeted | Where-Object {
+                $_.Index -gt $firstTerminal.Index -and
+                -not (Test-ShadowScenarioTerminalDecision -Decision $_ -Scenario $Scenario -ExpectedTargetFps $ExpectedTargetFps)
+            })
+    }
+    & $add 'no contradicting Running decision after the terminal state' ($contradictions.Count -eq 0) (
+        ('contradicting indexes: ' + (@($contradictions | ForEach-Object { $_.Index }) -join ',')))
+
+    return [pscustomobject]@{
+        Ok = ($problems.Count -eq 0)
+        Scenario = $Scenario
+        AfterIndex = $AfterIndex
+        StopRequestIndex = $StopRequestIndex
+        RunningDecisions = $targeted.Count
+        TerminalCount = $terminals.Count
+        FirstTerminalIndex = if ($firstTerminal) { $firstTerminal.Index } else { 0 }
+        LatestTerminalIndex = if ($latestTerminal) { $latestTerminal.Index } else { 0 }
+        LatestRunningDecision = $latestRunning
+        LatestRunningIndex = if ($latestRunning) { $latestRunning.Index } else { 0 }
+        LatestIsTerminal = $latestIsTerminal
+        Contradictions = $contradictions
+        ContradictionIndexes = @($contradictions | ForEach-Object { $_.Index })
+        Checks = @($checks.ToArray())
+        Problems = @($problems.ToArray())
+        Note = 'Persistence means the latest observed Running decision is still the terminal decision and no contradicting Running decision followed it; it is monitored across the whole hold, not rechecked once.'
+    }
 }
 
 function Test-ShadowScenarioDecisionSequence {
@@ -696,12 +884,23 @@ function Get-ShadowFpsLineEvidence {
     param(
         [Parameter(Mandatory = $true)]$Summary,
         [int]$ActivationIndex = 0,
-        [int]$ExpectedPid = 0
+        [int]$ExpectedPid = 0,
+        [string]$ExpectedProcess = ''
     )
     $readings = @($Summary.FpsReadings | Where-Object { $_.Index -gt $ActivationIndex })
     if ($ExpectedPid -gt 0) { $readings = @($readings | Where-Object { $_.Pid -eq $ExpectedPid }) }
-    $nativeValues = @($readings | Where-Object { $null -ne $_.Native } | ForEach-Object { [double]$_.Native })
-    $outputValues = @($readings | Where-Object { $null -ne $_.Output } | ForEach-Object { [double]$_.Output })
+    $attributed = $readings
+    if ($ExpectedProcess) {
+        $attributed = @($readings | Where-Object { [string]$_.Process -ieq $ExpectedProcess })
+    }
+    # Availability, health and attribution are reported separately. A reading with
+    # native n/a, an unhealthy/stale telemetry token or a foreign process name is
+    # not stable-condition evidence, and it is never treated as a zero measurement.
+    $healthyReadings = @($attributed | Where-Object { $_.Healthy })
+    $unavailableReadings = @($attributed | Where-Object { $null -eq $_.Native })
+    $unhealthyReadings = @($attributed | Where-Object { -not $_.Healthy })
+    $nativeValues = @($healthyReadings | ForEach-Object { [double]$_.Native })
+    $outputValues = @($healthyReadings | ForEach-Object { [double]$_.Output })
     $nativeMin = $null
     $nativeMax = $null
     $outputMin = $null
@@ -714,16 +913,27 @@ function Get-ShadowFpsLineEvidence {
         $outputMin = ($outputValues | Measure-Object -Minimum).Minimum
         $outputMax = ($outputValues | Measure-Object -Maximum).Maximum
     }
+    $attributionOk = ($attributed.Count -gt 0 -and $attributed.Count -eq $readings.Count)
+    $healthOk = ($attributed.Count -gt 0 -and $healthyReadings.Count -eq $attributed.Count)
     return [pscustomobject]@{
-        Available = ($readings.Count -gt 0)
-        Count = $readings.Count
+        Available = ($attributed.Count -gt 0)
+        Count = $attributed.Count
+        Healthy = $healthOk
+        HealthyCount = $healthyReadings.Count
+        UnavailableCount = $unavailableReadings.Count
+        UnhealthyTelemetryCount = $unhealthyReadings.Count
+        AttributionOk = $attributionOk
+        AttributedReadings = $attributed.Count
+        MatchedPidReadings = $readings.Count
         ExpectedPid = $ExpectedPid
+        ExpectedProcess = $ExpectedProcess
+        HealthTokens = @($attributed | ForEach-Object { [string]$_.Telemetry } | Sort-Object -Unique)
         NativeMin = $nativeMin
         NativeMax = $nativeMax
         OutputMin = $outputMin
         OutputMax = $outputMax
-        Readings = $readings
-        Note = 'Native and output values are process present-rate estimates from --fps-line. Output includes all output presentations, not only synthetic frames. They are contextual evidence, not adoption, output-FPS acceptance or input-latency proof.'
+        Readings = $attributed
+        Note = 'Only readings with telemetry Running/Valid/Valid, a present native/output value and the workload PID/name are stable-condition evidence. Native and output values are process present-rate estimates from --fps-line. Output includes all output presentations, not only synthetic frames. They remain contextual evidence, not adoption, output-FPS acceptance or input-latency proof.'
     }
 }
 
@@ -874,10 +1084,16 @@ function Wait-ShadowFileCondition {
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][scriptblock]$Condition,
         [int]$TimeoutMilliseconds = 10000,
-        [int]$PollMilliseconds = 100
+        [int]$PollMilliseconds = 100,
+        $Deadline = $null
     )
     if ($TimeoutMilliseconds -lt 0) { throw 'TimeoutMilliseconds must be non-negative.' }
     if ($PollMilliseconds -lt 10) { throw 'PollMilliseconds must be at least 10.' }
+    if ($null -ne $Deadline) {
+        $remaining = Get-ShadowRemainingMilliseconds -Deadline $Deadline
+        if ($remaining -le 0) { return $false }
+        if ($remaining -lt $TimeoutMilliseconds) { $TimeoutMilliseconds = [int]$remaining }
+    }
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     while ($stopwatch.ElapsedMilliseconds -le $TimeoutMilliseconds) {
         if (Test-Path -LiteralPath $Path -PathType Leaf) {
@@ -887,4 +1103,221 @@ function Wait-ShadowFileCondition {
         Start-Sleep -Milliseconds $PollMilliseconds
     }
     return $false
+}
+
+# --- Ownership -----------------------------------------------------------------
+# A holder records the process as soon as it exists, before any bounded readiness
+# wait. A startup that throws after spawning therefore still hands an owned process
+# to cleanup instead of leaking it.
+
+function New-ShadowOwnershipHolder([string]$Name = 'process') {
+    return [pscustomobject]@{
+        Name = $Name
+        Process = $null
+        StartedUtc = $null
+        Workload = $null
+        StartError = $null
+        Released = $false
+    }
+}
+
+function Invoke-ShadowOwnedStart {
+    param(
+        [Parameter(Mandatory = $true)]$Holder,
+        [Parameter(Mandatory = $true)][scriptblock]$Start,
+        [Parameter(Mandatory = $true)][scriptblock]$AwaitContext,
+        [Parameter(Mandatory = $true)][scriptblock]$Validate
+    )
+    $Holder.Process = $null
+    $Holder.Workload = $null
+    $Holder.StartError = $null
+    $Holder.Released = $false
+    try {
+        $process = & $Start
+        if ($null -eq $process) { throw 'The start action did not return a process.' }
+        $Holder.Process = $process
+        $Holder.StartedUtc = (Get-Date).ToUniversalTime().ToString('o')
+        $context = & $AwaitContext $process
+        if ($null -eq $context) { throw 'The bounded readiness wait did not return a context.' }
+        $null = & $Validate $context
+        $Holder.Workload = $context
+        return $context
+    } catch {
+        # The process (when it exists) stays recorded on the holder for cleanup.
+        $Holder.StartError = $_.Exception.Message
+        throw
+    }
+}
+
+# --- Independently protected cleanup ------------------------------------------
+
+function Invoke-ShadowCleanupSteps {
+    param([Parameter(Mandatory = $true)][object[]]$Steps)
+    # Every step is attempted even when an earlier one throws, so a failed
+    # application shutdown cannot skip workload cleanup or vice versa.
+    $results = New-Object System.Collections.ArrayList
+    foreach ($step in @($Steps)) {
+        $name = [string]$step.Name
+        $value = $null
+        $errorText = $null
+        try {
+            $value = & $step.Action
+        } catch {
+            $errorText = $_.Exception.Message
+        }
+        [void]$results.Add([pscustomobject]@{
+                Name = $name
+                Ok = ($null -eq $errorText)
+                Error = $errorText
+                Value = $value
+            })
+    }
+    $stepArray = @($results.ToArray())
+    $failures = @($stepArray | Where-Object { -not $_.Ok } | ForEach-Object { $_.Name + ': ' + $_.Error })
+    return [pscustomobject]@{
+        Ok = ($failures.Count -eq 0)
+        Steps = $stepArray
+        Failures = $failures
+        Note = 'Each cleanup step is attempted independently; a failure is retained as evidence and never short-circuits later steps.'
+    }
+}
+
+function Get-ShadowCleanupStep($Cleanup, [string]$Name) {
+    if ($null -eq $Cleanup) { return $null }
+    foreach ($step in @($Cleanup.Steps)) {
+        if ($step.Name -eq $Name) { return $step }
+    }
+    return $null
+}
+
+# --- Bounded process termination ---------------------------------------------
+
+function Stop-ShadowProcessTreeBounded {
+    param(
+        $Process,
+        [int]$TimeoutMilliseconds = 5000
+    )
+    # Redirected streams are drained asynchronously and awaited only for a bounded
+    # time. Draining a redirected stream synchronously before a timed wait can
+    # block past every deadline when the child (or taskkill) hangs.
+    $result = [pscustomobject]@{
+        ProcessId = $null
+        Supported = $false
+        Forced = $false
+        ExitConfirmed = $false
+        StreamsDrained = $false
+        Errors = @()
+    }
+    if ($null -eq $Process) {
+        [void]$result.Errors.Add('no process was supplied')
+        return $result
+    }
+    if ($TimeoutMilliseconds -lt 0) { throw 'TimeoutMilliseconds must be non-negative.' }
+    $errors = New-Object System.Collections.ArrayList
+    try { $result.ProcessId = [int]$Process.Id } catch { [void]$errors.Add('process id: ' + $_.Exception.Message) }
+
+    try {
+        if (-not $Process.HasExited) {
+            $taskkill = Get-Command taskkill.exe -CommandType Application -ErrorAction SilentlyContinue
+            if ($taskkill) {
+                $result.Supported = $true
+                $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+                $startInfo.FileName = $taskkill.Source
+                $startInfo.Arguments = '/PID ' + $result.ProcessId + ' /T /F'
+                $startInfo.UseShellExecute = $false
+                $startInfo.CreateNoWindow = $true
+                $startInfo.RedirectStandardOutput = $true
+                $startInfo.RedirectStandardError = $true
+                $killer = $null
+                $drains = @()
+                try {
+                    $killer = [System.Diagnostics.Process]::Start($startInfo)
+                    $drains = @($killer.StandardOutput.ReadToEndAsync(), $killer.StandardError.ReadToEndAsync())
+                    if (-not $killer.WaitForExit($TimeoutMilliseconds)) {
+                        $result.Forced = $true
+                        try { $killer.Kill() } catch { [void]$errors.Add('taskkill kill: ' + $_.Exception.Message) }
+                        [void]$killer.WaitForExit(1000)
+                    }
+                } catch {
+                    [void]$errors.Add('taskkill: ' + $_.Exception.Message)
+                } finally {
+                    $drained = $true
+                    foreach ($task in $drains) {
+                        try { if (-not $task.Wait(1000)) { $drained = $false } } catch { $drained = $false }
+                    }
+                    $result.StreamsDrained = $drained
+                    if ($killer) { $killer.Dispose() }
+                }
+            }
+        }
+    } catch {
+        [void]$errors.Add('tree termination: ' + $_.Exception.Message)
+    }
+
+    try {
+        if (-not $Process.HasExited) {
+            try { $Process.Kill() } catch { [void]$errors.Add('kill: ' + $_.Exception.Message) }
+            $result.Forced = $true
+        }
+        if ($Process.HasExited) {
+            [void]$Process.WaitForExit(1000)
+            $result.ExitConfirmed = $true
+        } else {
+            $result.ExitConfirmed = $Process.WaitForExit($TimeoutMilliseconds)
+        }
+    } catch {
+        [void]$errors.Add('exit confirmation: ' + $_.Exception.Message)
+    }
+
+    $result.Errors = @($errors.ToArray())
+    return $result
+}
+
+# --- Durable evidence persistence --------------------------------------------
+
+function Write-ShadowJsonFileSafe {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        $Object
+    )
+    # Result persistence must never be the reason evidence disappears. The caller
+    # receives the failure instead of an exception so it can still report it.
+    try {
+        $parent = Split-Path -Parent $Path
+        if ($parent -and -not (Test-Path -LiteralPath $parent -PathType Container)) {
+            New-Item -ItemType Directory -Path $parent -Force | Out-Null
+        }
+        $Object | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $Path -Encoding UTF8
+        return [pscustomobject]@{ Ok = $true; Path = $Path; Error = $null }
+    } catch {
+        return [pscustomobject]@{ Ok = $false; Path = $Path; Error = $_.Exception.Message }
+    }
+}
+
+function New-ShadowFailureResult {
+    param(
+        [Parameter(Mandatory = $true)][string]$Scenario,
+        [Parameter(Mandatory = $true)][int]$Repetition,
+        [Parameter(Mandatory = $true)][string]$RunDirectory,
+        [string]$Failure = 'the scenario failed before a complete result was composed',
+        [string[]]$CleanupFailures = @(),
+        [string[]]$Problems = @()
+    )
+    return [pscustomobject]@{
+        schema = 1
+        kind = 'phase4-s2-shadow-harness-scenario'
+        incomplete = $true
+        scenario = $Scenario
+        repetition = $Repetition
+        ok = $false
+        atUtc = (Get-Date).ToUniversalTime().ToString('o')
+        runDirectory = $RunDirectory
+        failure = $Failure
+        cleanupFailures = @($CleanupFailures)
+        problems = @(@($Problems) + @($Failure))
+        adoption = 'Unknown'
+        nativeSubmission = 'NotAttempted'
+        outputFpsInference = 'NotAttempted'
+        note = 'This minimal result is written when the scenario could not compose its full evidence. Keep the directory; it remains failed evidence.'
+    }
 }

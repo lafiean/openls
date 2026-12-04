@@ -34,6 +34,16 @@ The fixtures exercise the parser and evidence gate in
 | `post-stop-running.log` | rejected because a Running decision follows Stopped |
 | `incorrect-policy.log` | rejected because stable45 evidence claims NativeSufficient instead of the 60.0 request |
 | `early-generation.log` | rejected because Generating appears before the 20s dwell |
+| `terminal-regression.log` | rejected because a `Bypassed/ProvisionalProtection` Running decision follows the terminal `Generating` state inside the monitored hold |
+| `telemetry-unavailable.log` | rejected because every post-activation reading logs `native n/a` with `Stopped`/`TraceFailure`/`TargetExited` telemetry; unavailable telemetry is not zero FPS |
+| `telemetry-stale.log` | rejected because `Running/Stale/Stale` readings are not healthy, even though numeric rates are present |
+| `foreign-process-attribution.log` | rejected because the reading PID matches but the logged process name is not the workload process |
+
+The four robustness fixtures back the harness-hardening checks: terminal
+persistence is monitored across the whole post-terminal hold (a late regression
+fails), and FPS evidence must be available, healthy and attributed to the
+workload process. `ShadowHarnessCommon.ps1` treats an unavailable or stale
+reading as a failed measurement condition, never as zero measured FPS.
 
 A fixture log is evidence only of parser behavior. It is not Windows runtime
 evidence and does not establish engine adoption, output FPS or input latency.
