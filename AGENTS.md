@@ -25,6 +25,19 @@ rolling FPS averaging, and capture-preserving runtime switching. Objectives do n
 establish native support. The initial documentation delivery does not authorize
 production implementation; begin production changes only under an authorizing task.
 
+## Development philosophy — permanent
+
+This fork is intentionally and permanently **100% vibe-coded**. The human
+maintainer owns the vision, requirements, priorities, testing strategy and
+engineering decisions; AI agents own implementation, architecture, debugging,
+documentation and review. Never conceal, downplay or remove this identity from
+user-facing documentation, never present AI-generated work as the maintainer's
+handwritten code, and never propose a transition to conventional manual
+development as an improvement or eventual goal. The designation applies to this
+fork only: upstream attribution and the MIT license remain intact. Vibe-coded
+never means unverified — keep the evidence standards below and distinguish
+generated code from tested behavior.
+
 ## Non-negotiable constraints
 
 - Preserve the STA/OLE/message-pump owner in
