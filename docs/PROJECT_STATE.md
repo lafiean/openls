@@ -65,9 +65,13 @@ acceptance) but requires three consecutive observations of one verified
 engine-output identity inside one immutable 250 ms deadline. Historical C10
 journals and fixtures remain readable only as rejected/failed evidence. See
 [the C11 toolkit record](./reference/WIN001_TOOLKIT.md#win-001-c11-probe-stability-observation-and-reader-corrections-2026-12-04).
-Managed checks and a macOS cross-target build only; no Windows, `.NET` 10 runtime
-or Windows PowerShell 5.1 execution has occurred, so native behavior, settings
-adoption, capture continuity, output FPS and input latency remain unverified.
+The apply also fixed a latent S2 clean-build defect: `openls` used `OpenLs.Policy`
+but referenced only the controller, so a clean checkout failed with CS0234; commit
+`2d87fb3` adds the direct policy project reference (build-correctness only, no
+behavior change). Managed checks, a clean cross-target build and macOS packages
+only; no Windows, `.NET` 10 runtime or Windows PowerShell 5.1 execution has
+occurred, so native behavior, settings adoption, capture continuity, output FPS
+and input latency remain unverified.
 
 ## PHASE4-S2 shadow-only source and package
 

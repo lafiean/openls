@@ -1072,6 +1072,43 @@ overhead `17`; policy `4563`; combined `43`; delivery `1396`; controller `250`;
 workload `117`; marker `37`; `27` scripts parsed; `9` `test_analyze.py` and `6`
 present-summary Python cases. This is managed/source evidence only.
 
+### Coupled clean-build correction
+
+Packaging from a clean worktree exposed a latent S2 build defect: `openls/Program.cs`
+and `ShadowPolicyHost.cs` use `OpenLs.Policy`/`PolicySettings` directly, but
+`openls.csproj` referenced only the controller, and the controller's transitive
+project reference is not a compile reference across the `net10.0`/`net10.0-windows`
+boundary. A clean checkout (no cached `obj/project.assets.json`) failed with
+CS0234. `openls.csproj` now references `OpenLs.Policy.csproj` directly. This is a
+build-correctness fix only — policy was already a runtime dependency through the
+controller — and no native, capture, telemetry, ABI or policy behavior changed.
+
+### Packages
+
+Built from a clean detached worktree at `2d87fb3` (`workingTreeDirty: false`) on
+macOS ARM64 with SDK `11.0.100`. The complete package reuses the verified
+`48a1913` tools and republishes `openls`, `native-fg-probe` and
+`native-fg-probe-checks` (the base predates the S2 shadow integration, so its
+`openls` binary has no shadow host; reusing it would have been stale).
+
+- complete package: `370` manifest-listed files, 81.5 MiB uncompressed, ZIP
+  `37,334,323` bytes, SHA-256
+  `5e4efb4fcad1ddaaf20808d8f1b0d63ae6fb5959a1fe844527359deb372a1816`
+- incremental update against exact base package/source `48a1913`
+  (`win001-toolkit-c10-48a1913-r2`): `72` included files (changed S2/C11 scripts,
+  fixtures, configs, manifests and metadata), `655,621` bytes, SHA-256
+  `90c5d619e3c5682b2746eeac6c9de28c5a845d80b97b0c00762e8c47ca4f2e0b`
+- applying the update over the exact base reproduced all `370`
+  complete-package manifest hashes with zero mismatches; `unzip -t` reports no
+  errors; no `Lossless.dll`, PDB or raw `results/` path is packaged
+- the incremental delta also carries the intervening S2 shadow-harness scripts,
+  configs and fixtures (the base predates them), not C11 alone
+- staged uniquely under the shared builds area as
+  `win001-toolkit-c11-2d87fb3/`, `win001-toolkit-c11-2d87fb3.zip` and
+  `win001-toolkit-update-c11-2d87fb3.zip`; no existing archive was overwritten
+- package source commit `2d87fb3`; the documentation-only delivery commit does
+  not change any packaged path, so the packaged tree is identical
+
 ### Limitations and next action
 
 No Windows execution, `.NET` 10 runtime or Windows PowerShell 5.1 run occurred.
