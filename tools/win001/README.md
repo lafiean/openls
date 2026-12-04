@@ -99,7 +99,8 @@ before stopping.
 
 Each scenario verifies the workload foreground HWND and owner PID, the startup
 policy-only/submission-disabled/legacy-disabled markers, the activation callback
-HWND/PID, ordered post-activation Running decisions targeting that HWND, the
+HWND/PID, ordered post-activation Running decisions targeting that HWND with no
+workload-targeted Paused/Stopped interruption before the stop request, the
 scenario-specific terminal evidence, and (unless `-SkipManualStop`) a new
 `status=0` callback plus a changed-epoch `Stopped/UserStopped` decision with no
 later Running decision. Evidence indices must follow the activation or stop

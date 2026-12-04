@@ -480,7 +480,8 @@ function Test-ShadowScenarioDecisionSequence {
         [int64]$ExpectedHwnd = 0,
         [double]$ExpectedTargetFps = 60,
         [double]$MinimumDwellSeconds = 20,
-        [int]$AfterIndex = 0
+        [int]$AfterIndex = 0,
+        [int]$StopRequestIndex = 0
     )
     $checks = New-Object System.Collections.ArrayList
     $problems = New-Object System.Collections.ArrayList
@@ -522,7 +523,9 @@ function Test-ShadowScenarioDecisionSequence {
     # and the [cb] line. Anchor by the activation-request index when supplied so a
     # semantically post-activation decision is not discarded by log ordering.
     $anchorIndex = if ($AfterIndex -gt 0) { $AfterIndex } else { $activation.Index }
-    $post = @($Summary.Decisions | Where-Object { $_.Index -gt $anchorIndex })
+    $post = @($Summary.Decisions | Where-Object {
+            $_.Index -gt $anchorIndex -and ($StopRequestIndex -le 0 -or $_.Index -le $StopRequestIndex)
+        })
     $decisionResult.PostActivationDecisions = $post.Count
     & $add 'post-activation decisions' ($post.Count -gt 0) 'no fg-shadow decision was logged after the activation callback'
 
@@ -546,6 +549,12 @@ function Test-ShadowScenarioDecisionSequence {
         $epochAdvanced = ($epochs.Count -gt 0 -and $activationEpoch -gt $maxPre)
     }
     & $add 'activation advanced the session epoch' $epochAdvanced ("activation epoch " + $activationEpoch)
+
+    $interruptions = @($post | Where-Object {
+            ($null -ne $_.TargetHwnd -and [int64]$_.TargetHwnd -eq $ExpectedHwnd) -and
+            ($_.Intent -eq 'Paused' -or $_.Intent -eq 'Stopped' -or $_.PolicyMode -eq 'Paused' -or $_.PolicyMode -eq 'Stopped')
+        })
+    & $add 'workload-targeted decisions stay Running before the stop request' ($interruptions.Count -eq 0) (("paused/stopped indexes: " + (@($interruptions | ForEach-Object { $_.Index }) -join ',')))
 
     $badRequests = @($post | Where-Object {
             $_.RequestedOutputFps -ne 'none' -and -not (Test-ShadowFpsToken $_.RequestedOutputFps $ExpectedTargetFps)

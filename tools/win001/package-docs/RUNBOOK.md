@@ -350,7 +350,8 @@ config ends in a marked hold segment; the harness never waits for workload exit
 before the manual stop. For each run it verifies the workload foreground HWND and
 owner PID, the policy-only/submission-disabled/legacy-disabled startup markers,
 the activation callback HWND/PID, ordered post-activation Running decisions that
-target the workload, the scenario terminal evidence, and a new manual-stop
+target the workload with no workload-targeted Paused/Stopped interruption
+before the stop request, the scenario terminal evidence, and a new manual-stop
 `status=0` callback followed by a changed-epoch `Stopped/UserStopped` decision
 with no later Running decision.
 
