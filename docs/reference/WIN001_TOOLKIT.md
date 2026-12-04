@@ -1051,16 +1051,17 @@ review finding:
 
 ### Fixtures and checks
 
-`tools/win001/fixtures/journal/restart-stability-*.jsonl` now has `25` fixtures:
+`tools/win001/fixtures/journal/restart-stability-*.jsonl` now has `27` fixtures:
 two positive controls (`frequency-rounding` at `1,193,182` Hz, and
-`near-deadline-null` with an unresolved sample between accepted samples) and a
+`near-deadline-null` with an unresolved sample between accepted samples), a
 negative fixture for each finding (`target-as-output`, `foreign-pid`,
 `missing-counters`, `sample-deadline-mismatch`, `empty-tail`,
 `watermark-regressed`, `sample-before-begin`, `sample-after-end`,
 `rejection-inside`, `no-uninit-calls`, `three-pending`,
 `forged-confirmed-count`, `verdict-mismatch`, `end-step-mismatch`,
-`end-ended-early`) plus the original eight negatives. The confirmed and
-unconfirmed fixtures remain accepted.
+`end-ended-early`), plus the original eight negatives and the
+confirmed/unconfirmed positives. The confirmed and unconfirmed fixtures remain
+accepted.
 
 Build host: macOS ARM64, SDK `11.0.100`; managed checks executed on the .NET 11
 runtime via `DOTNET_ROLL_FORWARD=Major` (not the recorded .NET 10 runtime). Results:
@@ -1092,20 +1093,24 @@ macOS ARM64 with SDK `11.0.100`. The complete package reuses the verified
 `openls` binary has no shadow host; reusing it would have been stale).
 
 - complete package: `370` manifest-listed files, 81.5 MiB uncompressed, ZIP
-  `37,334,323` bytes, SHA-256
-  `5e4efb4fcad1ddaaf20808d8f1b0d63ae6fb5959a1fe844527359deb372a1816`
+  `37,336,521` bytes, SHA-256
+  `a583a0a8528c206d4e3e326973bf5ccbbd6dceccb35634a1cfd933b189e0fee9`
 - incremental update against exact base package/source `48a1913`
   (`win001-toolkit-c10-48a1913-r2`): `72` included files (changed S2/C11 scripts,
-  fixtures, configs, manifests and metadata), `655,621` bytes, SHA-256
-  `90c5d619e3c5682b2746eeac6c9de28c5a845d80b97b0c00762e8c47ca4f2e0b`
+  fixtures, configs, manifests and metadata), `655,595` bytes, SHA-256
+  `9362b19f4b43bfbb3948e151adb4ed6d6197971d6e74e30bb37b8196f2b9246d`
 - applying the update over the exact base reproduced all `370`
   complete-package manifest hashes with zero mismatches; `unzip -t` reports no
   errors; no `Lossless.dll`, PDB or raw `results/` path is packaged
 - the incremental delta also carries the intervening S2 shadow-harness scripts,
   configs and fixtures (the base predates them), not C11 alone
 - staged uniquely under the shared builds area as
-  `win001-toolkit-c11-2d87fb3/`, `win001-toolkit-c11-2d87fb3.zip` and
-  `win001-toolkit-update-c11-2d87fb3.zip`; no existing archive was overwritten
+  `win001-toolkit-c11-2d87fb3-r2/`, `win001-toolkit-c11-2d87fb3-r2.zip` and
+  `win001-toolkit-update-c11-2d87fb3-r2.zip`; no other archive was overwritten.
+  An earlier `-2d87fb3` (no suffix) staging was superseded within this task
+  because its packaged validation metadata said 25 fixtures instead of 27; its
+  directory could not be removed (the shared mount reported Resource busy) and is
+  marked `SUPERSEDED-DO-NOT-USE.txt`
 - package source commit `2d87fb3`; the documentation-only delivery commit does
   not change any packaged path, so the packaged tree is identical
 
