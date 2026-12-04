@@ -11,6 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Observation only: EtwFps is reused; no production controller or native call path runs. -->
+    <Compile Include="../shared/StepMarkerFile.cs" Link="Shared/StepMarkerFile.cs" />
+    <Compile Include="../shared/EvidenceLines.cs" Link="Shared/EvidenceLines.cs" />
     <ProjectReference Include="../../openls/openls.csproj" />
     <ProjectReference Include="../../policy/OpenLs.Policy.csproj" />
   </ItemGroup>

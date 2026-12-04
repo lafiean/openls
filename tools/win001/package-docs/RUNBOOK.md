@@ -48,6 +48,7 @@ Keep one display configuration while comparing conditions.
 | `native-fg-probe-checks.exe` | Deterministic probe configuration/scenario checks |
 | `presentation-workload.exe` | Controlled animated DXGI workload with QPC Present log and step markers |
 | `presentation-workload-checks.exe` | Portable workload timeline checks |
+| `step-marker-checks.exe` | Portable live-marker/shared-read regression checks (both telemetry consumers) |
 | `telemetry-latency.exe` | Low-latency ETW diagnostic, delivery histograms, step-response analysis |
 | `policy-simulation.exe` | Deterministic policy/collector timing simulation |
 | `policy-observer.exe` | Runs the real policy library against real ETW, **no native actuation** |

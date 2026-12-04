@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using OpenLs;
+using OpenLs.Experiments;
 using OpenLs.Policy;
 using OpenLs.Telemetry;
 
@@ -253,28 +254,16 @@ catch (Exception ex) when (ex is ArgumentException or FormatException or Overflo
 
 static object AnalyzeDesiredResponses(string stepsPath, string csv, PolicySettings settings, AveragingWindow window)
 {
-    var info = new FileInfo(stepsPath);
-    if (info.Length > 1024 * 1024) throw new ArgumentException("Step file exceeds 1MiB.");
-    string[] lines = File.ReadAllLines(stepsPath);
-    if (lines.Length is < 2 or > 4097 || lines[0] != "qpc,direction,threshold_fps")
-        throw new ArgumentException("Expected step header and 1..4096 workload markers.");
-    var markers = lines.Skip(1).Select(line =>
-    {
-        string[] parts = line.Split(',');
-        if (parts.Length != 3) throw new ArgumentException("Invalid step marker.");
-        long qpc = long.Parse(parts[0], CultureInfo.InvariantCulture);
-        if (qpc <= 0 || parts[1] is not ("below" or "above") ||
-            !double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double threshold) ||
-            !double.IsFinite(threshold) || threshold <= 0)
-            throw new ArgumentException("Invalid step QPC/direction/threshold.");
-        return (Qpc: qpc, Below: parts[1] == "below", Threshold: threshold);
-    }).ToArray();
-    for (int i = 1; i < markers.Length; i++)
-        if (markers[i].Qpc <= markers[i - 1].Qpc) throw new ArgumentException("Step markers must be strictly ascending.");
+    // The workload may still hold steps.csv open; read with shared access and ignore
+    // a partially written trailing record instead of failing the whole observation.
+    var steps = StepMarkerFile.Read(stepsPath, 1, null);
+    if (steps.IncompleteTrailingRecord)
+        Console.Error.WriteLine("Ignoring an incomplete trailing step record; the workload may still be writing.");
+    var markers = steps.Markers.Select(m => (Qpc: m.Qpc, Below: m.Below, Threshold: m.Threshold)).ToArray();
 
     // Read back only the desired-decision columns this utility wrote; no engine evidence is inferred.
     var rows = new List<(long Read, string Mode, string Reason, double? Requested, double? Confirmed, double? Provisional)>();
-    foreach (string line in File.ReadLines(csv).Skip(1))
+    foreach (string line in EvidenceLines.Read(csv).Skip(1))
     {
         string[] p = line.Split(',');
         if (p.Length < 18) throw new ArgumentException("Unexpected observer CSV shape.");

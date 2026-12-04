@@ -266,6 +266,29 @@ activation, and never treat sustained null as valid focus.
   If a later run shows sustained null beyond 250 ms, the design must be revisited
   and documented rather than widening the grace silently.
 
+## Telemetry marker file sharing: 2026-12-04
+
+**D-042 (diagnostic file access only; fail-closed; no production wiring):** read
+the workload's live evidence files with shared write access and ignore an
+incomplete trailing record, rather than requiring the producer to exit first.
+
+- The C3 package `0dac301` telemetry matrix exited `2` in analysis although
+  collection succeeded. Both consumers used `File.ReadAllLines`, whose read-only
+  share mode conflicts with the workload's append handle opened with
+  `FileShare.Read`. Each consumer also re-read its own CSV while its writer handle
+  was open.
+- The workload marker writer flushes each marker immediately, but a trailing line
+  can still be split across a buffer flush. A record without its newline is not
+  committed evidence; it is reported and ignored, never parsed.
+- Missing, empty, header-only, malformed, non-finite/non-positive thresholds,
+  out-of-window QPC and non-ascending markers remain errors. No eligibility,
+  threshold or telemetry policy behavior changes.
+- Manual stop and shutdown are unaffected; the launchers still stop the workload
+  after the consumer. The fix must not depend on that ordering.
+- macOS does not enforce Windows share modes, so managed checks validate parsing
+  and snapshot behavior only. A Windows matrix rerun is required before claiming
+  the matrix is repaired.
+
 ## Delivery latency decisions
 
 Delivery decisions (2026-12-02, `development/low-latency-telemetry`):

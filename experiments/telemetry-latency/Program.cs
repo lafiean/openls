@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using OpenLs;
+using OpenLs.Experiments;
 using OpenLs.Telemetry;
 
 // External observation only. Referencing the assembly does not run its Main or load Lossless.dll.
@@ -104,28 +105,16 @@ catch (Exception ex) when (ex is ArgumentException or FormatException or Overflo
 
 static void AnalyzeSteps(string stepsFile, string csv, long started, long ended)
 {
-    // Small, workload-authored marker file, read after recording so the workload can finish it.
+    // Small, workload-authored marker file; the workload may still hold it open, so
+    // read with shared access and ignore a partially written trailing record.
     // Format (header mandatory): qpc,direction,threshold_fps ; direction is below or above.
-    var info = new FileInfo(stepsFile);
-    if (info.Length > 1024 * 1024) throw new ArgumentException("Step file exceeds 1MiB.");
-    var lines = File.ReadAllLines(stepsFile);
-    if (lines.Length is < 2 or > 4097 || lines[0] != "qpc,direction,threshold_fps")
-        throw new ArgumentException("Expected step header and 1..4096 workload markers.");
-    var markers = lines.Skip(1).Select(line =>
-    {
-        var parts = line.Split(',');
-        if (parts.Length != 3) throw new ArgumentException("Invalid step marker.");
-        long time = long.Parse(parts[0], CultureInfo.InvariantCulture);
-        double threshold = double.Parse(parts[2], CultureInfo.InvariantCulture);
-        if (time < started || time > ended || !double.IsFinite(threshold) || threshold <= 0 ||
-            parts[1] is not ("below" or "above")) throw new ArgumentException("Invalid step QPC/direction/threshold.");
-        return (Time: time, Below: parts[1] == "below", Threshold: threshold);
-    }).ToArray();
-    for (int i = 1; i < markers.Length; i++)
-        if (markers[i].Time <= markers[i - 1].Time) throw new ArgumentException("Step QPC markers must be strictly ascending.");
+    var steps = StepMarkerFile.Read(stepsFile, started, ended);
+    if (steps.IncompleteTrailingRecord)
+        Console.Error.WriteLine("Ignoring an incomplete trailing step record; the workload may still be writing.");
+    var markers = steps.Markers.Select(m => (Time: m.Qpc, Below: m.Below, Threshold: m.Threshold)).ToArray();
     var fastTrials = markers.Select(m => new ResponseTrial(m.Time, m.Below, m.Threshold, Stopwatch.Frequency)).ToArray();
     var confirmedTrials = markers.Select(m => new ResponseTrial(m.Time, m.Below, m.Threshold, Stopwatch.Frequency)).ToArray();
-    foreach (string line in File.ReadLines(csv).Skip(1))
+    foreach (string line in EvidenceLines.Read(csv).Skip(1))
     {
         string[] p = line.Split(',');
         long read = long.Parse(p[0], CultureInfo.InvariantCulture);

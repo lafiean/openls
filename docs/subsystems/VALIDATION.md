@@ -40,6 +40,7 @@ python -m unittest discover -s experiments/native-fg-probe -p test_analyze.py
 dotnet run --project tests/telemetry-checks -c Release
 dotnet run --project experiments/telemetry-perf -c Release
 dotnet build experiments/telemetry-latency -c Release   # integration/low-latency
+dotnet run --project experiments/step-marker-checks -c Release
 
 # Integration branch (INT-002): policy, combined and simulated timing
 dotnet run --project tests/policy-checks -c Release
@@ -69,7 +70,10 @@ simulation build; Windows x64 publish succeeds. The combined project and the sim
 toolkit added `48` workload timeline/config assertions; WIN-001-C2 adds `54`
 DXGI/D3D contract assertions for `102` total, and `6` Python present-summary
 cases (`9` `test_analyze.py` cases still pass); these are packaging/managed checks,
-not Windows evidence. The
+not Windows evidence. WIN-001-C5 adds `37` portable shared-marker checks; the
+same source is compiled into `telemetry-latency` and `policy-observer`, so the
+checks cover both consumers' marker contracts (recording-window bounds and
+positive unbounded QPC) and the concurrent writer/reader path. The
 reconciliation review's trial-merge counts remain historical evidence. Reproduce with SDK 10.0.404/runtime 10.0.15 where possible; later hosts
 used SDK 11.0.100 with roll-forward and are not a reproduction. Offline builds
 need cached reference packs; cross-publish needs the Windows x64 apphost pack.
@@ -82,7 +86,7 @@ dotnet publish experiments/native-fg-probe -c Release -r win-x64 --self-containe
 dotnet publish experiments/telemetry-latency -c Release -r win-x64 --self-contained false -o experiments/telemetry-latency/bin/win-x64
 ```
 
-### WIN-001 toolkit (C4 settlement diagnostic; C3 probe ran on Windows; C2 graphics smoke and C1 launchers verified on Windows)
+### WIN-001 toolkit (C4 settlement diagnostic; C3 probe ran on Windows; C2 graphics smoke and C1 launchers verified on Windows; C5 marker sharing corrected)
 
 [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md) packages a controlled DXGI
 workload, native/telemetry/policy launchers and a self-contained Windows x64 tool
@@ -92,6 +96,7 @@ folder. Build and validate on the development host:
 dotnet build experiments/presentation-workload -c Release
 dotnet build experiments/policy-observer -c Release
 dotnet run --project experiments/presentation-workload-checks -c Release
+dotnet run --project experiments/step-marker-checks -c Release
 python3 -m unittest discover -s tools/win001/python -p "test_*.py"
 python3 tools/win001/package.py --force --validation artifacts/win001-build-validation.json
 ```
@@ -135,6 +140,14 @@ foreground guard; C3 instruments that predicate and offers an opt-in
 `-FocusPolicy engine-output` path; C4 adds a bounded post-activation settlement
 diagnostic for the transient null Win32 foreground. C4 has not run on Windows.
 Settings-change trials remain blocked until a baseline passes for the same policy.
+WIN-001-C5 corrects the Windows sharing violation that made every completed
+telemetry-matrix analysis exit `2` in the C3 package: the shared
+`experiments/shared/StepMarkerFile.cs` opens the workload's live `steps.csv` with
+`FileShare.ReadWrite`, ignores a partially written trailing record and retains
+fail-closed marker validation; `EvidenceLines.cs` does the same for each consumer's
+own flushed CSV. `37` portable checks cover missing/malformed/partial data, the two
+consumer bounds and a concurrent writer/reader; Windows share-mode enforcement is
+only observable on Windows.
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain

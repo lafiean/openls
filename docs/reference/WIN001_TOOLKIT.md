@@ -4,7 +4,8 @@
 telemetry runbook packaging. Status: WIN-001-C1 launchers and WIN-001-C2 graphics
 smoke ran on Windows; WIN-001-C3 corrected and instrumented the native probe
 foreground guard; WIN-001-C4 adds a bounded post-activation focus settlement
-diagnostic. Load: WIN-001 / Windows acceptance / packaging tasks.
+diagnostic; WIN-001-C5 corrects the telemetry marker-file sharing failure observed
+in the C3 matrix. Load: WIN-001 / Windows acceptance / packaging tasks.
 Verified: starting commit `d2fbf54` (WIN-001 toolkit head on the now-retired
 `testing/win001-toolkit`), consolidated on `development` at `d61db95`; C2
 implementation commit `907032a`; C3 implementation `6aeb690` and package source
@@ -419,6 +420,78 @@ baseline, then review `focus_settlement` records. Only after a passing strict
 baseline may the opt-in policy be considered for a *different* foreground identity
 (not for a null foreground). Settings-change trials remain gated per policy.
 
+## WIN-001-C5 telemetry marker file sharing correction (2026-12-04)
+
+This section records the C3 package telemetry-matrix failure and the C5 correction.
+C5 changes only diagnostic file reads. It does not alter telemetry policy,
+thresholds, eligibility, native focus/settlement logic, ABI, capture APIs or
+production behavior.
+
+### Observed Windows state before C5
+
+- Two staged C3 20 ms telemetry baselines passed; with the earlier C2 baseline there
+  are three passing 20 ms baseline runs in the session. Automatic-only remains
+  unresolved.
+- An operator-run official engine reference reported 60 native / 120 output FPS
+  with 26,501 foreground samples and zero nulls, and recorded output-window
+  creation and destruction. It did **not** independently measure displayed frames
+  or input latency; these are operator-reported observations, not a latency budget.
+- Fifteen completed telemetry-matrix jobs (flush 10/20/50/100 ms at 64 KiB, flush
+  20 ms at 4 KiB; three repetitions each) exited `2`. Collection itself succeeded:
+  the inspected run had `908` healthy rows and `803` valid confirmed rows, and its
+  report CSV/summary were written. The remaining matrix jobs were interrupted and
+  are not passing evidence.
+- The analysis failure is a Windows sharing violation on the workload's
+  `steps.csv`. `telemetry-latency` and `policy-observer` used `File.ReadAllLines`,
+  whose read-only share mode cannot coexist with the workload's append handle
+  (`FileShare.Read`). Both consumers also re-read their own CSV while their writer
+  handle was open. Waiting for the workload to exit was not possible: the launchers
+  stop it only after the consumer process exits, and the consumer analyzes first.
+
+### Correction
+
+[StepMarkerFile.cs](../../experiments/shared/StepMarkerFile.cs) is a shared reader
+compiled into both consumers and the checks project. It:
+
+- opens with `FileAccess.Read`/`FileShare.ReadWrite` so a live writer holding
+  `FileShare.Read` does not force a sharing violation;
+- reads a bounded snapshot and parses only complete, newline-terminated records; a
+  partially written trailing record is reported and ignored, never treated as a
+  marker;
+- preserves fail-closed validation: required header, `1..4096` markers, three
+  fields, `below`/`above`, finite positive threshold, consumer QPC bounds, and
+  strictly ascending QPC;
+- accepts the recording window bounds from `telemetry-latency` and the positive,
+  unbounded QPC rule from `policy-observer`, so eligibility logic is unchanged.
+
+[EvidenceLines.cs](../../experiments/shared/EvidenceLines.cs) provides the same
+shared read access for each consumer's own flushed CSV. The workload writer already
+flushes every marker immediately (`Evidence.Marker` calls `StreamWriter.Flush`) and
+flushes the other streams at segment/dispose boundaries, so records visible to a
+reader are complete; the snapshot logic still protects the boundary between two
+writes.
+
+### Checks and limitations
+
+Build-host checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`):
+`37` new marker checks, `153` telemetry, `1396` delivery, `4563` policy, `43`
+combined, `102` workload, `99` probe, `37/37` launcher, `9` `test_analyze.py` and
+`6` present-summary Python cases; frontend, probe, consumers and Windows x64
+publish succeed. The marker checks include complete/CRLF/BOM files,
+missing/empty/header-only inputs, field/direction/threshold/QPC/order failures,
+both consumer bounds, the 1 MiB/4096 limits, and a concurrent writer/reader with a
+partial append. Windows share-mode enforcement is not observable on macOS; there
+the concurrent case passes trivially, so the real regression check is the Windows
+matrix rerun. No Windows runtime actuation was performed for C5. The package now
+ships `step-marker-checks.exe`; `Test-Environment.ps1` verifies it and
+`Invoke-ManagedChecks.ps1` runs it as a required check, which gives the operator a
+direct Windows-hosted test of the simultaneous writer/reader path.
+
+Next: apply the C5 update/complete package, run the graphics gate, and rerun the
+telemetry and policy matrices. A passing run must show exit `0` plus the
+`.responses.json`/`.desired-responses.json` artifacts; failure to create them is a
+failed trial. Automatic-only remains unresolved and is not repaired by C5.
+
 ## Source layout
 
 | Path | Role |
@@ -426,6 +499,9 @@ baseline may the opt-in policy be considered for a *different* foreground identi
 | [experiments/presentation-workload](../../experiments/presentation-workload/Program.cs) | Animated D3D11 flip-model workload: paced presents, configurable FPS/dips/pauses, QPC Present log, `steps.csv` markers, optional CPU/GPU pressure |
 | [Timeline.cs](../../experiments/presentation-workload/Timeline.cs) | Workload config model/validation |
 | [experiments/presentation-workload-checks](../../experiments/presentation-workload-checks/Program.cs) | Portable config checks (no graphics) |
+| [experiments/shared/StepMarkerFile.cs](../../experiments/shared/StepMarkerFile.cs) | Shared live `steps.csv` reader: `FileShare.ReadWrite`, partial-tail handling, fail-closed marker validation |
+| [experiments/shared/EvidenceLines.cs](../../experiments/shared/EvidenceLines.cs) | Shared read access to a consumer's own still-open CSV |
+| [experiments/step-marker-checks](../../experiments/step-marker-checks/Program.cs) | Portable marker/reader regression checks for both consumers |
 | [experiments/policy-observer](../../experiments/policy-observer/Program.cs) | Runs the reconciled policy against real ETW, **no native calls**; desired decisions only |
 | [tools/win001/scripts](../../tools/win001/scripts/Common.ps1) | PowerShell 5.1 launchers and shared helpers |
 | [tools/win001/configs](../../tools/win001/configs/session-baseline.json) | Session, drop/recovery, ladder, pressure-dip, long-run and native-session timelines |
@@ -443,6 +519,7 @@ dotnet build openls -c Release
 dotnet build experiments/presentation-workload -c Release
 dotnet build experiments/policy-observer -c Release
 dotnet run --project experiments/presentation-workload-checks -c Release
+dotnet run --project experiments/step-marker-checks -c Release
 dotnet run --project tests/telemetry-checks -c Release
 dotnet run --project tests/policy-checks -c Release
 dotnet run --project tests/integration-checks -c Release
@@ -519,11 +596,24 @@ WIN-001-C2 reran the build-host checks after the workload/filter corrections:
 PowerShell 5.1 compatibility analysis with no findings, and a verified full package
 plus 18-entry incremental update. See the C2 section above for package hashes.
 
+WIN-001-C5 reran the suites on the same host: `37` new marker/reader checks, `153`
+telemetry, `1396` delivery, `4563` policy, `43` combined, `102` workload, `99`
+probe, `37/37` launcher checks, 17 scripts parsed, and `9` + `6` Python cases.
+PSScriptAnalyzer was not installed on that host, so the C5 script edits
+(`Test-Environment.ps1` tool list and `Invoke-ManagedChecks.ps1` required list) were
+verified by parsing and the launcher regression only, not by a new analyzer run.
+
 The C1 launchers did execute on Windows (exit 0, 30/30 checks at that revision).
 That is actual Windows evidence for the launcher correction only. The C2 workload
 and the updated scripts have not executed on Windows. D3D presentation, the
 graphics smoke gate, ETW delivery, native ABI/trials, engine adoption, capture
 continuity, GPU cost and input latency remain pending.
+
+WIN-001-C5 adds `37` portable marker/reader checks; total build-host managed checks
+are `153` telemetry, `1396` delivery, `4563` policy, `43` combined, `102` workload,
+`99` probe, `37` marker/reader, `37/37` launcher, `9` `test_analyze.py` and `6`
+present-summary Python cases. These validate managed read/validation semantics, not
+Windows share-mode enforcement.
 
 ## Package
 

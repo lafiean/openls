@@ -40,7 +40,7 @@ else { Add-Warning $environment.Access.Note }
 Write-Section 'Packaged tools'
 $toolNames = @('openls', 'probe', 'native-fg-probe', 'native-fg-probe-checks', 'telemetry-latency',
     'telemetry-perf', 'policy-simulation', 'policy-observer', 'presentation-workload',
-    'presentation-workload-checks', 'telemetry-checks', 'policy-checks', 'integration-checks')
+    'presentation-workload-checks', 'telemetry-checks', 'policy-checks', 'integration-checks', 'step-marker-checks')
 $toolReport = @()
 foreach ($name in $toolNames) {
     $path = Join-Path $script:Win001Tools ($name + '.exe')

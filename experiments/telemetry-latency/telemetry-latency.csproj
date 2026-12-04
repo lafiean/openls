@@ -8,6 +8,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../shared/StepMarkerFile.cs" Link="Shared/StepMarkerFile.cs" />
+    <Compile Include="../shared/EvidenceLines.cs" Link="Shared/EvidenceLines.cs" />
     <ProjectReference Include="../../openls/openls.csproj" />
   </ItemGroup>
 </Project>

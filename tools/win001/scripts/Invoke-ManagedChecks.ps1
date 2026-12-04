@@ -11,7 +11,7 @@ Write-Section 'Managed regression suites'
 Write-Note 'These run on Windows but are deterministic managed simulations; they are not native/ETW/GPU evidence.'
 
 $run = New-RunDirectory 'managed-checks'
-$required = @('native-fg-probe-checks', 'presentation-workload-checks', 'telemetry-checks', 'policy-checks', 'integration-checks')
+$required = @('native-fg-probe-checks', 'presentation-workload-checks', 'step-marker-checks', 'telemetry-checks', 'policy-checks', 'integration-checks')
 $informational = @('telemetry-perf', 'policy-simulation')
 $results = New-Object System.Collections.Generic.List[object]
 $failures = 0

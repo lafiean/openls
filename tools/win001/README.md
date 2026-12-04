@@ -15,6 +15,7 @@ instructions ship inside the package (`package-docs/START-HERE.md`), not here.
 | `../../experiments/presentation-workload/` | Controlled DXGI workload source (`D3DContract.cs` holds verified contract/vtable constants) |
 | `../../experiments/policy-observer/` | Observational policy dry-run source |
 | `../../experiments/presentation-workload-checks/` | Portable timeline/config and D3D contract checks |
+| `../../experiments/shared/` and `../../experiments/step-marker-checks/` | Shared live-marker/CSV readers and their portable regression checks |
 
 ## Build the package
 
@@ -53,7 +54,7 @@ python3 tools/win001/package.py --reuse-tools artifacts/win001-toolkit \
 correction ZIP contains all PowerShell scripts, its own manifest and a
 `CORRECTION.md` apply procedure; it never contains or deletes `results/`.
 
-The package is self-contained: all 13 tools plus the .NET runtime share one
+The package is self-contained: all 14 tools plus the .NET runtime share one
 `tools/` folder (~80 MiB uncompressed, ~35 MiB ZIP). Single-file packaging was
 rejected because one self-contained runtime per executable would multiply the
 download by roughly ten. There is no .NET runtime requirement on the gaming PC.

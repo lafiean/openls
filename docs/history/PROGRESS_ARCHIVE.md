@@ -1015,3 +1015,66 @@ the behavior they describe.
   and keep failures as negative evidence. Do not retry a null/settlement timeout
   with `-FocusPolicy engine-output`; settings-change trials remain gated per
   capture API, engine hash and policy.
+
+## WIN-001-C5 telemetry marker file sharing correction: 2026-12-04
+
+- Owner: Copilot SDK agent. Starting commit: `3e273c1` on `development`.
+  Implementation commit: recorded by the package-record commit that follows this
+  handoff. No `main` promotion, no production actuation, no force-push.
+- Scope: fix the Windows sharing violation that stopped telemetry/policy analysis
+  while the workload still held its marker file open; handle incomplete trailing
+  records; preserve fail-closed marker/eligibility semantics; add portable
+  regression checks; refresh docs and packages. No telemetry policy, threshold,
+  eligibility, native focus/settlement, ABI or capture change.
+- Observed Windows state (C3 package `0dac301`, ignored operator staging area):
+  two staged C3 20 ms telemetry baselines passed, giving three passing 20 ms
+  baselines with the earlier C2 run; automatic-only remains unresolved. An
+  operator-run official engine reference reported 60 native / 120 output FPS,
+  26,501 foreground samples with zero nulls, and output-window creation and
+  destruction; it did not independently measure displayed frames or input
+  latency. All 15 completed telemetry-matrix jobs (flush 10/20/50/100 ms at
+  64 KiB and 20 ms at 4 KiB, three repetitions) exited `2` in analysis while
+  collection succeeded (the inspected run had `908` healthy rows and `803` valid
+  confirmed rows). The interrupted remainder is not passing evidence.
+- Root cause: `telemetry-latency` and `policy-observer` used `File.ReadAllLines`
+  (read-only share mode) for the workload's live `steps.csv`, which the workload
+  keeps open with `FileShare.Read`; Windows rejected the read as in use. Each
+  consumer also re-read its own CSV while its writer handle was open. The launchers
+  stop the workload only after the consumer exits, so documented ordering could not
+  help.
+- Correction: [StepMarkerFile.cs](../../experiments/shared/StepMarkerFile.cs) is a
+  shared reader compiled into both consumers. It opens with `FileShare.ReadWrite`,
+  parses only newline-terminated records, reports and ignores one partially written
+  trailing record, and keeps header/1..4096/field/direction/finite-threshold/
+  consumer-QPC-bounds/ascending validation. [EvidenceLines.cs](../../experiments/shared/EvidenceLines.cs)
+  provides shared read access for each consumer's own flushed CSV. The workload
+  already flushes each marker immediately. Eligibility and output schemas are
+  unchanged.
+- Checks (macOS ARM64, SDK 11.0.100 with `DOTNET_ROLL_FORWARD=Major`, not a
+  reproduction of SDK 10.0.404/runtime 10.0.15): `37` new marker/reader checks
+  (complete/CRLF/BOM, missing/empty/header-only, malformed field/direction/
+  threshold/QPC/order, both consumer bounds, 1 MiB/4096 limits, and concurrent
+  writer/reader with a partial append), `153` telemetry, `1396` delivery, `4563`
+  policy, `43` combined, `102` workload, `99` probe, `37/37` launcher on PowerShell
+  7.7.0, 17 scripts parsed, `9` `test_analyze.py` and `6` present-summary Python
+  cases. Builds: frontend, probe, telemetry-latency, policy-observer, checks
+  projects and Windows x64 publish. PSScriptAnalyzer was not installed on the host;
+  the two launcher-list edits were not analyzer-checked.
+- Packaging: `step-marker-checks` is added to the packaged tools, the environment
+  verifier and the required managed-check set, so the operator can run the
+  simultaneous writer/reader regression on Windows directly.
+- Evidence access: the ignored `artifacts/win001-evidence/0dac301` staging area was
+  readable. `reference-summary.json` reported the 60/120 operator observation,
+  26,501 samples, zero nulls and 284.7 s duration; the telemetry matrix result
+  files and telemetry stderr were inspected. No raw evidence, hostnames, private
+  paths, HWND/PID values or engine paths are committed.
+- Packages: built from the clean implementation commit recorded below; complete
+  and incremental hashes and staged archive names are in the package-record
+  commit and [WIN001_TOOLKIT](../reference/WIN001_TOOLKIT.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04).
+- Limitations: macOS does not enforce Windows share modes, so the concurrent case
+  validates snapshot/partial handling only. C5 has not run on Windows. A Windows
+  rerun must produce exit `0` plus the analysis artifacts; automatic-only remains
+  unresolved and is not repaired by C5.
+- Next action: apply the C5 update/complete package on Windows, run the graphics
+  gate, rerun the telemetry and policy matrices, and keep failures as negative
+  evidence. Native adoption/capture/latency and Q-024 remain unverified.

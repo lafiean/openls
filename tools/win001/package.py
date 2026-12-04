@@ -34,6 +34,7 @@ PROJECTS = [
     ("policy-observer", "experiments/policy-observer"),
     ("presentation-workload", "experiments/presentation-workload"),
     ("presentation-workload-checks", "experiments/presentation-workload-checks"),
+    ("step-marker-checks", "experiments/step-marker-checks"),
     ("telemetry-checks", "tests/telemetry-checks"),
     ("policy-checks", "tests/policy-checks"),
     ("integration-checks", "tests/integration-checks"),

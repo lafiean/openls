@@ -17,6 +17,7 @@ limitations, and next action. Do not delete history.
 | WIN-001-C2 | Windows DXGI workload runtime correction — Copilot SDK agent 2026-12-03 (start `606077e`) | `development` (implementation `907032a`) | Correct the FLIP_DISCARD buffer-access strategy and D3D11 context vtable indices, add graphics diagnostics and a standalone smoke mode, fix Python-alias/unittest/Steam registry PowerShell defects, refresh regression checks and full/incremental packages | Complete: graphics smoke passed on Windows; native baseline exposed a probe foreground guard failure | See WIN-001-C3 |
 | WIN-001-C3 | Native probe foreground validation and Windows runtime corrections — Copilot SDK agent 2026-12-04 (start `d857f42`; implementation `6aeb690`; package `0dac301`) | `development` (implementation `6aeb690`, package source `0dac301`; no promotion) | Instrument the exact foreground/ownership/callback predicate, add a pure focus classifier and deterministic cases, keep the guard fail-closed by default with an opt-in engine-output policy, replace the two verified local PowerShell patches, refresh launchers/docs/packages | Complete: strict WGC baseline `20261204-010200-native-baseline-wgc-r1` produced the precise focus record (null Win32 foreground, engine-resolved target, active callback) | See WIN-001-C4 |
 | WIN-001-C4 | Post-activation focus settlement diagnostic — Copilot SDK agent 2026-12-04 (start `1aa260e`; implementation/package `f2a2d72`) | `development` (implementation `f2a2d72` from `1aa260e`; no promotion) | Add a pure bounded settlement classifier for a transient null Win32 foreground immediately after activation: only while the target/callback/engine identity remain valid, 250 ms deadline, 15 ms sampling, fail-closed timeout, no settings during settlement, no repeated grace later, restart treated separately; deterministic cases; docs and packages | Complete: `99` probe checks; packages `f2a2d72` staged; C4 probe not yet run on Windows | Run the C4 strict WGC (then DXGI) baseline, review `focus_settlement` records; do not retry a null foreground with `-FocusPolicy engine-output` |
+| WIN-001-C5 | Telemetry marker file sharing correction — Copilot SDK agent 2026-12-04 (start `3e273c1`) | `development` (implementation on `3e273c1`; no promotion) | Shared `steps.csv` reader with `FileShare.ReadWrite`, incomplete trailing record handling, fail-closed marker validation, portable regression checks, documentation and packages | C4 package deployed on Windows; C3 telemetry matrix reproduced exit 2 from sharing violations | Commit, build clean full/incremental packages, push; coordinator reruns the telemetry/policy matrices on Windows |
 | WIN-001 | Windows capability/delivery acceptance — operator on the Windows host; toolkit prepared by Copilot SDK agents 2026-12-03/04 | `development` (toolkit content at `d61db95`; C1 launchers and C2 graphics smoke verified; C2 package `907032a`; C3 probe/package `0dac301`; C4 probe/package `f2a2d72`) | Phase 1 WGC/DXGI, telemetry attribution/clock/loss/delivery, provisional/confirmed timing, automatic-only control, cost | Suitable Windows host/operator; C4 package staged | Apply the C4 update/complete package, run the graphics smoke gate, then the strict WGC/DXGI baseline and review `focus_settlement`; do not retry null foreground with `-FocusPolicy engine-output`; then the matrices; publish sanitized engine-scoped evidence; measure Q-024 |
 | PHASE4-001 | Serialized native actuation — unassigned | after INT-002 review + WIN-001 | Controller state/settings serialization, manual-stop precedence, verified operations | INT-002 (review complete, now on `development`), WIN-001, native capability evidence | Design under a new authorized task; do not wire the policy into production before then |
 
@@ -66,6 +67,34 @@ update `7309a69f37a0a8ab939c29715a208d357cab3b812f261aa6f088c296a4d3f9cd`
 ABI change. The corrected workload has not run on Windows. Implementation `907032a`;
 documentation/package record `7e020f1` on `origin/development`. Handoff:
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c2-workload-runtime-correction-2026-12-03).
+
+WIN-001-C5 telemetry marker file sharing correction (Copilot SDK agent, 2026-12-04)
+delivered implementation from start `3e273c1` on `development`. Windows evidence in
+the C3 package `0dac301` showed the telemetry matrix jobs exiting `2` while their
+CSV collection itself succeeded (example: `908` healthy rows, `803` valid confirmed
+rows). The failure was a Windows sharing violation in analysis: both
+`telemetry-latency` and `policy-observer` opened the workload's live `steps.csv`
+with `File.ReadAllLines` (a read-only share mode), while the workload keeps the file
+open for append with `FileShare.Read`. The same conflict applied to each consumer's
+own CSV because its writer handle was still open. C5 adds
+[StepMarkerFile.cs](../experiments/shared/StepMarkerFile.cs) (opens
+`FileShare.ReadWrite`, ignores one partially written trailing record, and keeps
+strict header/count/direction/finite-threshold/QPC-window/ascending validation) and
+[EvidenceLines.cs](../experiments/shared/EvidenceLines.cs) for the consumers'
+own flushed CSV. Both consumers use the shared reader; no telemetry policy,
+threshold, eligibility, production wiring or native focus logic changed. Checks:
+`37` new portable marker checks (complete/CRLF/BOM, missing/empty/header-only,
+field/direction/threshold/QPC/order failures, recording-window and observer bounds,
+the 1 MiB/4096 limits, and concurrent writer/reader with a partial append). Windows
+share-mode enforcement is only exercised on Windows; the concurrent case passes
+trivially on macOS. Problem-state reference evidence in the ignored C3/C4 staging
+area: 2 C3 20 ms baselines passed (plus 1 prior C2 baseline), the operator-reported
+official engine reference confirmed 60/120 FPS with 26,501 foreground samples and
+zero nulls, and all 15 completed telemetry-matrix jobs failed only in analysis.
+Full package hashes: see the package record below and
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04).
+Handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04).
 
 WIN-001-C4 post-activation focus settlement (Copilot SDK agent, 2026-12-04)
 delivered implementation/package-source `f2a2d72` on `development` from start

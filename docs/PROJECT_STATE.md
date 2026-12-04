@@ -3,8 +3,9 @@
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
 2026-12-04 (WIN-001-C2 graphics smoke passed on Windows; WIN-001-C3 native probe
 correction ran on Windows and captured a precise null-foreground transition;
-WIN-001-C4 adds a bounded post-activation settlement diagnostic; Windows telemetry
-delivery observations reported). Load: always (Tier 0).
+WIN-001-C4 adds a bounded post-activation settlement diagnostic; WIN-001-C5
+corrects the telemetry marker-file sharing failure seen in the C3 matrix; Windows
+telemetry delivery observations reported). Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
 
@@ -369,6 +370,48 @@ against exact base `0dac301`. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c4-post-activation-focus-settlement-2026-12-04),
 [D-041](./reference/DECISIONS.md#post-activation-focus-settlement-2026-12-04),
 [handoff](./history/PROGRESS_ARCHIVE.md#win-001-c4-post-activation-focus-settlement-2026-12-04).
+
+## WIN-001-C5 telemetry marker file sharing correction: 2026-12-04
+
+The C3 package `0dac301` ran the telemetry flush/buffer matrix on the physical
+Windows host. Two staged C3 20 ms baselines passed (plus one prior C2 baseline).
+An operator-run official engine reference confirmed 60 native / 120 output FPS,
+26,501 foreground samples with zero nulls, and output-window creation/destruction;
+it did not independently measure output frames or latency. Every completed matrix
+job (15 runs: flush 10/20/50/100 ms at 64 KiB and 20 ms at 4 KiB, three repetitions
+each) exited `2` even though collection succeeded in the example inspected (`908`
+healthy rows, `803` valid confirmed rows). The remaining jobs were interrupted and
+are not passing evidence.
+
+The failure is a Windows file-sharing conflict in analysis, not telemetry loss.
+`telemetry-latency` and `policy-observer` read the workload's live `steps.csv` with
+`File.ReadAllLines` (read-only share mode) while the workload keeps it open for
+append with `FileShare.Read`; the read is rejected as "used by another process".
+Each consumer also re-read its own CSV while its writer handle was open, which has
+the same conflict after the marker read is fixed. The manual documented procedure
+of waiting for the workload to exit never applied: the launchers stop the workload
+only after the consumer exits, and the consumer analyzes before exiting.
+
+WIN-001-C5 adds [StepMarkerFile.cs](../experiments/shared/StepMarkerFile.cs), a
+shared reader that opens `FileShare.ReadWrite`, parses only newline-terminated
+records, reports and ignores one partially written trailing record, and preserves
+fail-closed validation (header, 1..4096 markers, field count, direction, finite
+positive threshold, consumer QPC bounds, strictly ascending). It also adds
+[EvidenceLines.cs](../experiments/shared/EvidenceLines.cs) for each consumer's own
+flushed CSV. Both consumers call the shared parser; the recording-window check and
+the positive-QPC/no-upper-bound check are passed as parameters, so eligibility
+rules are unchanged. There is no telemetry policy/threshold change, no production
+wiring, no ABI change and no change to the C4 focus settlement logic.
+
+Checks: `37` new portable marker checks plus `153` telemetry, `1396` delivery,
+`4563` policy, `43` combined, `102` workload, `99` probe, `9` `test_analyze.py` and
+`6` present-summary Python cases. The concurrent writer/reader regression fails on
+Windows with the previous read-only share mode; on macOS the share mode is not
+enforced, so the same case there validates snapshot and partial-record handling
+only. Windows matrix reruns remain the coordinator's next gate. Package details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04);
+handoff:
+[PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md#win-001-c5-telemetry-marker-file-sharing-correction-2026-12-04).
 
 ## Evidence vocabulary
 
