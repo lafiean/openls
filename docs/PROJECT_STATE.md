@@ -52,7 +52,8 @@ preactivation integration. README-PROGRESS adds the front-page active-developmen
 warning and six-workstream progress checklist on both permanent branches, records
 the operator-confirmed reference-playback Stage B and the `f9ad474` Windows
 PowerShell 5.1 suite results, and labels the isolated acquisition/capability-v2/
-preactivation prototypes and design-only configuration.
+preactivation prototypes and design-only configuration; delivered `9c294ed` on
+`development` and README-only `eadbc7c` on `main`.
 Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
