@@ -445,6 +445,18 @@ try {
         $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
         Assert-False 'middle-gap evidence accepted' $acceptance.Ok
     }
+    Add-Check 'Post-stop teardown readings stay outside the acceptance interval' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'post-stop-teardown.log')
+        $endIndex = $summary.DeactivationIndex - 1
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 6.0 -EndpointIndex $endIndex -MaximumSampleGapSeconds 3
+        Assert-Equal 'interval readings exclude the teardown sample' 5 $evidence.Count
+        Assert-Equal 'healthy count' 5 $evidence.HealthyCount
+        Assert-True 'healthy' $evidence.Healthy
+        Assert-True 'cadence' $evidence.CadenceOk
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-True 'post-stop teardown excluded' $acceptance.Ok
+    }
     Add-Check 'Initial silence before the first sample is a cadence gap' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'fps-late-first-sample.log')
         $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `

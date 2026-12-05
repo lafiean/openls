@@ -46,6 +46,7 @@ The fixtures exercise the parser and evidence gate in
 | `empty-process-name.log` | rejected because the logged process name is empty and cannot satisfy attribution |
 | `fps-middle-gap.log` | rejected because an 8s gap between 1s samples exceeds the bounded cadence |
 | `fps-late-first-sample.log` | rejected because seven seconds of initial silence before the first sample is a cadence gap |
+| `post-stop-teardown.log` | accepted because a post-stop `EventLoss` sample is outside the pre-stop acceptance endpoint; teardown is not stable-condition evidence |
 | `fps-missing-tail.log` | rejected because FPS reporting stops 21s before the acceptance endpoint |
 | `zero-activation-warmup.log` | rejected because an activation timestamp of exactly `00:00:00.000` still enforces the elapsed warm-up bound |
 | `midnight-warmup.log` | accepted because a midnight rollover is reconciled inside the monotonic acceptance endpoint |
