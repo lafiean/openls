@@ -29,6 +29,7 @@ public static class Program
     private static AutoFrameGen? _autoFg;
     private static ShadowPolicyHost? _shadow;
     private static Timer? _fpsLineTimer;
+    private static FirstFaultOutput? _firstFaultOutput;
 
     public static int Main(string[] args)
     {
@@ -40,7 +41,7 @@ public static class Program
         // auto-fg is on by default: below 60 fps the core runs LSFG3 fixed x2 (x3 at most,
         // when x3 still fits under the target); at or above it, adaptive. --no-auto-fg turns it off.
         bool autoFg = true;
-        bool fgShadow = false;
+        bool fgShadow = false, etwFirstFault = false;
         int? fgFixed = null;
         float fgTarget = 144f;
         double fgThreshold = 60, fgBand = 5, fpsWindow = 5;
@@ -72,6 +73,7 @@ public static class Program
                 case "--dll": dllArg = i + 1 < args.Length ? args[++i] : null; break;
                 case "--fps-line": fpsLineMs = OptInt(args, ref i, 1000); break;
                 case "--fps-dump": fpsDumpSeconds = OptInt(args, ref i, 10); break;
+                case "--etw-first-fault": etwFirstFault = true; break;
                 case "--fps-window": fpsWindow = ReqDouble(args, ref i, "--fps-window"); break;
                 case "--auto-fg": autoFg = true; break;
                 case "--no-auto-fg": autoFg = false; break;
@@ -200,9 +202,9 @@ public static class Program
             return 2;
         }
 
-        if (_coreReady && (fpsLineMs > 0 || autoFg || fgShadow) &&
+        if (_coreReady && (fpsLineMs > 0 || autoFg || fgShadow || etwFirstFault) &&
             !StartFpsFeatures(fpsLineMs, autoFg, fgShadow, fpsWindow,
-                new AutoFrameGen.Options(fgTarget, fgThreshold, fgBand, fgDwell, fgFixed)))
+                new AutoFrameGen.Options(fgTarget, fgThreshold, fgBand, fgDwell, fgFixed), etwFirstFault))
         {
             CleanExit(null, "FPS/shadow setup failed");
             return 2;
@@ -330,13 +332,16 @@ public static class Program
     // ---------- FPS measurement and automatic frame generation ----------
 
     private static bool StartFpsFeatures(int fpsLineMs, bool autoFg, bool fgShadow,
-        double window, AutoFrameGen.Options opt)
+        double window, AutoFrameGen.Options opt, bool etwFirstFault)
     {
-        _fps = new EtwFps(window);
+        _fps = new EtwFps(window, firstFaultDiagnostics: etwFirstFault);
+        if (etwFirstFault) _firstFaultOutput = new(_fps, message => Console.Error.WriteLine(message));
         if (!_fps.Start())
         {
             Log("FPS: " + (_fps.StartError ?? "could not start the ETW session"));
             _fps.Dispose();
+            _firstFaultOutput?.Dispose();
+            _firstFaultOutput = null;
             _fps = null;
             if (fgShadow)
             {
@@ -690,6 +695,7 @@ public static class Program
             {
                 _shadow?.OnUserSessionBoundary();
                 Log("deactivating");
+                _firstFaultOutput?.ObserveStopRequest();
                 Native.Activate(IntPtr.Zero);
                 _lastStatus = 0;
                 _targetHwnd = IntPtr.Zero;
@@ -710,6 +716,7 @@ public static class Program
         if (!_exited && _fps is { } fps)
         {
             fps.SetTarget(err == 0 && status != 0 ? hwnd : IntPtr.Zero);
+            _firstFaultOutput?.ObserveStatus(status, err, hwnd.ToInt64());
             if (_shadow is { } shadow)
             {
                 var requestedTarget = fps.RequestedTarget;
@@ -784,6 +791,7 @@ public static class Program
         {
             try { _fps?.Dispose(); } catch { }
         }
+        try { _firstFaultOutput?.Dispose(); } catch { }
         try { hk?.Dispose(); } catch { }
         try
         {
@@ -915,6 +923,7 @@ public static class Program
             "  --fps-line [ms]    log native/output present rates and health every ms (default 1000)\n" +
             "  --fps-dump [s]     collect present events for s seconds (default 10), print the\n" +
             "                     providers/event ids seen and the per-process present rates\n" +
+            "  --etw-first-fault  emit bounded first-fault diagnostics on a separate worker (opt-in)\n" +
             "  --fps-window <s>   long present-rate window, 0.1..30 seconds (default 5)\n" +
             "\n" +
             "Automatic LSFG3 adaptive/fixed selection, driven by the source framerate (ON by default):\n" +

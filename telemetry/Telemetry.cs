@@ -68,13 +68,15 @@ public sealed class FrameAggregator
     private readonly IMonotonicClock _clock;
     private readonly TelemetryOptions _options;
     private readonly History _native, _output;
+    private readonly Action<MeasurementFault>? _fault;
     private TargetIdentity? _target;
     private TelemetryHealth _health = TelemetryHealth.Stopped;
     private long _start, _lastNow, _rejected, _dropped, _lostBuffers, _publishedThrough, _generation;
     private TelemetrySnapshot _latest;
 
-    public FrameAggregator(IMonotonicClock clock, TelemetryOptions? options = null)
+    public FrameAggregator(IMonotonicClock clock, TelemetryOptions? options = null, Action<MeasurementFault>? fault = null)
     {
+        _fault = fault;
         _options = options ?? new();
         _options.Validate();
         if (clock.Frequency is <= 0 or > 1_000_000_000_000)
@@ -143,11 +145,11 @@ public sealed class FrameAggregator
         if (_health != TelemetryHealth.Running || _target?.Generation != generation || timestamp <= _start)
         { _rejected++; return; }
         if (timestamp > now || (h.Last is long last && timestamp < last))
-        { _rejected++; SetHealth(TelemetryHealth.ClockError); return; }
+        { _fault?.Invoke(new(FaultReason.ClockFailure, _health, timestamp, ConsumeQpc: now, Stream: stream, ConfirmedEndpoint: _publishedThrough)); _rejected++; SetHealth(TelemetryHealth.ClockError); return; }
         if (timestamp <= _publishedThrough)
-        { _rejected++; ReportLoss(1); return; }
+        { _fault?.Invoke(new(FaultReason.LateEvent, _health, timestamp, ConsumeQpc: now, Stream: stream, ConfirmedEndpoint: _publishedThrough)); _rejected++; ReportLoss(1); return; }
         Prune(h, retentionEndpoint ?? End(now));
-        if (!h.Add(timestamp)) { ReportLoss(1); return; }
+        if (!h.Add(timestamp)) { _fault?.Invoke(new(FaultReason.ConfirmedCapacity, _health, timestamp, ConsumeQpc: now, Stream: stream, ConfirmedEndpoint: _publishedThrough, Occupancy: _options.HistoryCapacity, Capacity: _options.HistoryCapacity)); ReportLoss(1); return; }
         // Observation establishes process-level DXGI activity, not a specific render chain.
         if (h.Attribution == Attribution.Unsupported) h.Attribution = Attribution.ProcessAggregate;
     }
@@ -169,7 +171,7 @@ public sealed class FrameAggregator
     private long Now()
     {
         long now = _clock.Timestamp;
-        if (now < _lastNow) { _health = TelemetryHealth.ClockError; return _lastNow; }
+        if (now < _lastNow) { if (_health != TelemetryHealth.ClockError) _fault?.Invoke(new(FaultReason.ClockFailure, _health, ConsumeQpc: now, ConfirmedEndpoint: _publishedThrough)); _health = TelemetryHealth.ClockError; return _lastNow; }
         _lastNow = now;
         return now;
     }

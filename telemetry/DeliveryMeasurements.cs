@@ -11,6 +11,7 @@ public sealed class DeliveryMeasurements
     private readonly long[] _lastEvent = new long[2];
     private readonly long[] _uncertainUntil = new long[2];
     private readonly PipelineDiagnostics? _diagnostics;
+    private readonly Action<MeasurementFault>? _fault;
     private long _generation, _start, _lastNow, _confirmedThrough, _lastPublish, _reordered, _ambiguous, _late;
     private long _lossChecked;
     private long _confirmedPublication;
@@ -21,12 +22,13 @@ public sealed class DeliveryMeasurements
     public TelemetrySnapshot Latest => Volatile.Read(ref _latest);
 
     public DeliveryMeasurements(IMonotonicClock clock, TelemetryOptions options, DeliveryOptions? delivery = null,
-        PipelineDiagnostics? diagnostics = null)
+        PipelineDiagnostics? diagnostics = null, Action<MeasurementFault>? fault = null)
     {
         _delivery = delivery ?? new();
         _delivery.Validate(options);
         _clock = clock;
-        Confirmed = new(clock, options);
+        _fault = fault;
+        Confirmed = new(clock, options, fault);
         _diagnostics = diagnostics;
         _pending = [new(options.HistoryCapacity), new(options.HistoryCapacity)];
         _fast = [new(options.HistoryCapacity), new(options.HistoryCapacity)];
@@ -92,7 +94,7 @@ public sealed class DeliveryMeasurements
             return;
         if (e.Stream is not (PresentStream.Native or PresentStream.Output) || e.Timestamp > e.CallbackTimestamp ||
             e.CallbackTimestamp > now)
-        { SetHealth(TelemetryHealth.ClockError); return; }
+        { Fault(FaultReason.ClockFailure, e, now); SetHealth(TelemetryHealth.ClockError); return; }
         int i = (int)e.Stream;
         _diagnostics?.CallbackToQueue.Record(now - e.CallbackTimestamp);
         _diagnostics?.Consumed(now);
@@ -101,16 +103,19 @@ public sealed class DeliveryMeasurements
         if ((now - e.Timestamp) / (double)_clock.Frequency > _delivery.MaximumDeliverySeconds)
             _uncertainUntil[i] = now + (long)(Confirmed.Options.ShortSeconds * _clock.Frequency);
         if (e.Timestamp <= _confirmedThrough)
-        { _late++; ReportLoss(1); return; }
+        { _late++; Fault(FaultReason.LateEvent, e, now); ReportLoss(1); return; }
         // Equal event-time keys within a process are ambiguous without a provider sequence ID.
         // Fail closed, rather than guessing whether a duplicate or two real presents occurred.
         if (_pending[i].Contains(e.Timestamp) || _fast[i].Contains(e.Timestamp))
-        { _ambiguous++; ReportLoss(1); return; }
+        { _ambiguous++; Fault(FaultReason.EqualTimestamp, e, now); ReportLoss(1); return; }
         if (_lastEvent[i] > e.Timestamp) _reordered++;
         _lastEvent[i] = Math.Max(_lastEvent[i], e.Timestamp);
         var item = new TimedPresent(e.Timestamp, now);
         _fast[i].Prune(now - (long)(Confirmed.Options.ShortSeconds * _clock.Frequency));
-        if (!_pending[i].Insert(item) || !_fast[i].Insert(item)) ReportLoss(1);
+        if (!_pending[i].Insert(item))
+        { Fault(FaultReason.PendingCapacity, e, now, _pending[i].Count); ReportLoss(1); }
+        else if (!_fast[i].Insert(item))
+        { Fault(FaultReason.FastCapacity, e, now, _fast[i].Count); ReportLoss(1); }
     }
 
     public TelemetrySnapshot Publish(bool confirmed = true, bool queueBacklog = false)
@@ -160,12 +165,16 @@ public sealed class DeliveryMeasurements
         return result;
     }
 
+    private void Fault(FaultReason reason, PresentEvent e, long now, int? occupancy = null) =>
+        _fault?.Invoke(new(reason, Confirmed.Health, e.Timestamp, e.CallbackTimestamp, now, e.Stream,
+            _confirmedThrough, _late, _ambiguous, occupancy, occupancy.HasValue ? Confirmed.Options.HistoryCapacity : null));
+
     private long Now()
     {
         long now = _clock.Timestamp;
         // Latch without publishing: the caller publishes at the drained endpoint, so a
         // clock fault must not advance the confirmed endpoint ahead of pending records.
-        if (now < _lastNow) { Confirmed.SetHealth(TelemetryHealth.ClockError, publish: false); return _lastNow; }
+        if (now < _lastNow) { if (Confirmed.Health != TelemetryHealth.ClockError) _fault?.Invoke(new(FaultReason.ClockFailure, Confirmed.Health, ConsumeQpc: now, ConfirmedEndpoint: _confirmedThrough, LateEvents: _late, AmbiguousEvents: _ambiguous)); Confirmed.SetHealth(TelemetryHealth.ClockError, publish: false); return _lastNow; }
         _lastNow = now;
         return now;
     }
