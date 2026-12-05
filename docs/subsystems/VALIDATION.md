@@ -222,8 +222,8 @@ terminal persistence and telemetry-health/attribution-gated `--fps-line` evidenc
 `Test-ShadowHarness.ps1` `42/42` and the new `Test-ShadowHarnessRobustness.ps1`
 `39/39` pass on the build host (macOS ARM64, PowerShell 7.7.0), and C11 launcher
 `46/46`, journal `290/290`, matrix `126/126` and overhead `17/17` still pass.
-The PS5.1 correction integration (PHASE4-S2-PS51, start `9fb4f44`) applies the
-tested patch unchanged (`ShadowHarnessCommon.ps1` `2c525535…`,
+The PS5.1 correction integration (PHASE4-S2-PS51, start `9fb4f44`, integration
+`d30df9e`) applies the tested patch unchanged (`ShadowHarnessCommon.ps1` `2c525535…`,
 `Test-ShadowHarnessRobustness.ps1` `f51d6a0c…`; patch `5dc6ec9d…`; qualification
 archive `36879a94…`). The coordinator reported both deterministic suites passing
 under Windows PowerShell 5.1 (`42/42` and `39/39`, `81/81`, exit 0, process

@@ -1598,7 +1598,7 @@ runs both suites under Windows PowerShell 5.1, then the physical harness.
 
 ### PHASE4-S2 PowerShell 5.1 correction (2026-12-04)
 
-Task start `9fb4f44` on `development` (authorized sole tracked writer S2). The
+Task start `9fb4f44`, integration `d30df9e` on `development` (authorized sole tracked writer S2). The
 reviewed correction was supplied as qualification release
 `phase4-s2-ps51-qualification-4a920f7-24514f8f-r1`: patch SHA-256
 `5dc6ec9d7824424711e7df7345f4faa0c14092bdff6a709c7e1f079cefd5fa41`, tested

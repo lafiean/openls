@@ -322,7 +322,8 @@ directory. Details: [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
 
 ## PHASE4-S2 PowerShell 5.1 correction integration (2026-12-04)
 
-Task start `9fb4f44` on `development` (authorized sole tracked writer S2; C11F
+Task start `9fb4f44` on `development`, integrated as `d30df9e` (authorized sole
+tracked writer S2; C11F
 released tracked ownership). The qualification release
 `phase4-s2-ps51-qualification-4a920f7-24514f8f-r1` supplied the reviewed patch
 `ps51-correction.patch` (SHA-256
