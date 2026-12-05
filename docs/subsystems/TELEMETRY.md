@@ -88,6 +88,72 @@ The moved runbooks are now local references:
 [Phase 2](../reference/PHASE2_TESTING.md) (branch provenance `789e254`) and
 [low-latency delivery](../reference/TELEMETRY_LATENCY.md) (provenance `bd7c4f4`).
 
+## First-fault diagnostics (opt-in)
+
+**Status:** integrated diagnostic aid at `9880fe6` from synchronized
+`development` `38d74f6`; source-reviewed and cross-built only. The exact isolated
+patch (SHA-256
+`6afb4009d57d6565cf85dd7c4ba15729ae5ac6900a496a48ab24f79a9f638be2`, base
+`d630bfe`) was reviewed and integrated unchanged; a fresh replay reproduced all
+45 pinned source hashes. It is opt-in with `--etw-first-fault` and does not
+change production health, validity, delivery accounting, policy or native
+behavior.
+
+Design:
+
+- A session scope spans target changes. Measurement scopes are created at
+  `DeliveryMeasurements.Begin` and identified by the target generation; the last
+  eight scopes are retained in a fixed ring with an eviction count.
+- Each scope reserves one first slot atomically and keeps eight later slots.
+  A first reservation wins by `Interlocked` order, not physical ETW/GPU order.
+  Attempts beyond nine are counted by reason and never replace a retained
+  record. Session plus retained epochs therefore hold at most 81 records.
+- Producers reserve before constructing evidence, never wait/spin, never format
+  JSON and never call an output sink. JSON and stderr work run on one dedicated
+  background worker, normally once per second; lifecycle status is coalesced.
+- Evidence separates exact event-site fields from later observations. Null means
+  unavailable, never zero. Raw `EventsLost`, `LogBuffersLost` and
+  `RealTimeBuffersLost` keep their QUERY time and are not a delta or a PID/swap
+  chain attribution. A latest-status observation can postdate a fault.
+- `TraceLoss`, queue overflow, late/equal events, pending/fast/confirmed
+  capacity, clock, permission, trace/control, resource-budget and unavailable
+  target reasons are distinct. A FLUSH access-denied diagnostic is labeled
+  permission while retaining its existing trace-failure health behavior.
+- Disabled mode creates no journal and supplies no measurement fault delegate;
+  the healthy collection path adds no diagnostic allocation. A zero-loss QUERY,
+  a later callback, a new epoch or a `Running` status does not clear a loss latch
+  and is not recovery.
+
+Output is on **stderr** only, prefixed `etw-first-fault-schema:`,
+`etw-first-fault-status:`, `etw-first-fault:` and `etw-first-fault-omitted:`.
+`--fps-line` and ordinary application reporting stay on stdout. The sink is
+best effort: an exception stops the worker without changing application or
+telemetry health; disposal waits at most 100 ms; a blocked stderr consumer can
+outlive shutdown. Query tuples allocate at query cadence and retained faults
+allocate once, so this is not a measured production cost budget. Absence of an
+emitted fault is not proof of healthy collection.
+
+Evidence on the build host (macOS ARM64, SDK 11.0.100, runtime 11 via
+roll-forward): `148` first-fault checks (20/20 repeated concurrency runs),
+`153` telemetry, `1396` delivery, `250` controller, `43` combined and `4563`
+policy checks pass; the Windows-target Release cross-build is 0 warnings/0
+errors. A self-contained `win-x64` diagnostic package was staged from exact
+commit `9880fe6` (194 app files, `Microsoft.NETCore.App` 10.0.15, no PDB or
+`Lossless.dll`), manifest SHA-256
+`890f420d4a56327a70994c386da3663b4c4027f08bd40b6337cffac111ec76a9`, archive
+SHA-256 `e0e518d7c5cbc89649a1cd51bb0b570014e1491461da421f3cbcc7a4a4fb0e73`.
+No Windows execution, ETW session, engine load or GPU/display observation was
+performed. The package is a different application identity from the `4a920f7`
+S2 package and is not covered by that manifest or harness gate.
+
+The isolated preactivation correction patches are pinned at `d630bfe` and touch
+`DeliveryMeasurements.cs`, `Telemetry.cs` and `EtwFps.cs`; they were **not**
+integrated here and must be rebased and re-reviewed. Physical use remains a
+separate operator authorization: see
+`artifacts/etw-first-fault-diagnostics/PHYSICAL-QUALIFICATION.txt` and the S2
+compatibility plan in
+`artifacts/etw-first-fault-diagnostics/integration-9880fe6/S2-COMPATIBILITY-PLAN.md`.
+
 ## Windows delivery evidence: reported 2026-12-04
 
 Operator-reported Windows runtime observations from the physical gaming PC

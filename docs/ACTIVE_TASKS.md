@@ -30,6 +30,7 @@ limitations, and next action. Do not delete history.
 | PHASE4-S2-PS51 | S2 PowerShell 5.1 correction integration — Copilot SDK agent (authorized sole tracked writer S2) 2026-12-04 (start `9fb4f44`) | `development` from `9fb4f44`; integration `d30df9e`; tested patch from qualification release `phase4-s2-ps51-qualification-4a920f7-24514f8f-r1`; no promotion | Apply the reviewed `ps51-correction.patch` unchanged to the two S2 harness scripts, preserve the exact tested bytes, verify hashes and deterministic suites, update the state/task/toolkit records, and hand off the physical Windows gate; do not rebuild or restage an equivalent package | C11F released tracked ownership; no Windows/native execution, security/display change, package rebuild or production wiring in this task | Complete (see below); integrated hashes `2c525535…` and `f51d6a0c…`; build host `42/42`, `39/39`, 16 correction checks and parser review; C11 launcher `46/46`, journal `290/290`, matrix `126/126`, overhead `17/17`; coordinator-verified reported Windows PowerShell 5.1 `42/42` + `39/39` (`81/81`), exit 0, process `20840`; qualification archive `36879a94…`; physical scenario pending; this agent releases tracked ownership |
 | PHASE4-S2-PHYSICAL | S2 stable-45 physical evidence investigation and correction — Copilot SDK agent (authorized sole tracked writer S2) 2026-12-05 (start `0f0ef23`) | `development` from `0f0ef23`; ignored raw evidence `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-024630-phase4-s2-shadow-stable45-r1`; no promotion | Investigate the failed stable-45 physical run: capture the activation callback HWND→PID identity live and bind it to the receipt instead of re-resolving after teardown, and allow a bounded initial telemetry-warmup prefix before the first valid `--fps-line` sample while rejecting any post-readiness loss; preserve the raw failure; add positive and negative regression fixtures | Exact tested app `4a920f7` unchanged; no Windows execution, native grant, display/security change or GPT delegation | Complete (see below); implementation `af3d3bc`, docs/handoff `c8bf545`; preserved raw failure unchanged; stage/archive `harness-af3d3bc` / SHA-256 `30babb61…`; this agent releases tracked ownership |
 | PHASE4-S2-HARNESS-REVIEW | S2 physical retest evidence and five-finding harness review correction — Copilot SDK agent (authorized sole tracked writer S2) 2026-12-05 (start `d630bfe`) | `development` from `d630bfe`; ignored raw retest `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`; no promotion | Investigate the failed retest and fix the five independently reviewed P2 harness findings: require five healthy attributed readings (warm-up never satisfies the count), capture a nonempty workload process name before cleanup and compare attribution against every reading in the interval, verify owner-process liveness and creation identity at capture and bind the complete receipt (index/HWND/raw/timestamp/status) to the post-boundary callback, bound sample cadence and endpoint freshness through an explicit pre-stop acceptance endpoint, and enforce warm-up elapsed time only with mandatory monotonic timing evidence; add targeted regression fixtures; preserve the failed result and do not modify production telemetry | Exact tested app `4a920f7` unchanged; no Windows execution, native grant, display/security change or GPT delegation; ETW loss cause is investigated from source/logs and reported as observed versus inferred | Complete (see below); implementation `ce39b55`, teardown regression `f9ad474`; retest preserved as `ok=false` with 35/35 `EventLoss`; `42/42` harness and `71/71` robustness plus C11 `46/46`, `290/290`, `126/126`, `17/17`; stage 319 files / `918b596d…`, archive `b3da5cfd…`; this agent releases tracked ownership, and the Windows PowerShell 5.1 physical run remains the coordinator/operator gate |
+| ETW-FIRST-FAULT | Opt-in bounded first-fault ETW diagnostics review and integration — Copilot SDK agent (authorized sole tracked writer) 2026-12-05 (start `38d74f6`) | `development` from `38d74f6`; code `9880fe6`; ignored input `artifacts/etw-first-fault-diagnostics`; ignored stage `artifacts/etw-first-fault-diagnostics/integration-9880fe6`; no promotion | Independently review the isolated first-fault patch for concurrency, first-slot reservation, bounded retention, disabled overhead, state semantics, stale epochs, output-worker shutdown and integration compatibility; resolve defects; integrate the exact patch or a minimal correction; rerun deterministic suites; cross-build and stage a self-contained win-x64 diagnostic package with exact manifest/archive/provenance; prepare a separate S2 diagnostic-harness compatibility plan; do not integrate preactivation patches | Preactivation correction patches overlap three modified paths and remain unapplied; no Windows execution, engine/ETW/GPU operation, display/security change or GPT delegation; the existing S2 `4a920f7` gate must reject the new package | Complete (see below); exact patch SHA-256 `6afb4009…` applied unchanged at `9880fe6`; `148` first-fault + `153` telemetry + `1396` delivery + `250` controller + `43` combined + `4563` policy, cross-build 0/0; self-contained package manifest `890f420d…`, archive `e0e518d7…`; S2 plan and review record in the ignored stage; this agent releases tracked ownership and physical qualification remains an operator gate |
 | README-001 | Front-page differentiation and permanent vibe-coded identity — Copilot SDK agent (sole tracked writer) 2026-12-04 (start `a6d1c78`) | `development` docs `8c09271`; authorized documentation-only `main` delivery `0ab1538` (README) + `8be7bed` (AGENTS philosophy mirror) from dedicated temporary worktrees | Rewrite `README.md` on both branches: latency-first framing, upstream credit and external-purchase prerequisite, responsiveness-versus-max-FPS rationale, permanent 100% vibe-coded development section, objectives versus shipped behavior, inherited selector versus development-only `--fg-shadow` observer, accurate evidence labels, deployment status, preserved installation/options/ABI detail and license attribution; record the philosophy in `AGENTS.md` and the shared docs | No conflicting writer; `main` code, capture, telemetry and policy untouched; no promotion or branch merge | Complete; documentation-only, no Windows runtime claim |
 
 PHASE4-S2-HARNESS-ROBUSTNESS (Copilot SDK agent, sole tracked writer,
@@ -224,6 +225,68 @@ coordinator/operator runs the `f9ad474` stage's `Test-ShadowPolicy.ps1` under
 Windows PowerShell 5.1, preserves every run directory including failures, and
 keeps the ETW-loss investigation separate from gate changes. This agent releases
 tracked ownership.
+
+ETW-FIRST-FAULT (Copilot SDK agent, authorized sole tracked writer, 2026-12-05)
+independently reviewed the isolated first-fault diagnostics artifact delivered
+by the GPT writer, integrated the reviewed patch unchanged at `9880fe6` from
+synchronized `38d74f6`, and staged a self-contained `win-x64` diagnostic package.
+The exact patch (SHA-256
+`6afb4009d57d6565cf85dd7c4ba15729ae5ac6900a496a48ab24f79a9f638be2`, base
+`d630bfe`) applied cleanly to `38d74f6`; a fresh replay reproduced all `45`
+pinned source hashes with zero mismatches. No code correction was required.
+
+Review disposition: `FaultScope` reservation/publication is `Interlocked`-based
+and the output cursor is single-worker-owned (a 1000-producer test passed 20/20
+repeated runs); a reservation precedes evidence construction, nine unique slots
+cannot be overwritten, and attempts beyond nine are counted by reason; retention
+is bounded at 9 records per scope and 1 session plus 8 epochs (81 records);
+disabled mode creates no journal, no fault delegate and no raw-loss tuple write,
+and the healthy ETW path adds no diagnostic allocation; diagnostics never mutate
+health, validity, loss latches, policy or native state; an old callback's
+captured epoch cannot be relabeled into a new epoch; the 100 ms bounded worker
+join can lose final records only when the sink blocks (documented). The existing
+`pid != NativePid && pid != OutputPid` return makes the new
+`NativePid ? Native : Output` write equivalent to the old two-branch write
+(source-verified).
+
+Artifact provenance: `review-input-sha256.txt` pins `result.txt` at
+`542166a3…`, but the delivered file is `44fd6f82…` and three minutes newer. The
+pin is stale and preserved unrewritten; the patch hash, 45-file source manifest
+and fresh replay agree, so the reviewed source identity is unaffected.
+`final-head.txt` records `ce39b55` (a descendant of the base); the delivery
+states live HEAD advanced and was not adopted.
+
+Evidence (macOS ARM64, SDK 11.0.100, runtime 11 via roll-forward):
+`tests/first-fault-checks` `148` PASS; `153` telemetry + `1396` delivery; `250`
+controller; `43` combined; `4563` policy. Windows-target Release cross-build:
+0 warnings, 0 errors. Self-contained `win-x64` publish from `git archive
+9880fe6` (252 tracked files): 194 app files, `Microsoft.NETCore.App` 10.0.15
+app-local, no PDB or `Lossless.dll`, embedded version
+`1.0.0+9880fe6`; package manifest SHA-256
+`890f420d4a56327a70994c386da3663b4c4027f08bd40b6337cffac111ec76a9`, archive
+SHA-256 `e0e518d7c5cbc89649a1cd51bb0b570014e1491461da421f3cbcc7a4a4fb0e73`.
+The ignored stage also contains the review record, suite/build logs and the S2
+compatibility plan: the existing S2 gate is bound to `4a920f7` package identity
+and must continue to reject these different binaries and the intentional
+diagnostic stderr channel; a separate authorized stage is required.
+
+Coordination: the isolated preactivation correction patches are pinned at
+`d630bfe` and modify `telemetry/DeliveryMeasurements.cs`, `telemetry/Telemetry.cs`
+and `openls/EtwFps.cs`. They were not integrated. Their owner must rebase and
+re-review against `9880fe6` or later; the first-fault hooks are additive
+diagnostics and do not change delivery accounting, identity, policy, recovery or
+validity. This task did not touch preactivation artifacts.
+
+Limitations: no Windows execution, ETW session, engine load, GPU/display
+observation or native qualification; diagnostics are not a measured production
+cost budget; blocked stderr/worker failure/crash can lose final records; absence
+of emitted faults is not proof of healthy collection. `experiments/telemetry-
+latency` and `experiments/policy-observer` already fail to compile at base
+`38d74f6` with CS0234 (`OpenLs.Telemetry` not visible through their `openls`
+project reference); that is pre-existing and was not changed here. Next owners:
+the operator runs a separately authorized physical trial with preserved
+failures; the S2 harness owner reviews the compatibility plan; the preactivation
+reviewer rebases. This agent releases tracked ownership.
 
 README-001 front-page differentiation (Copilot SDK agent, sole tracked writer,
 2026-12-04) delivered documentation-only commits on both permanent branches from

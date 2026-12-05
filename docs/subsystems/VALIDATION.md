@@ -38,6 +38,7 @@ python -m unittest discover -s experiments/native-fg-probe -p test_analyze.py
 
 # Phase 2 / age fix / low-latency / Phase 3 descendants:
 dotnet run --project tests/telemetry-checks -c Release
+dotnet run --project tests/first-fault-checks -c Release
 dotnet run --project experiments/telemetry-perf -c Release
 dotnet build experiments/telemetry-latency -c Release   # integration/low-latency
 dotnet run --project experiments/step-marker-checks -c Release
@@ -66,7 +67,12 @@ that branch and reconciled the contracts: `153` telemetry, `1370` delivery
 diagnostic contract, policy/validity-horizon compatibility and recovery-anchor
 regressions: `153` telemetry, `1396` delivery, `4563` policy and `43` combined; the
 frontend, probe, policy/integration checks, telemetry-latency, telemetry-perf and
-simulation build; Windows x64 publish succeeds. The combined project and the simulation are new INT-002 artifacts. The WIN-001
+simulation build; Windows x64 publish succeeds. The combined project and the simulation are new INT-002 artifacts. The opt-in
+first-fault diagnostics integration (`9880fe6`) adds `148` production-linked
+`tests/first-fault-checks` assertions; at that commit the existing suites remain
+`153` telemetry, `1396` delivery, `250` controller, `43` combined and `4563`
+policy, and the Windows-target cross-build is clean. These are managed
+deterministic checks, not Windows ETW/GPU/native evidence. The WIN-001
 toolkit added `48` workload timeline/config assertions; WIN-001-C2 adds `54`
 DXGI/D3D contract assertions for `102` total, and `6` Python present-summary
 cases (`9` `test_analyze.py` cases still pass); these are packaging/managed checks,

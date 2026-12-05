@@ -1,7 +1,7 @@
 # Project state
 
 **Metadata** — Scope: cross-branch current state. Status: current snapshot,
-2026-12-04 (WIN-001-C2 graphics smoke passed on Windows; WIN-001-C3 native probe
+2026-12-05 (WIN-001-C2 graphics smoke passed on Windows; WIN-001-C3 native probe
 correction ran on Windows and captured a precise null-foreground transition;
 WIN-001-C4 adds a bounded post-activation settlement diagnostic; WIN-001-C5
 corrects the telemetry marker-file sharing failure seen in the C3 matrix; WIN-001-C6
@@ -43,7 +43,12 @@ five reviewed P2 evidence-gate findings in the S2 harness and stages `f9ad474`
 without modifying production telemetry;
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
-branch READMEs accurate (README-only delivery to `main`).
+branch READMEs accurate (README-only delivery to `main`);
+ETW-FIRST-FAULT independently reviews and integrates the isolated opt-in bounded
+first-fault ETW diagnostic patch unchanged at `9880fe6`, reruns the deterministic
+suites, cross-builds the Windows target and stages a self-contained `win-x64`
+diagnostic package with exact provenance, without Windows/native execution or
+preactivation integration.
 Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
@@ -51,6 +56,37 @@ Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 Dated snapshot, not a claim that all described code is on main. Re-fetch before
 work. Detailed ancestry/evidence: [BRANCH_AUDIT](./reference/BRANCH_AUDIT.md),
 [PROGRESS_ARCHIVE](./history/PROGRESS_ARCHIVE.md).
+
+## ETW first-fault diagnostics (2026-12-05; source `9880fe6`)
+
+The isolated GPT-written first-fault artifact was independently reviewed and its
+exact patch (SHA-256
+`6afb4009d57d6565cf85dd7c4ba15729ae5ac6900a496a48ab24f79a9f638be2`, base
+`d630bfe`) integrated unchanged at `9880fe6` from synchronized `38d74f6`. It adds
+opt-in `--etw-first-fault`: a session scope plus the last eight measurement
+epochs, nine immutable records per scope (one atomic first reservation plus
+eight later), reason counts for omitted attempts, and an independent bounded
+stderr worker. Disabled mode creates no journal; nothing clears a loss latch,
+adds recovery or changes health, validity, policy or native behavior. A fresh
+patch replay reproduced all `45` pinned source hashes.
+
+Checks on the build host (macOS ARM64, SDK 11.0.100, runtime 11 via
+roll-forward): `148` first-fault, `153` telemetry, `1396` delivery, `250`
+controller, `43` combined and `4563` policy assertions pass; the Windows-target
+Release cross-build is 0 warnings/0 errors. A self-contained `win-x64` package
+was built from exact commit `9880fe6` (194 app files, `Microsoft.NETCore.App`
+10.0.15, no PDB/Lossless): manifest SHA-256
+`890f420d4a56327a70994c386da3663b4c4027f08bd40b6337cffac111ec76a9`, archive
+SHA-256 `e0e518d7c5cbc89649a1cd51bb0b570014e1491461da421f3cbcc7a4a4fb0e73`.
+No Windows execution, ETW session, engine load or GPU/display observation
+occurred, so this is not a physical trigger, adoption, latency or cost-budget
+result. The package is a distinct application identity from the `4a920f7` S2
+package; the existing S2 gate was not bypassed, and a separate authorized
+diagnostic harness stage is planned. The isolated preactivation correction
+patches remain unapplied and must be rebased because they touch three of the
+same paths. See
+[TELEMETRY](./subsystems/TELEMETRY.md#first-fault-diagnostics-opt-in) and
+[ACTIVE_TASKS](./ACTIVE_TASKS.md).
 
 ## Telemetry matrix follow-up (2026-12-04; source `27d186d`)
 

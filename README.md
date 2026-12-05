@@ -107,6 +107,11 @@ The inherited frontend, shared with `main`, still provides:
   would make from telemetry snapshots. It never applies a profile, changes an
   active mode or touches capture, and reports native capability `unknown`,
   submission `NotAttempted`, adoption `Unknown`.
+* **`--etw-first-fault`.** Opts an ordinary run into a bounded, best-effort
+  first-fault diagnostic journal on stderr. It adds no recovery, does not clear a
+  loss latch and does not change measurement validity or control behavior. It is
+  a diagnostic aid, not a Windows-qualified feature; see
+  [TELEMETRY](docs/subsystems/TELEMETRY.md#first-fault-diagnostics-opt-in).
 
 The inherited automatic selector (`AutoFrameGen`) is a different mechanism and
 remains enabled by default; its profile actions are not represented by shadow
@@ -114,9 +119,10 @@ logs. Use `--no-auto-fg --fg-shadow` to observe the policy without that separate
 selector. The manual hotkey still makes native calls, so this is not a
 no-actuation process.
 
-Everything reports on stdout. No GUI, no data upload, no network, no NuGet
-packages, no configuration files. FPS measurement is local ETW only; nothing is
-uploaded.
+Application reporting is on stdout; argument errors and the opt-in
+`--etw-first-fault` diagnostics use stderr. No GUI, no data upload, no network,
+no NuGet packages, no configuration files. FPS measurement is local ETW only;
+nothing is uploaded.
 
 New contributors and agents start with the [documentation index](docs/INDEX.md),
 [project state](docs/PROJECT_STATE.md), [active tasks](docs/ACTIVE_TASKS.md), and
@@ -196,6 +202,7 @@ elevation), so it also appears under **Task Manager > Startup apps**.
 | `--diagnose` | Full triage: who owns the core, elevation, OS build, monitors/adapters, class registration, then an Init probe that reports the core's own HRESULT |
 | `--fps-line [ms]` | Log native/output present-rate estimates and health every `ms` (default 1000) while scaling |
 | `--fps-dump [s]` | Collect ETW present events for `s` seconds (default 10) and print which providers/event ids arrived and the per-process present rates |
+| `--etw-first-fault` | Opt in to bounded first-fault diagnostics on stderr (one first reservation plus eight later records per scope; session plus last eight measurement epochs) |
 | `--fps-window <s>` | Full long measurement window, finite 0.1..30 seconds (default 5); unavailable until warmup completes |
 | `--auto-fg` / `--no-auto-fg` | Automatic LSFG3 adaptive/fixed selection (default on) |
 | `--fg-shadow` | Log policy-only hypothetical decisions; does not disable legacy automatic selection |
@@ -234,6 +241,26 @@ API: x1.5 scale, fullscreen fit, scaling type off, LSFG3 adaptive to 144 (x2
 fixed fallback), sync default, G-Sync on, **WGC** capture, FPS counter on, GPU
 and display 0. `--capture dxgi` gives you the app's own default. The full
 mapping is in `openls/Profile.cs`.
+
+### First-fault ETW diagnostics (opt-in)
+
+`--etw-first-fault` records the first observed telemetry fault and up to eight
+later faults per scope, with a separate session scope and the last eight
+measurement epochs. It is diagnostic-only: it never clears a loss latch, never
+adds recovery, and never changes health, validity, policy or native behavior.
+With the flag absent, no journal is created and the healthy collection path has
+no diagnostic allocation.
+
+Records go to **stderr**, not stdout, on a separate bounded worker, prefixed
+`etw-first-fault-schema:`, `etw-first-fault-status:`, `etw-first-fault:` and
+`etw-first-fault-omitted:`. "First" means producer reservation order, not the
+earliest GPU/ETW occurrence; null fields mean unavailable, never zero. The sink
+is best effort: a blocked stderr consumer or a stopped worker can lose final
+records, and absence of emitted faults is not proof of healthy collection.
+Retention is bounded (nine records per scope; at most 81 retained references),
+and attempts beyond retention are counted. See
+[TELEMETRY](docs/subsystems/TELEMETRY.md#first-fault-diagnostics-opt-in) for the
+schema semantics and qualification limits.
 
 ## How it works
 
