@@ -458,8 +458,9 @@ Observed retest evidence: elapsed `37.752 s`; the activation receipt is correct
 (`activationCallbackHwnd=4259988`, `Pid=17280`, `CapturedLive=true`,
 `WindowAlive=true`, matching the workload) but all `35/35` post-activation
 `--fps-line` samples report `EventLoss/EventLoss/EventLoss`, with no
-`Running/Valid/Valid` sample and no Running decision. The old receipt schema did
-not record owner creation identity, so live identity for that historical run
+`Running/Valid/Valid` sample and no Running decision. The preserved
+`result.json` SHA-256 is `b60894bb…` and `shadow.stdout.txt` is `6a08973f…`. The
+old receipt schema did not record owner creation identity, so live identity for that historical run
 cannot be retroactively established.
 
 ETW investigation (no production telemetry change): `openls/EtwFps.cs` latches

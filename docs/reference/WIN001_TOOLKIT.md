@@ -1701,7 +1701,8 @@ The retest activation receipt is correct (`HWND 4259988`, `PID 17280`,
 `CapturedLive=true`, `WindowAlive=true`, matching the workload), but all `35/35`
 post-activation `--fps-line` samples report
 `EventLoss/EventLoss/EventLoss`; there is no `Running/Valid/Valid` sample and no
-Running decision. The old receipt schema did not record owner creation identity,
+Running decision. Preserved hashes: `result.json` `b60894bb…`, `shadow.stdout.txt`
+`6a08973f…`. The old receipt schema did not record owner creation identity,
 so live identity for that run cannot be retroactively established.
 
 ETW cause investigation (source/logs only; no production telemetry edit):

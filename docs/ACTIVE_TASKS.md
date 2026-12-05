@@ -157,8 +157,9 @@ receipt is correct: `activationCallbackHwnd=4259988`, `Pid=17280`,
 All `35/35` post-activation `--fps-line` samples are
 `EventLoss/EventLoss/EventLoss`; there is no `Running/Valid/Valid` sample and no
 Running decision. Schedule, policy sequence and cleanup therefore have no
-post-activation decision to accept. The preserved `result.json` is not rewritten
-or reclassified. The old receipt schema did not record owner-process creation
+post-activation decision to accept. The preserved `result.json` (SHA-256
+`b60894bb…`) and `shadow.stdout.txt` (`6a08973f…`) are not rewritten or
+reclassified. The old receipt schema did not record owner-process creation
 identity, so live identity for the historical run cannot be retroactively
 established.
 
