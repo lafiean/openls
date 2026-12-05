@@ -1,0 +1,23 @@
+[10:00:00.000] Core initialized (status listener live).
+[10:00:00.010] Windows build >=19041: True | DWM refresh ~480 Hz
+[10:00:00.020] FPS: ETW collection started (window 5s; 20ms flush requests, 100ms confirmed snapshots, experimental 1.25s confirmation delay). native/output = process present-start estimates.
+[10:00:00.050] fg-shadow: policy-only observer started; callback identity is receipt-only, so delayed same-HWND callbacks cannot be distinguished.
+[10:00:00.060] fg-shadow: native capability is unknown, submission is disabled, adoption remains unknown.
+[10:00:00.070] fg-shadow: records hypothetical policy decisions only; it never applies a profile or changes capture.
+[10:00:00.080] fg-shadow: legacy AutoFrameGen remains disabled by the existing --auto-fg setting; it remains separate to preserve existing behavior.
+[10:00:00.900] hotkey engine: RegisterHotKey — active: Ctrl+Alt+S
+[10:00:02.000] applying DEFAULT profile, activating on focused window ("OpenLS shadow workload")
+[10:00:02.100] Activate() ok — scaling should be engaging now
+[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 1920x1080->2560x1440 resized=False scale=1.333 err=0
+[10:00:02.160] SCALING "OpenLS shadow workload": 1920x1080 -> 2560x1440 x1.33
+[10:00:03.000] native n/a fps (presentation-workload 1234) | output n/a fps | LSFG3 adaptive->144 | eff n/a | telemetry Running/Warmup/Warmup
+[10:00:04.000] native n/a fps (presentation-workload 1234) | output n/a fps | LSFG3 adaptive->144 | eff n/a | telemetry Running/Warmup/Warmup
+[10:00:05.000] native 45.0 fps (presentation-workload 1234) | output 100.0 fps | LSFG3 adaptive->144 | eff x2.22 | telemetry Running/Valid/Valid
+[10:00:06.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:07.000] native 45.0 fps (presentation-workload 1234) | output 45.0 fps | LSFG3 adaptive->144 | eff n/a | telemetry Running/Stale/Stale
+[10:00:08.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:20.000] fg-shadow: epoch=2 target=1/1A2B3C40 intent=Running policy=Generating/Generating requestedOutputFps=60.0 suitable=True provisionalFresh=True callbackIdentity=receipt-only nativeCapability=unknown nativeSubmission=NotAttempted adoption=Unknown
+[10:00:30.000] deactivating
+[10:00:30.100] [cb] status=0 hwnd=0 0x0->0x0 resized=False scale=0.000 err=0
+[10:00:30.110] off
+[10:00:30.200] fg-shadow: epoch=3 target=unknown intent=Stopped policy=Stopped/UserStopped requestedOutputFps=none suitable=False provisionalFresh=False callbackIdentity=receipt-only nativeCapability=unknown nativeSubmission=NotAttempted adoption=Unknown

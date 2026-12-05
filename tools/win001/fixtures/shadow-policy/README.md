@@ -38,12 +38,19 @@ The fixtures exercise the parser and evidence gate in
 | `telemetry-unavailable.log` | rejected because every post-activation reading logs `native n/a` with `Stopped`/`TraceFailure`/`TargetExited` telemetry; unavailable telemetry is not zero FPS |
 | `telemetry-stale.log` | rejected because `Running/Stale/Stale` readings are not healthy, even though numeric rates are present |
 | `foreign-process-attribution.log` | rejected because the reading PID matches but the logged process name is not the workload process |
+| `initial-warmup-then-valid.log` | accepted because a bounded `Running/Warmup/Warmup` prefix precedes the first `Running/Valid/Valid` sample and every post-readiness reading stays healthy |
+| `post-readiness-loss.log` | rejected because a `Running/Stale/Stale` reading appears after the first valid sample |
+| `warmup-never-valid.log` | rejected because the warm-up never becomes valid and exceeds the reading allowance |
 
 The four robustness fixtures back the harness-hardening checks: terminal
 persistence is monitored across the whole post-terminal hold (a late regression
 fails), and FPS evidence must be available, healthy and attributed to the
 workload process. `ShadowHarnessCommon.ps1` treats an unavailable or stale
-reading as a failed measurement condition, never as zero measured FPS.
+reading as a failed measurement condition, never as zero measured FPS. A
+contiguous `Running/Warmup/Warmup` prefix before the first valid sample is
+allowed only within bounded reading and elapsed-time allowances; any
+post-readiness loss, never-valid run or allowance overrun still fails, and the
+allowance never suppresses identity or attribution checks.
 
 A fixture log is evidence only of parser behavior. It is not Windows runtime
 evidence and does not establish engine adoption, output FPS or input latency.

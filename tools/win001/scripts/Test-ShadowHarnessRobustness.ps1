@@ -326,6 +326,149 @@ try {
         Assert-False 'reading healthy' $reading.Healthy
     }
 
+    # --- Bounded initial telemetry warm-up ------------------------------------
+    # The preserved failed stable-45 run produced six Running/Warmup/Warmup
+    # readings before the first Running/Valid/Valid sample. A bounded prefix is
+    # now accepted; any loss after readiness, an overrun or a never-valid run is
+    # still a failed measurement condition.
+    Add-Check 'A bounded initial telemetry warm-up before the first valid sample is accepted' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'initial-warmup-then-valid.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 20 -ActivationTimestampSeconds 36002.15
+        Assert-True 'healthy' $evidence.Healthy
+        Assert-Equal 'warmup count' 3 $evidence.WarmupCount
+        Assert-Equal 'healthy count' 4 $evidence.HealthyCount
+        Assert-Equal 'post-readiness unhealthy count' 0 $evidence.PostReadinessUnhealthyCount
+        Assert-Equal 'first valid index' 16 $evidence.FirstValidIndex
+        Assert-False 'warmup reading allowance exceeded' $evidence.WarmupExceeded
+        Assert-False 'warmup time allowance exceeded' $evidence.WarmupTimeExceeded
+        Assert-False 'never valid' $evidence.NeverValid
+        Assert-Equal 'native min' 45.0 $evidence.NativeMin
+        Assert-Equal 'output max' 120.0 $evidence.OutputMax
+    }
+    Add-Check 'An unhealthy reading after the first valid sample is a post-readiness loss' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'post-readiness-loss.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 20 -ActivationTimestampSeconds 36002.15
+        Assert-False 'healthy' $evidence.Healthy
+        Assert-Equal 'warmup count' 2 $evidence.WarmupCount
+        Assert-Equal 'post-readiness unhealthy count' 1 $evidence.PostReadinessUnhealthyCount
+        Assert-Equal 'total unhealthy count' 3 $evidence.TotalUnhealthyCount
+        Assert-Equal 'post-readiness unhealthy readings' 1 @($evidence.PostReadinessUnhealthyReadings).Count
+        Assert-False 'never valid' $evidence.NeverValid
+        Assert-False 'warmup reading allowance exceeded' $evidence.WarmupExceeded
+    }
+    Add-Check 'A warm-up that never becomes valid and exceeds the reading allowance is rejected' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'warmup-never-valid.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 30 -ActivationTimestampSeconds 36002.15
+        Assert-False 'healthy' $evidence.Healthy
+        Assert-True 'never valid' $evidence.NeverValid
+        Assert-True 'warmup reading allowance exceeded' $evidence.WarmupExceeded
+        Assert-Equal 'warmup count' 12 $evidence.WarmupCount
+        Assert-Equal 'healthy count' 0 $evidence.HealthyCount
+        Assert-True 'native min is not synthesized' ($null -eq $evidence.NativeMin)
+    }
+    Add-Check 'A warm-up within the reading allowance but over the elapsed bound is rejected' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'initial-warmup-then-valid.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 2 -ActivationTimestampSeconds 36002.15
+        Assert-False 'healthy' $evidence.Healthy
+        Assert-True 'warmup time allowance exceeded' $evidence.WarmupTimeExceeded
+        Assert-False 'warmup reading allowance exceeded' $evidence.WarmupExceeded
+        if ([Math]::Abs([double]$evidence.WarmupElapsedSeconds - 3.85) -gt 0.001) {
+            throw ("warmup elapsed seconds expected 3.85, got " + $evidence.WarmupElapsedSeconds + ".")
+        }
+    }
+    Add-Check 'A zero warm-up allowance rejects an explicit warm-up prefix' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'initial-warmup-then-valid.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -InitialWarmupReadings 0 -InitialWarmupSeconds 0 -ActivationTimestampSeconds 36002.15
+        Assert-False 'healthy' $evidence.Healthy
+        Assert-True 'warmup reading allowance exceeded' $evidence.WarmupExceeded
+        Assert-Equal 'warmup count' 3 $evidence.WarmupCount
+    }
+
+    # --- Live receipt-bound activation identity -------------------------------
+    # The preserved failed run lost identity because GetWindowThreadProcessId ran
+    # in the evaluation block after the workload had already been cleaned up. The
+    # identity must be captured live and validated from the receipt; a missing,
+    # dead-window, zero-PID or mismatched receipt fails closed.
+    Add-Check 'A live receipt-bound HWND owner PID establishes activation identity' {
+        $callback = [pscustomobject]@{
+            Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Status = 2; Error = 0
+            TimestampSeconds = 36002.15; Raw = '[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 err=0'
+        }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true -CapturedLive $true
+        Assert-Equal 'receipt pid' 1234 $receipt.Pid
+        Assert-True 'captured live' $receipt.CapturedLive
+        Assert-True 'window alive' $receipt.WindowAlive
+        Assert-Equal 'receipt timestamp' 36002.15 $receipt.TimestampSeconds
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234 -ExpectedIndex 20
+        Assert-True 'identity established' $result.Ok
+        Assert-Equal 'identity problems' 0 @($result.Problems).Count
+    }
+    Add-Check 'A receipt that was not captured live is rejected even when it carries a PID' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true -CapturedLive $false
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'not captured live' @($result.Problems)
+    }
+    Add-Check 'A receipt captured after the window is gone is rejected' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 0 -WindowAlive $false -CapturedLive $true
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'window was not alive' @($result.Problems)
+        Assert-Contains 'problems' 'owner PID' @($result.Problems)
+    }
+    Add-Check 'A receipt with an owner PID of zero is rejected' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 0 -WindowAlive $true -CapturedLive $true
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'live HWND owner PID resolved' @($result.Problems)
+    }
+    Add-Check 'A receipt whose owner PID does not match the workload is rejected' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 999 -WindowAlive $true -CapturedLive $true
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'matches the workload PID' @($result.Problems)
+    }
+    Add-Check 'A receipt that is not bound to the observed callback index is rejected' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true -CapturedLive $true
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234 -ExpectedIndex 21
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'observed activation callback' @($result.Problems)
+    }
+    Add-Check 'The physical harness captures identity live and never re-resolves it after cleanup' {
+        $text = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Test-ShadowPolicy.ps1')
+        foreach ($needle in @('New-ShadowCallbackIdentityReceipt', 'Test-ShadowCallbackIdentityReceipt',
+                'activationCallbackIdentityReceipt', 'activationCallbackCapturedLive')) {
+            if ($text.IndexOf($needle, [StringComparison]::Ordinal) -lt 0) {
+                throw "Test-ShadowPolicy.ps1 does not use $needle."
+            }
+        }
+        if ($text -match 'WindowPid\(\s*\$activationHwnd') {
+            throw 'Test-ShadowPolicy.ps1 still re-resolves the callback HWND from a saved handle.'
+        }
+        if ($text -match 'WindowPid\(\s*\[IntPtr\]::new\(\[int64\]\$evidence\.ActivationCallback\.Hwnd\)') {
+            throw 'Test-ShadowPolicy.ps1 still re-resolves the activation callback HWND during evaluation.'
+        }
+        $cleanupIndex = $text.IndexOf('$cleanup = Invoke-ShadowCleanupSteps', [StringComparison]::Ordinal)
+        if ($cleanupIndex -lt 0) { throw 'The cleanup invocation was not found.' }
+        $windowPidCalls = [regex]::Matches($text, '\[Win001\.ShadowHarnessNative\]::WindowPid\(')
+        if ($windowPidCalls.Count -lt 1) { throw 'No live WindowPid call was found.' }
+        foreach ($call in $windowPidCalls) {
+            if ($call.Index -gt $cleanupIndex) {
+                throw ('WindowPid is called after cleanup at offset ' + $call.Index + '; identity must be captured live.')
+            }
+        }
+    }
+
     # --- Integrated orchestration fake ----------------------------------------
     Add-Check 'A workload startup failure still cleans up and retains a failure result' {
         $script:fakeNow = 0.0
