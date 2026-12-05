@@ -263,6 +263,15 @@ scripts parse, C11 launcher `46/46`, journal `290/290`, matrix `126/126`, overhe
 verify; the physical scenario remains the coordinator/operator gate and neither
 historical failure is reclassified. See
 [PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-physical-retest-evidence-and-five-finding-harness-correction-2026-12-05).
+The coordinator/operator also ran the byte-identical `f9ad474` staged scripts
+under Windows PowerShell 5.1 and reported harness `42/42` and robustness `71/71`;
+that verifies the deterministic suites for those bytes, not the physical scenario,
+engine/ETW behavior or adoption
+([record](../PROJECT_STATE.md#s2-harness-windows-powershell-51-result-2026-12-05)).
+Reference-playback Stage A/B is recorded separately: `239/239` package manifest
+and `5/5` raw/PGM/RGBA CPU parity, plus an operator-confirmed source-only visual
+smoke with a complete journal and no acquired pixels
+([record](../PROJECT_STATE.md#reference-playback-stage-a-and-b-2026-12-05)).
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain

@@ -48,7 +48,11 @@ ETW-FIRST-FAULT independently reviews and integrates the isolated opt-in bounded
 first-fault ETW diagnostic patch unchanged at `9880fe6`, reruns the deterministic
 suites, cross-builds the Windows target and stages a self-contained `win-x64`
 diagnostic package with exact provenance, without Windows/native execution or
-preactivation integration.
+preactivation integration. README-PROGRESS adds the front-page active-development
+warning and six-workstream progress checklist on both permanent branches, records
+the operator-confirmed reference-playback Stage B and the `f9ad474` Windows
+PowerShell 5.1 suite results, and labels the isolated acquisition/capability-v2/
+preactivation prototypes and design-only configuration.
 Load: always (Tier 0).
 Related: [AGENTS](../AGENTS.md), [INDEX](./INDEX.md),
 [ACTIVE_TASKS](./ACTIVE_TASKS.md), [branch audit](./reference/BRANCH_AUDIT.md).
@@ -87,6 +91,86 @@ patches remain unapplied and must be rebased because they touch three of the
 same paths. See
 [TELEMETRY](./subsystems/TELEMETRY.md#first-fault-diagnostics-opt-in) and
 [ACTIVE_TASKS](./ACTIVE_TASKS.md).
+
+## Progress checklist evidence (2026-12-05)
+
+The [`development` README](../README.md#project-progress) carries the user-facing,
+six-workstream milestone checklist. This section records the evidence behind its
+2026-12-05 boxes; detailed records remain in the linked subsystem pages and
+runbooks. A checked box describes only its labelled scope — design, managed,
+physical, isolated or integrated — and never promotes unfinished behavior.
+
+### S2 harness Windows PowerShell 5.1 result (2026-12-05)
+
+The coordinator/operator ran the byte-identical staged `f9ad474` S2 harness
+(implementation `ce39b55`; 319 manifest files, manifest
+`918b596d11fd139b1a9b82e20af7b3107901a1f788f0df7ea0ff91c346f3bc46`) under Windows
+PowerShell 5.1 and reported `42/42` for `Test-ShadowHarness.ps1` and `71/71` for
+`Test-ShadowHarnessRobustness.ps1`. This verifies the deterministic harness and
+robustness suites for those bytes under 5.1; it is not a rerun on the build host,
+a physical-scenario pass, or adoption evidence. Both preserved stable-45 physical
+runs remain `ok=false` with `35/35` `EventLoss` and no Running decision, so the
+physical shadow-policy milestone stays unchecked.
+
+### Reference playback Stage A and B (2026-12-05)
+
+The ignored package
+`artifacts/reference-playback-selfcontained-win-x64-d630bfe-r1/` was built from the
+unmodified GPT1 sources against declared base `d630bfe`. Its `VERIFICATION.json`
+records `manifest_entries=239` (manifest
+`8df5c89b81f62573ab11aed81fadf43a9e4724658126917d2a14b02b0e60a1e2`), source
+hashes matching the original artifact, `5/5` raw/PGM/RGBA CPU export parity and
+`result=PASS`; the archive and sidecar are
+`artifacts/reference-playback-selfcontained-win-x64-d630bfe-r1.zip{,.sha256}`.
+Package construction itself recorded no Windows execution.
+
+The operator ran Stage A (CPU-only export) and the archived output contains
+`references.json` plus `source-100..104.pgm`; the five PGM hashes equal the
+package reference hashes. The operator-confirmed Stage B visual smoke
+`qual-r1-visual-20261205T041245` exited 0 and left 13 ordered JSONL records
+(`session`, `graphics`, five `source_frame`, five `source_interval`, `terminal`)
+with `terminal.status=complete`, `attempted_frames=5`,
+`dropped_log_records=0`, `acquisition=absent` and `hresult=0` on every frame.
+The seven archived files under
+`/Volumes/Main-Data/OpenLS/results/reference-playback-d630bfe-r1/qual-r1-visual-20261205T041245`
+were hashed `7/7`: the five PGMs and `references.json` match the Stage
+A/package references, and `source.jsonl` is `b4ea984d…`. This is CPU raster and
+present-call chronology evidence only. It establishes no acquired or visible
+pixels, GPU completion, scanout, output FPS, pacing, input latency or adoption;
+the source intervals are Present-call brackets, not exposure or visible-image
+lifetimes.
+
+### Isolated prototypes and preactivation status (2026-12-05)
+
+These artifacts are ignored (`artifacts/`), were produced under separate isolated
+authorizations and are **not integrated**; none was executed on Windows.
+
+- **Image acquisition (GPT/Codex).** Base `38d74f6`. A source-only
+  `IDXGIOutput1::DuplicateOutput` observer with pinned adapter/output identity,
+  source HWND/PID/creation binding, exact apphost/DLL hashes, geometry gates,
+  BGRA8 raw hashes and a deterministic evidence auditor. It has deterministic
+  checks and a self-contained Windows x64 package, but no Windows/graphics/capture
+  run. Access to pre-transfer engine output remains **unknown**, and no WGC
+  alternative is claimed. Status: in progress, independent review pending.
+- **Capability manifest v2 (GPT).** Base `38d74f6`. A design set (schema,
+  encoding, fixtures, source map) plus an isolated Python prototype covering
+  parse/shape/record/authorization/evidence/review boundaries and a fixed-order
+  encoding check. `RESULTS.json` reports `838` cases with no failures and its
+  listed mutants killed. It is not integrated, grants no native capability, and
+  its `net11.0` encoding check is not a production .NET 10 reproduction. Status:
+  in progress, independent review pending.
+- **Preactivation telemetry.** The isolated prototype's independent review
+  confirmed five defects and two boundary observations. The original
+  `295`-assertion suite and a `49`-assertion correction regression pass, and the
+  corrected full suite reports `348` assertions. The correction review re-verified
+  the pinned sources, found the original patches did not apply to current
+  `development`, and produced reviewed rebased patches plus an observer-only
+  Windows x64 package at `9880fe6`/`7bfb42a` without applying a production-path
+  edit. The observer was not executed, and no ETW/QPC/DXGI runtime behavior was
+  observed. Status: isolated under review, not integrated.
+- **Configuration design.** The Phase 5 design artifact (base `cbfd05a`) is
+  design-only with no tracked edit or implementation; its proposed contract is
+  summarized in [CONFIGURATION](./subsystems/CONFIGURATION.md#proposed-phase-5-contract).
 
 ## Telemetry matrix follow-up (2026-12-04; source `27d186d`)
 
@@ -542,9 +626,11 @@ uniquely at
 the archive and sidecar at the builds root. All 319 manifest entries and the
 archive hash verify, and both suites pass from the shared staged copy.
 
-Limitations: no Windows execution of these bytes, engine/ETW/hotkey/capture run,
-or native grant; PowerShell 5.1 compatibility is reviewed and statically asserted
-only. The ETW loss cause is inferred, not established, and the preserved run has
+Limitations: the deterministic suites have a reported Windows PowerShell 5.1
+result for these bytes (see
+[above](#s2-harness-windows-powershell-51-result-2026-12-05)), but there is no
+physical scenario, engine/ETW/hotkey/capture run or native grant. The ETW loss
+cause is inferred, not established, and the preserved run has
 no counter-level diagnostic. Identity still cannot distinguish delayed same-HWND
 callbacks; the warm-up allowance remains a measurement gate, not adoption. Next
 owner: the coordinator/operator runs the `f9ad474` stage's
@@ -643,7 +729,9 @@ measurement-age fix and the low-latency collector are integrated on
 contract is reconciled (INT-002): explicit confirmed/provisional freshness
 budgets, protective-only provisional input, post-protection confirmed recovery.
 The collector/policy are **not on main** and are not wired to production
-native actuation. Phases 4–6 are not started. The WIN-001 toolkit (controlled
+native actuation. Phase 4's shadow observer and physical harness are integrated on
+`development`; serialized native actuation, Phase 5 implementation and Phase 6
+acceptance are not started. The WIN-001 toolkit (controlled
 workload, launchers, self-contained Windows package) is prepared on
 `development`. The first physical Windows session verified the host and
 executables but failed in the pre-correction launcher; WIN-001-C1 corrected it and
@@ -656,7 +744,8 @@ smoke test. The corrected workload and graphics smoke then passed on Windows; th
 first native baseline reached an active callback and stopped at the probe's
 fail-closed foreground guard, which WIN-001-C3 now instruments. Counts are
 branch-specific, not combined results; see
-[VALIDATION](./subsystems/VALIDATION.md).
+[VALIDATION](./subsystems/VALIDATION.md). The current progress checklist and its
+2026-12-05 evidence are above.
 
 ### WIN-001 Windows evidence and C2 correction: 2026-12-03
 

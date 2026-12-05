@@ -32,6 +32,7 @@ limitations, and next action. Do not delete history.
 | PHASE4-S2-HARNESS-REVIEW | S2 physical retest evidence and five-finding harness review correction — Copilot SDK agent (authorized sole tracked writer S2) 2026-12-05 (start `d630bfe`) | `development` from `d630bfe`; ignored raw retest `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`; no promotion | Investigate the failed retest and fix the five independently reviewed P2 harness findings: require five healthy attributed readings (warm-up never satisfies the count), capture a nonempty workload process name before cleanup and compare attribution against every reading in the interval, verify owner-process liveness and creation identity at capture and bind the complete receipt (index/HWND/raw/timestamp/status) to the post-boundary callback, bound sample cadence and endpoint freshness through an explicit pre-stop acceptance endpoint, and enforce warm-up elapsed time only with mandatory monotonic timing evidence; add targeted regression fixtures; preserve the failed result and do not modify production telemetry | Exact tested app `4a920f7` unchanged; no Windows execution, native grant, display/security change or GPT delegation; ETW loss cause is investigated from source/logs and reported as observed versus inferred | Complete (see below); implementation `ce39b55`, teardown regression `f9ad474`; retest preserved as `ok=false` with 35/35 `EventLoss`; `42/42` harness and `71/71` robustness plus C11 `46/46`, `290/290`, `126/126`, `17/17`; stage 319 files / `918b596d…`, archive `b3da5cfd…`; this agent releases tracked ownership, and the Windows PowerShell 5.1 physical run remains the coordinator/operator gate |
 | ETW-FIRST-FAULT | Opt-in bounded first-fault ETW diagnostics review and integration — Copilot SDK agent (authorized sole tracked writer) 2026-12-05 (start `38d74f6`) | `development` from `38d74f6`; code `9880fe6`; ignored input `artifacts/etw-first-fault-diagnostics`; ignored stage `artifacts/etw-first-fault-diagnostics/integration-9880fe6`; no promotion | Independently review the isolated first-fault patch for concurrency, first-slot reservation, bounded retention, disabled overhead, state semantics, stale epochs, output-worker shutdown and integration compatibility; resolve defects; integrate the exact patch or a minimal correction; rerun deterministic suites; cross-build and stage a self-contained win-x64 diagnostic package with exact manifest/archive/provenance; prepare a separate S2 diagnostic-harness compatibility plan; do not integrate preactivation patches | Preactivation correction patches overlap three modified paths and remain unapplied; no Windows execution, engine/ETW/GPU operation, display/security change or GPT delegation; the existing S2 `4a920f7` gate must reject the new package | Complete (see below); exact patch SHA-256 `6afb4009…` applied unchanged at `9880fe6`; `148` first-fault + `153` telemetry + `1396` delivery + `250` controller + `43` combined + `4563` policy, cross-build 0/0; self-contained package manifest `890f420d…`, archive `e0e518d7…`; S2 plan and review record in the ignored stage; this agent releases tracked ownership and physical qualification remains an operator gate |
 | README-001 | Front-page differentiation and permanent vibe-coded identity — Copilot SDK agent (sole tracked writer) 2026-12-04 (start `a6d1c78`) | `development` docs `8c09271`; authorized documentation-only `main` delivery `0ab1538` (README) + `8be7bed` (AGENTS philosophy mirror) from dedicated temporary worktrees | Rewrite `README.md` on both branches: latency-first framing, upstream credit and external-purchase prerequisite, responsiveness-versus-max-FPS rationale, permanent 100% vibe-coded development section, objectives versus shipped behavior, inherited selector versus development-only `--fg-shadow` observer, accurate evidence labels, deployment status, preserved installation/options/ABI detail and license attribution; record the philosophy in `AGENTS.md` and the shared docs | No conflicting writer; `main` code, capture, telemetry and policy untouched; no promotion or branch merge | Complete; documentation-only, no Windows runtime claim |
+| README-PROGRESS-002 | Front-page progress checklist and evidence refresh — Copilot SDK agent (authorized sole tracked documentation writer) 2026-12-05 (start `7bfb42a`) | `development` docs from `7bfb42a`; authorized README-only `main` delivery from `8be7bed` in a dedicated temporary worktree; no promotion | Add the active-development warning and six-workstream checkbox checklist to both READMEs; distinguish the buildable inherited frontend from the not-ready latency-first controller; record the operator-confirmed reference-playback Stage A/B, the `f9ad474` Windows PowerShell 5.1 result and the isolated acquisition/capability-v2/preactivation/config status in PROJECT_STATE and VALIDATION; add the AGENTS checklist-maintenance rule; preserve attribution, MIT and vibe-coded identity | No conflicting tracked writer; previous ETW owner released; isolated DeepSeek preactivation review and two GPT prototypes stay untouched and active; no implementation promotion, native execution, issue creation or user-settings change | Complete (see below); publication commits recorded in the delivery follow-up; this agent releases tracked ownership |
 
 PHASE4-S2-HARNESS-ROBUSTNESS (Copilot SDK agent, sole tracked writer,
 2026-12-04) integrated the reviewed S2 physical-harness robustness patch on
@@ -309,6 +310,33 @@ README-only main scope; future work starts from `development`, where the rule is
 recorded. An authorized follow-up, `8be7bed`, adds the same permanent
 philosophy section to `main`'s `AGENTS.md` (`AGENTS.md` only, no code), so both
 permanent branches now record the rule. Next action: none; documentation-only.
+
+README-PROGRESS-002 (Copilot SDK agent, authorized sole tracked documentation
+writer, 2026-12-05) refreshed the front page on both permanent branches from start
+`7bfb42a` (`development`) and `8be7bed` (`main`). Both READMEs now open with a
+GitHub `[!WARNING]` that separates the buildable inherited frontend from the
+not-ready new latency-first controller and states that no public release exists.
+A `development` checklist covers six workstreams — native research, telemetry,
+responsiveness policy, native integration, independent output verification and
+configuration/release — with explicit design/managed/physical/isolated/integrated
+labels, checked only where linked evidence supports the milestone. It records the
+`9880fe6` first-fault integration and `148` managed checks, the `f9ad474` Windows
+PowerShell 5.1 `42/42` + `71/71` result, both preserved stable-45 physical
+failures, the `239/239` reference-playback manifest and `5/5` raw/PGM/RGBA
+parity, the operator-confirmed `20261205T041245` visual smoke (exit 0, complete
+13-record journal, `7/7` hashes, no acquired pixels or adoption), and the
+in-progress isolated acquisition/capability-v2, preactivation review and
+design-only configuration work. Stale "no Windows execution" and "no packaging"
+claims were corrected while internal test packages remain explicitly distinct
+from a public release; `main` remains the inherited baseline. `Build and run` is
+now labelled development/testing. `AGENTS.md` on `development` gains the
+checklist-maintenance rule. Checks: Markdown link/anchor and checkbox validation,
+trailing-whitespace review, staged-scope review (README-only on `main`); docs-only,
+so no build, engine run, Windows execution, issue creation or user-settings
+change. Limitations: Windows Stage B evidence is operator-confirmed, not
+independently rerun here; the checklist is a summary and detailed evidence stays
+in PROJECT_STATE/VALIDATION. Next owner: none; documentation-only. This agent
+releases tracked ownership.
 
 WIN-001-C11 probe stability observation and reader corrections (Copilot SDK agent,
 sole tracked writer, 2026-12-04) applied the reviewed C11 patch against

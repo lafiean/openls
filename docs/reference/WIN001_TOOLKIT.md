@@ -1741,10 +1741,12 @@ Checks (build host macOS ARM64, PowerShell 7.7.0): harness `42/42`, robustness
 `290/290`, matrix `126/126`, overhead `17/17`. The stage is also copied to
 `/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f9ad474/harness/` plus
 the archive and sidecar at the builds root; all 319 manifest entries and the
-archive hash verify, and both suites pass from that shared copy. No Windows
-execution, engine/ETW/hotkey/capture run or native grant occurred; PowerShell
-5.1 compatibility is reviewed and statically asserted only. The physical
-`Test-ShadowPolicy.ps1` scenario remains the coordinator/operator gate.
+archive hash verify, and both suites pass from that shared copy. The
+coordinator/operator also ran these byte-identical scripts under Windows
+PowerShell 5.1 and reported `42/42` and `71/71`; that verifies the deterministic
+suites only. No physical scenario, engine/ETW/hotkey/capture run or native grant
+occurred. The physical `Test-ShadowPolicy.ps1` scenario remains the
+coordinator/operator gate.
 
 ## Remaining limitations
 
@@ -1764,15 +1766,16 @@ execution, engine/ETW/hotkey/capture run or native grant occurred; PowerShell
   uses `Present(0,0)`, so display refresh/VRR and DWM can affect observed cadence.
 - The observer's desired response includes telemetry delivery, window coverage and
   evaluation cadence; it is not native actuation latency.
-- The PHASE4-S2 physical shadow harness has not executed on Windows. Its parser,
-  fixtures and package identity are build-host verified; callback timing,
+- The PHASE4-S2 physical shadow harness scenario has not executed on Windows. Its
+  parser, fixtures and package identity are verified; callback timing,
   synthetic-hotkey delivery, foreground stability, live identity capture and
   shutdown behavior remain operator-gated. The pre-correction `0982f66` suite
   reported `36/36` on Windows PowerShell 5.1; the integrated PS5.1 correction
   (`2c525535…`/`f51d6a0c…`) was coordinator-verified reported as `42/42` and
   `39/39` (`81/81`), exit 0, process `20840`. The identity/warm-up correction
   (`af3d3bc`) is build-host `42/42` and `51/51` only, and the review correction
-  (`f9ad474`) is build-host `42/42` and `71/71` only. Both preserved stable-45
+  (`f9ad474`) was reported under Windows PowerShell 5.1 as `42/42` and `71/71`
+  with build-host reruns of the same counts. Both preserved stable-45
   physical runs remain `ok=false`; the later retest failed with `35/35`
   `EventLoss` readings and no Running decision, and its ETW cause is inferred
   rather than established. The physical `Test-ShadowPolicy.ps1` scenario is still

@@ -46,6 +46,7 @@ authorization ([AGENTS](../AGENTS.md#permanent-branch-model)).
 | User-facing behavior | CONFIGURATION | README |
 | Future UI / tray / profiles | UI | ROADMAP; DECISIONS |
 | Provenance / prior handoff | — | PROGRESS_ARCHIVE; PHASE1; pinned branch docs |
+| Progress checklist / milestones | — | README #project-progress; PROJECT_STATE § Progress checklist evidence (2026-12-05) |
 | Docs maintenance | this index, CONTEXT_BUDGET | history README |
 
 In the matrix, Tier 1 names mean `docs/subsystems/<NAME>.md`; Tier 2/3 names

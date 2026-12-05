@@ -146,10 +146,12 @@ No Windows execution, ETW session, engine load or GPU/display observation was
 performed. The package is a different application identity from the `4a920f7`
 S2 package and is not covered by that manifest or harness gate.
 
-The isolated preactivation correction patches are pinned at `d630bfe` and touch
-`DeliveryMeasurements.cs`, `Telemetry.cs` and `EtwFps.cs`; they were **not**
-integrated here and must be rebased and re-reviewed. Physical use remains a
-separate operator authorization: see
+The isolated preactivation correction patches were originally pinned at
+`d630bfe` and touch `DeliveryMeasurements.cs`, `Telemetry.cs` and `EtwFps.cs`; an
+independent correction review re-verified the pinned sources, produced reviewed
+rebased patches against `9880fe6`/`7bfb42a` and a self-contained observer-only
+package, and found no production-path edit. They remain **not integrated** and
+were not executed. Physical use remains a separate operator authorization: see
 `artifacts/etw-first-fault-diagnostics/PHYSICAL-QUALIFICATION.txt` and the S2
 compatibility plan in
 `artifacts/etw-first-fault-diagnostics/integration-9880fe6/S2-COMPATIBILITY-PLAN.md`.

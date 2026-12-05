@@ -136,6 +136,21 @@ Rules:
 Branch retirement requires ancestry verification before every deletion, and never
 uses force-push or history rewrite. `upstream` remains read-only.
 
+## Progress checklist maintenance
+
+`README.md` on `development` carries the user-facing, six-workstream milestone
+checklist. Update it in the same task that changes a material milestone: a newly
+integrated commit, a completed or failed Windows run, a package or qualification
+change, a blocker resolved or introduced, or an isolated design/prototype accepted
+or rejected. Keep each box supportable by evidence in
+[PROJECT_STATE](./docs/PROJECT_STATE.md) or the owning subsystem/runbook, and link
+the exact detailed state rather than restating it in the README. Never mark a box
+complete on design work, an isolated prototype, managed-only checks, a plan, or a
+partial run; label design, managed, physical, isolated and integrated scope
+explicitly and keep crosses for failed or blocked work. Coordinate shared-doc
+edits through [ACTIVE_TASKS](./docs/ACTIVE_TASKS.md). Keep `README.md` on `main`
+consistent only through an authorized README-only documentation delivery.
+
 ## Checks and hygiene
 
 [openls.csproj](./openls/openls.csproj) targets .NET 10 Windows x64 with no package
