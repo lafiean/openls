@@ -1,5 +1,13 @@
 # OpenLS
 
+> [!WARNING]
+> **Active development — incomplete software.** The inherited Lossless Scaling
+> frontend is buildable and usable, but the fork's new latency-first adaptive
+> controller is **not ready** and is not part of this `main` checkout. Native
+> capability, healthy Windows telemetry, physical shadow-policy validation, output
+> acquisition and configuration remain unfinished or unverified, and no public
+> release exists. Higher output FPS is not evidence of lower input latency.
+
 **Latency-first adaptive frame generation for Windows**, built on the native
 engine that ships with
 [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/).
@@ -45,19 +53,149 @@ wrote it.
 
 ## Status
 
-This is the stable `main` line: the inherited frontend only. Newer work is
-integrated on [`development`](https://github.com/lafiean/openls/tree/development)
-and is not part of this checkout; read its
-[README](https://github.com/lafiean/openls/blob/development/README.md) for the
-current implementation.
+`main` is the stable **inherited frontend baseline**, not a new fork release. All
+newer implementation work lives on
+[`development`](https://github.com/lafiean/openls/tree/development); this checkout
+builds and runs the inherited frontend only — automatic LSFG3 adaptive/fixed
+selector, ETW present-rate readout, WGC/DXGI capture choice and startup
+registration. The fork's latency-first controller is not on `main` and is not
+ready anywhere.
 
-| Branch | Role | Contains | Evidence |
-|---|---|---|---|
-| `main` (this branch) | stable release line | automatic LSFG3 adaptive/fixed selector, ETW real/generated readout, WGC/DXGI capture choice, startup registration | inherited upstream behavior; no fork feature promoted |
-| [`development`](https://github.com/lafiean/openls/tree/development) | active implementation | the above, plus modular telemetry health, `--fg-shadow` observe-only policy and deterministic checks | deterministic and simulated-stream checks only; no Windows acceptance run |
+Controlled Windows execution has happened on `development`: WIN-001 toolkit
+stages, a `21/21` telemetry matrix and a reference-playback source-only visual
+smoke. Internal self-contained Windows x64 diagnostic/test packages exist there
+from pinned commits, but they are **not public releases**, and this README links no
+download. There is still no native capability matrix, healthy physical
+shadow-policy run or acquired output pixel. Checklist evidence:
+[PROJECT_STATE](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#progress-checklist-evidence-2026-12-05)
+and [BRANCH_AUDIT](https://github.com/lafiean/openls/blob/development/docs/reference/BRANCH_AUDIT.md).
 
-No self-contained build is published yet: deployment packaging is pending and
-this README links no guessed download. Build from source below.
+## Project progress
+
+Status is reported from `development`; a checked box does not mean the feature
+is present in this `main` checkout. Granular milestones, not a completion
+percentage. **design** = architecture or
+specification only; **managed** = portable build-host checks; **physical** =
+Windows/engine/GPU runtime; **isolated** = outside `development`; **integrated** =
+on `development`. A checked box is supported by the linked evidence; an unchecked
+box is open or blocked.
+
+### Native research
+
+- [x] Recover the 11-export Cdecl ABI, 9-argument status callback and
+  STA/OLE/message-pump requirement (source-verified; [ABI](https://github.com/lafiean/openls/blob/development/README.md#the-cores-abi)).
+- [x] Isolated Phase 1 frame-generation probe: serialized STA calls, paired
+  trials, process watchdog and JSONL instrumentation (managed, isolated;
+  [PHASE1](https://github.com/lafiean/openls/blob/development/docs/reference/PHASE1.md)).
+- [x] WIN-001 controlled Windows toolkit: DXGI workload, foreground/settlement
+  diagnostics, journal reader, telemetry matrix and overhead checks (managed
+  harness plus reported Windows PowerShell 5.1 stages;
+  [WIN-001](https://github.com/lafiean/openls/blob/development/docs/reference/WIN001_TOOLKIT.md)).
+- [ ] Per-operation native capability matrix — target, fixed multiplier, mode and
+  FG type; FG off versus multiplier one; accepted ranges, acknowledgment and
+  capture rebuild — **blocked**: Windows trials reached active status but produced
+  no accepted per-operation capability evidence
+  ([ROADMAP](https://github.com/lafiean/openls/blob/development/docs/reference/ROADMAP.md#phase-1-establish-native-capabilities)).
+- [ ] C11 restart-stop diagnostic verified on Windows for the current bytes —
+  **not executed**; corrected package staged, no native grant.
+
+### Telemetry
+
+- [x] Portable telemetry core: monotonic windows, immutable snapshots,
+  health/freshness/warmup/attribution, provisional versus confirmed views
+  (managed, integrated; [TELEMETRY](https://github.com/lafiean/openls/blob/development/docs/subsystems/TELEMETRY.md)).
+- [x] Low-latency ETW collector: timed flush requests, dedicated drain, bounded
+  ownership and shutdown (source-verified, integrated; Windows delivery pending;
+  [PHASE2](https://github.com/lafiean/openls/blob/development/docs/reference/PHASE2_TESTING.md)).
+- [x] Windows telemetry matrix: `21/21` runs exit 0 across flush/buffer variants
+  (reported Windows runtime, results outside Git;
+  [record](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#telemetry-matrix-follow-up-2026-12-04-source-27d186d)).
+- [x] `--etw-first-fault` opt-in bounded first-fault diagnostics integrated at
+  `9880fe6`; `148` managed checks and Windows x64 cross-build 0 warnings/0 errors
+  (managed/integrated; no Windows ETW run;
+  [record](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#etw-first-fault-diagnostics-2026-12-05-source-9880fe6)).
+- [ ] Windows telemetry acceptance — duplicate counting, drop/loss diagnosis,
+  provisional timing and cost budget — **blocked**: both preserved stable-45 runs
+  failed with `35/35` `EventLoss`, and the cause is inferred, not established.
+- [ ] Preactivation telemetry correction integrated — **isolated under review**:
+  rebased patches and an observer-only package are staged at `9880fe6`; no
+  Windows run ([status](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#isolated-prototypes-and-preactivation-status-2026-12-05)).
+
+### Responsiveness policy
+
+- [x] Pure policy: maximum multiplier cap, native-FPS floor and bypass,
+  asymmetric hysteresis/persistence/dwell, rolling averaging and
+  protective-only provisional input (managed, integrated; `4563` policy
+  assertions; [POLICY](https://github.com/lafiean/openls/blob/development/docs/subsystems/POLICY.md)).
+- [x] Shadow-only `--fg-shadow` evaluator and deterministic ordering checks
+  (managed, integrated; never actuates; [shadow output](https://github.com/lafiean/openls/blob/development/README.md#shadow-only-policy-output)).
+- [x] S2 physical shadow harness corrections at `f9ad474`; Windows PowerShell 5.1
+  `42/42` + `71/71` (reported; harness only, no adoption inference;
+  [result](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#s2-harness-windows-powershell-51-result-2026-12-05)).
+- [ ] Shadow policy observed on a healthy Windows workload (stable-45/60,
+  drop/recovery, manual stop) — **not passed**: both preserved stable-45 physical
+  runs failed with `EventLoss` and no Running decision.
+- [ ] Phase 4 serialized controller/actuator — **not started**; depends on the
+  native capability matrix and healthy physical policy evidence
+  ([ROADMAP](https://github.com/lafiean/openls/blob/development/docs/reference/ROADMAP.md#phase-4-serialize-state-and-apply-supported-changes)).
+
+### Native integration
+
+- [x] Preserve the STA/OLE/message-pump core owner, Cdecl ABI and
+  manual-stop/shutdown precedence (source-verified, integrated;
+  [CoreThread.cs](https://github.com/lafiean/openls/blob/development/openls/CoreThread.cs)).
+- [x] Legacy `AutoFrameGen` adaptive/fixed selector remains the default behavior
+  (inherited; it is not the new responsiveness policy;
+  [automatic mode](https://github.com/lafiean/openls/blob/development/README.md#automatic-lsfg3-mode)).
+- [x] S2 shadow observer integrated at `4a920f7`; harness corrected at `f9ad474`
+  (managed plus the Windows result above;
+  [record](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#phase4-s2-physical-retest-evidence-and-five-finding-harness-correction-2026-12-05)).
+- [ ] Native settings adoption verified — an accepted call or active status is
+  not adoption — **blocked** on the capability matrix.
+- [ ] Seamless FG bypass and live target/multiplier updates without restarting
+  capture — **blocked**: engine capability unverified; the current switch is a
+  toggle-cycle.
+- [ ] Capture-preserving runtime switching — **blocked** by the same native
+  capability gap.
+
+### Independent output verification
+
+- [x] Reference-playback package: `239/239` manifest entries and `5/5`
+  raw/PGM/RGBA CPU export parity (verified package;
+  [record](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#reference-playback-stage-a-and-b-2026-12-05)).
+- [x] Source-only playback visual smoke `20261205T041245`: exit 0, complete
+  13-record journal and `7/7` archived hashes (operator-confirmed; **no acquired
+  pixels or adoption**;
+  [record](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#reference-playback-stage-a-and-b-2026-12-05)).
+- [ ] Isolated image-acquisition prototype (DXGI Desktop Duplication with
+  identity/geometry gates) reviewed and integrated — **in progress**: source-only,
+  no Windows run, pre-transfer engine-output access still unknown
+  ([status](https://github.com/lafiean/openls/blob/development/docs/PROJECT_STATE.md#isolated-prototypes-and-preactivation-status-2026-12-05)).
+- [ ] Capability manifest v2 (schema, encoding, authorization and evidence)
+  reviewed and integrated — **in progress**: `838` portable cases and mutants pass
+  locally, not integrated, no native grant.
+- [ ] Physical pixel acquisition with calibrated timing/photometry,
+  output-FPS/pacing and input-latency measurement — **blocked**: no acquisition;
+  output FPS is a present-rate estimate, not latency proof.
+
+### Configuration and release
+
+- [x] Phase 5 configuration design: model, validation, atomic snapshots, CLI/UI
+  surface and migration plan (**design only**, isolated;
+  [CONFIGURATION](https://github.com/lafiean/openls/blob/development/docs/subsystems/CONFIGURATION.md#proposed-phase-5-contract)).
+- [ ] Configuration implementation: finite/bounds/units/integer/cross-setting
+  validation, initial target propagation, immutable published snapshots — **not
+  started**.
+- [ ] Runtime policy reconfiguration without capture restart — **not started**
+  ([ROADMAP](https://github.com/lafiean/openls/blob/development/docs/reference/ROADMAP.md#phase-5-add-startup-and-runtime-configuration)).
+- [x] Development/testing Windows x64 builds succeed with 0 warnings/0 errors;
+  internal self-contained diagnostic/test packages exist for `9880fe6`,
+  `4a920f7`, `f9ad474` and playback `d630bfe` — **internal only**.
+- [ ] Public release: signed or documented downloadable build — **not started**;
+  `main` is the inherited baseline, not a new release.
+- [ ] Phase 6 acceptance: WGC/DXGI separately, focus/closure/hotkey/ETW
+  termination/shutdown and measured budgets — **not started**
+  ([ROADMAP](https://github.com/lafiean/openls/blob/development/docs/reference/ROADMAP.md#phase-6-validate-and-release)).
 
 ## Why responsiveness, not maximum output FPS
 
@@ -108,7 +246,7 @@ New contributors and agents start with the [documentation index](docs/INDEX.md),
   offline; there are no package references.
 * Close the original Lossless Scaling app first. The core is single-instance.
 
-## Build and run
+## Build and run (development/testing)
 
 ```powershell
 git clone https://github.com/lafiean/openls
