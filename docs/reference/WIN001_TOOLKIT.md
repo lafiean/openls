@@ -1730,7 +1730,7 @@ teardown exclusion case); `-MaximumSampleGapSeconds` (default 3, valid
 | `scripts/ShadowHarnessCommon.ps1` | `b12bb0b32b73c40db1733d72227303921dd7c003ec3dbbab1fd8461012e34e78` |
 | `scripts/Test-ShadowPolicy.ps1` | `55ae5ebfddd6df8b9573cedcc9c1c81c595d73c5287da79f22fae67ac727569d` |
 | `scripts/Test-ShadowHarness.ps1` | `75ef07e03d930bf330e8a1030bb04a6fba2bf475f7ebec116dd84496f4330163` |
-| `scripts/Test-ShadowHarnessRobustness.ps1` | `6bb805652827417db4b44d8bb7385faf349b517f86b9088735debbac8f1ecb10` |
+| `scripts/Test-ShadowHarnessRobustness.ps1` | `fcd09b6dfbfc259c8f598696f76aa639ee8d55248b4538520a51c3efe23f42f5` |
 | Stage | `harness-f9ad474/`, 319 manifest files, manifest SHA-256 `918b596d11fd139b1a9b82e20af7b3107901a1f788f0df7ea0ff91c346f3bc46` |
 | Archive | `phase4-s2-shadow-harness-f9ad474.zip`, SHA-256 `b3da5cfd2e29e3568a1268a25a243b5f953a8f147b412ceb415bd0476d141c81` |
 
