@@ -380,7 +380,8 @@ Windows PowerShell 5.1. Details:
 
 ## PHASE4-S2 physical stable-45 evidence investigation and correction (2026-12-05)
 
-Task start `0f0ef23`; implementation `af3d3bc`; the raw evidence directory
+Task start `0f0ef23`; implementation `af3d3bc`; docs/handoff `c8bf545`; the raw
+evidence directory
 `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-024630-phase4-s2-shadow-stable45-r1`
 is preserved unchanged.
 
