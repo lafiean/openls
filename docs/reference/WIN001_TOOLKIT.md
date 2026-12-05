@@ -1691,7 +1691,7 @@ ETW, hotkey, capture and shutdown behavior remain the coordinator/operator gate.
 ### PHASE4-S2 physical retest evidence and five-finding harness correction (2026-12-05)
 
 Task start/synchronized base `d630bfe`; implementation
-`ce39b5551d069d119208313117e5d0f78bfdf7a8`. The preserved retest
+`f9ad47495da326164674a8e5962aa36d99ccc0cd`. The preserved retest
 `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`
 remains `ok=false`; so does the earlier `20261205-024630` run. Neither is
 rewritten or reclassified.
@@ -1721,24 +1721,24 @@ live nonempty process-name capture and attribution over the whole interval;
 owner liveness/creation identity and complete receipt binding; bounded cadence,
 initial silence and tail freshness against an explicit pre-stop endpoint; and
 mandatory monotonic warm-up timing (`00:00:00.000` valid, midnight rollover
-reconciled, missing/backwards evidence rejected). Added nine new fixtures
-and nineteen robustness checks; `-MaximumSampleGapSeconds` (default 3, valid
+reconciled, missing/backwards evidence rejected). Added ten new fixtures and twenty robustness checks (including a post-stop
+teardown exclusion case); `-MaximumSampleGapSeconds` (default 3, valid
 0.001-30) is the only new option.
 
-| Item (`ce39b55`) | Value |
+| Item (`f9ad474`) | Value |
 |---|---|
 | `scripts/ShadowHarnessCommon.ps1` | `b12bb0b32b73c40db1733d72227303921dd7c003ec3dbbab1fd8461012e34e78` |
 | `scripts/Test-ShadowPolicy.ps1` | `55ae5ebfddd6df8b9573cedcc9c1c81c595d73c5287da79f22fae67ac727569d` |
 | `scripts/Test-ShadowHarness.ps1` | `75ef07e03d930bf330e8a1030bb04a6fba2bf475f7ebec116dd84496f4330163` |
 | `scripts/Test-ShadowHarnessRobustness.ps1` | `6bb805652827417db4b44d8bb7385faf349b517f86b9088735debbac8f1ecb10` |
-| Stage | `harness-ce39b55/`, 318 manifest files, manifest SHA-256 `16acd55a8811504c292d85d9a1459cbf7c8a20b95a077025a3138bcfc15510b1` |
-| Archive | `phase4-s2-shadow-harness-ce39b55.zip`, SHA-256 `33502e437cc6658c85cd55cc8fc3e0b8b2ef4e939b6681d4ca8285cde2b20634` |
+| Stage | `harness-f9ad474/`, 319 manifest files, manifest SHA-256 `918b596d11fd139b1a9b82e20af7b3107901a1f788f0df7ea0ff91c346f3bc46` |
+| Archive | `phase4-s2-shadow-harness-f9ad474.zip`, SHA-256 `b3da5cfd2e29e3568a1268a25a243b5f953a8f147b412ceb415bd0476d141c81` |
 
 Checks (build host macOS ARM64, PowerShell 7.7.0): harness `42/42`, robustness
-`70/70` (up from `51`), all 29 scripts parse; C11 launcher `46/46`, journal
+`71/71` (up from `51`), all 29 scripts parse; C11 launcher `46/46`, journal
 `290/290`, matrix `126/126`, overhead `17/17`. The stage is also copied to
-`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-ce39b55/harness/` plus
-the archive and sidecar at the builds root; all 318 manifest entries and the
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f9ad474/harness/` plus
+the archive and sidecar at the builds root; all 319 manifest entries and the
 archive hash verify, and both suites pass from that shared copy. No Windows
 execution, engine/ETW/hotkey/capture run or native grant occurred; PowerShell
 5.1 compatibility is reviewed and statically asserted only. The physical
@@ -1770,7 +1770,7 @@ execution, engine/ETW/hotkey/capture run or native grant occurred; PowerShell
   (`2c525535…`/`f51d6a0c…`) was coordinator-verified reported as `42/42` and
   `39/39` (`81/81`), exit 0, process `20840`. The identity/warm-up correction
   (`af3d3bc`) is build-host `42/42` and `51/51` only, and the review correction
-  (`ce39b55`) is build-host `42/42` and `70/70` only. Both preserved stable-45
+  (`f9ad474`) is build-host `42/42` and `71/71` only. Both preserved stable-45
   physical runs remain `ok=false`; the later retest failed with `35/35`
   `EventLoss` readings and no Running decision, and its ETW cause is inferred
   rather than established. The physical `Test-ShadowPolicy.ps1` scenario is still

@@ -235,7 +235,7 @@ ETW/hotkey, adoption, capture continuity and latency remain unverified. The
 corrected identities and the coordinator/operator gate are recorded in
 [PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-powershell-51-correction-integration-2026-12-04).
 PHASE4-S2-PHYSICAL (`af3d3bc` from `0f0ef23`) and PHASE4-S2-HARNESS-REVIEW
-(`ce39b55` from `d630bfe`) preserve both failed physical stable-45 runs unchanged.
+(`f9ad474` from `d630bfe`) preserve both failed physical stable-45 runs unchanged.
 The `20261205-030849` retest had a correct live activation receipt but `35/35`
 post-activation `--fps-line` samples reporting
 `EventLoss/EventLoss/EventLoss`, no `Running/Valid/Valid` sample and no Running
@@ -249,10 +249,10 @@ process-name capture and full-interval attribution, owner liveness/creation
 identity plus complete post-boundary receipt binding, bounded cadence/initial
 silence/tail freshness against a pre-stop acceptance endpoint, and monotonic
 warm-up timing that rejects missing, zero-ambiguous or backwards evidence.
-Deterministic results: harness `42/42`, robustness `70/70` (up from `51`), all 29
+Deterministic results: harness `42/42`, robustness `71/71` (up from `51`), all 29
 scripts parse, C11 launcher `46/46`, journal `290/290`, matrix `126/126`, overhead
-`17/17`. Stage `harness-ce39b55` (318 manifest files, manifest
-`16acd55a…`) and archive `phase4-s2-shadow-harness-ce39b55.zip` (`33502e43…`)
+`17/17`. Stage `harness-f9ad474` (319 manifest files, manifest
+`918b596d…`) and archive `phase4-s2-shadow-harness-f9ad474.zip` (`b3da5cfd…`)
 verify; the physical scenario remains the coordinator/operator gate and neither
 historical failure is reclassified. See
 [PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-physical-retest-evidence-and-five-finding-harness-correction-2026-12-05).

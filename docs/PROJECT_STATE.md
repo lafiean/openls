@@ -39,7 +39,7 @@ teardown, and allows a bounded initial telemetry warm-up before the first valid
 sample, without rewriting the preserved failure or executing Windows;
 PHASE4-S2-HARNESS-REVIEW preserves the failed physical retest (35/35
 `EventLoss` readings, no Running decision, correct activation receipt), fixes the
-five reviewed P2 evidence-gate findings in the S2 harness and stages `ce39b55`
+five reviewed P2 evidence-gate findings in the S2 harness and stages `f9ad474`
 without modifying production telemetry;
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
@@ -448,7 +448,7 @@ and preserves every run directory, including failures. Details:
 ## PHASE4-S2 physical retest evidence and five-finding harness correction (2026-12-05)
 
 Task start/synchronized base `d630bfe`; implementation
-`ce39b5551d069d119208313117e5d0f78bfdf7a8`. The physical retest
+`f9ad47495da326164674a8e5962aa36d99ccc0cd`. The physical retest
 `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`
 is preserved unchanged and remains `ok=false`; the earlier `20261205-024630` run
 also remains `ok=false`. Neither is rewritten or reclassified.
@@ -488,19 +488,20 @@ cadence, initial silence and tail freshness while post-stop teardown stays outsi
 the interval; and warm-up elapsed time requires a parseable activation timestamp
 and monotonic endpoint, so `00:00:00.000` is valid, midnight rollover is
 reconciled, and missing/backwards timing fails closed. `-MaximumSampleGapSeconds`
-(default 3, valid 0.001-30) is the only new option. Nine new fixtures and
-nineteen targeted robustness checks were added.
+(default 3, valid 0.001-30) is the only new option. Ten new fixtures and
+twenty targeted robustness checks were added, including a post-stop teardown
+exclusion case.
 
 Checks (build host macOS ARM64, PowerShell 7.7.0): harness `42/42`, robustness
-`70/70` (up from `51`), all 29 `tools/win001/scripts` parse; C11 launcher `46/46`,
+`71/71` (up from `51`), all 29 `tools/win001/scripts` parse; C11 launcher `46/46`,
 journal reader `290/290`, matrix reporting `126/126`, overhead `17/17`. Stage
-`artifacts/phase4-s2-selfcontained/harness-ce39b55/` (318 manifest files, manifest
-SHA-256 `16acd55a8811504c292d85d9a1459cbf7c8a20b95a077025a3138bcfc15510b1`) and
-archive `phase4-s2-shadow-harness-ce39b55.zip` SHA-256
-`33502e437cc6658c85cd55cc8fc3e0b8b2ef4e939b6681d4ca8285cde2b20634`, staged
+`artifacts/phase4-s2-selfcontained/harness-f9ad474/` (319 manifest files, manifest
+SHA-256 `918b596d11fd139b1a9b82e20af7b3107901a1f788f0df7ea0ff91c346f3bc46`) and
+archive `phase4-s2-shadow-harness-f9ad474.zip` SHA-256
+`b3da5cfd2e29e3568a1268a25a243b5f953a8f147b412ceb415bd0476d141c81`, staged
 uniquely at
-`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-ce39b55/harness/` plus
-the archive and sidecar at the builds root. All 318 manifest entries and the
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f9ad474/harness/` plus
+the archive and sidecar at the builds root. All 319 manifest entries and the
 archive hash verify, and both suites pass from the shared staged copy.
 
 Limitations: no Windows execution of these bytes, engine/ETW/hotkey/capture run,
@@ -508,7 +509,7 @@ or native grant; PowerShell 5.1 compatibility is reviewed and statically asserte
 only. The ETW loss cause is inferred, not established, and the preserved run has
 no counter-level diagnostic. Identity still cannot distinguish delayed same-HWND
 callbacks; the warm-up allowance remains a measurement gate, not adoption. Next
-owner: the coordinator/operator runs the `ce39b55` stage's
+owner: the coordinator/operator runs the `f9ad474` stage's
 `Test-ShadowPolicy.ps1` under Windows PowerShell 5.1, preserves every run
 directory including failures, and keeps the ETW investigation separate from gate
 changes. Details:

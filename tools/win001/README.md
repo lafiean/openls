@@ -167,7 +167,7 @@ never-valid run or an allowance overrun still fails. The allowance never
 suppresses identity or PID/process attribution. Use `-InitialWarmupReadings` and
 `-InitialWarmupSeconds` to tighten or disable the bounds (`0` disables each).
 
-The five-finding review correction (2026-12-05, `ce39b55`) preserves both failed
+The five-finding review correction (2026-12-05, `f9ad474`) preserves both failed
 physical stable-45 runs and hardens the evidence gate. The later retest had a
 correct live activation receipt but all 35 post-activation `--fps-line` samples
 were `EventLoss/EventLoss/EventLoss`, with no `Running/Valid/Valid` sample and no
@@ -203,7 +203,7 @@ Corrected PS5.1 script identities (qualification release
 | `scripts/ShadowHarnessCommon.ps1` | `2c5255356b27265979428a0a860c7eea3875f99309c0bfe4c9e89f283a5bc096` |
 | `scripts/Test-ShadowHarnessRobustness.ps1` | `f51d6a0ca5ed797cc91e22b44c0371561538eb7f79c87c928a1220c3c0930af0` |
 
-The current five-finding review-corrected stage (`ce39b55`) supersedes those
+The current five-finding review-corrected stage (`f9ad474`) supersedes those
 script bytes for the S2 harness:
 
 | Item | Value |
@@ -212,8 +212,8 @@ script bytes for the S2 harness:
 | `scripts/Test-ShadowPolicy.ps1` | `55ae5ebfddd6df8b9573cedcc9c1c81c595d73c5287da79f22fae67ac727569d` |
 | `scripts/Test-ShadowHarness.ps1` | `75ef07e03d930bf330e8a1030bb04a6fba2bf475f7ebec116dd84496f4330163` |
 | `scripts/Test-ShadowHarnessRobustness.ps1` | `6bb805652827417db4b44d8bb7385faf349b517f86b9088735debbac8f1ecb10` |
-| Stage | `harness-ce39b55/`, 318 manifest files, manifest SHA-256 `16acd55a8811504c292d85d9a1459cbf7c8a20b95a077025a3138bcfc15510b1` |
-| Archive | `phase4-s2-shadow-harness-ce39b55.zip`, SHA-256 `33502e437cc6658c85cd55cc8fc3e0b8b2ef4e939b6681d4ca8285cde2b20634` |
+| Stage | `harness-f9ad474/`, 319 manifest files, manifest SHA-256 `918b596d11fd139b1a9b82e20af7b3107901a1f788f0df7ea0ff91c346f3bc46` |
+| Archive | `phase4-s2-shadow-harness-f9ad474.zip`, SHA-256 `b3da5cfd2e29e3568a1268a25a243b5f953a8f147b412ceb415bd0476d141c81` |
 
 Then, on the Windows host:
 
@@ -238,8 +238,8 @@ the C11 `Test-Environment.ps1` set (reported `494` checks) and the strict WGC
 baseline passed on the Windows host. The integrated PS5.1 correction was
 coordinator-verified reported as `42/42` and `39/39` (`81/81`), exit 0, process
 `20840`, on Windows PowerShell 5.1. The identity/warm-up correction (`af3d3bc`)
-is build-host `42/42` and `51/51`; the review correction (`ce39b55`) is `42/42`
-and `70/70` (macOS ARM64, PowerShell 7.7.0) only. Both preserved stable-45 runs
+is build-host `42/42` and `51/51`; the review correction (`f9ad474`) is `42/42`
+and `71/71` (macOS ARM64, PowerShell 7.7.0) only. Both preserved stable-45 runs
 remain `ok=false`; the later retest failed with 35/35 `EventLoss` readings, and
 its ETW cause is inferred rather than established. Analysis-only replays do not
 establish live identity for either historical run. These deterministic results do not
