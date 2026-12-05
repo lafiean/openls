@@ -1637,6 +1637,57 @@ ETW, hotkey injection, shutdown, adoption, capture continuity and latency remain
 unverified. Next owner: coordinator/operator runs the physical scenarios under
 Windows PowerShell 5.1.
 
+### PHASE4-S2 physical stable-45 evidence correction (2026-12-05)
+
+Task start `0f0ef23`, implementation `af3d3bc`, authorized sole tracked writer S2.
+The preserved stable-45 physical run
+`/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-024630-phase4-s2-shadow-stable45-r1`
+ended `ok=false` with schedule, ordered shadow policy sequence, manual stop and
+cleanup all passing. Two independent conditions failed: the activation callback
+HWND owner PID was recorded as `0` although the callback HWND equalled the
+workload HWND, and six of 24 `--fps-line` readings were `Running/Warmup/Warmup`.
+
+Root causes: the evaluation block re-resolved `GetWindowThreadProcessId` after the
+workload cleanup in `finally` had closed the window (verification after teardown),
+and the measurement gate required every attributed reading to be
+`Running/Valid/Valid` instead of allowing a bounded telemetry warm-up prefix.
+
+Correction: capture the HWND→PID identity at the live callback observation, bind
+it to the receipt (index/HWND/raw/timestamp) and validate only that receipt;
+not-live, dead-window, zero-PID, mismatched and unbound receipts fail closed, and
+no post-teardown lookup remains. Allow a bounded contiguous
+`Running/Warmup/Warmup` prefix before the first valid sample (default 10 readings
+and 20 s) and reject any post-readiness loss, never-valid run or overrun. The
+allowance never suppresses identity or PID/process attribution.
+`Test-ShadowPolicy.ps1` exposes `-InitialWarmupReadings` and
+`-InitialWarmupSeconds`.
+
+| Script (`af3d3bc`) | SHA-256 |
+|---|---|
+| `scripts/ShadowHarnessCommon.ps1` | `dfc129d136a142a54947d213da3277255f3711d144d8bba6dcd31573d94a39f2` |
+| `scripts/Test-ShadowPolicy.ps1` | `570c23e834ef6852bc355ea8a596b4062be42ddf16480721dfc494a411f7474b` |
+| `scripts/Test-ShadowHarnessRobustness.ps1` | `bb7e0e98d427eee799ef4ed5991e6e55e31ae91edaae12d37605ede377f0965f` |
+
+Checks: build host (macOS ARM64, PowerShell 7.7.0) `42/42` harness and `51/51`
+robustness (up from `39`); C11 launcher `46/46`, journal reader `290/290`, matrix
+reporting `126/126`, overhead `17/17`. Analysis-only replay of the preserved raw
+log through the corrected evaluator classified the six initial warm-up readings as
+bounded (`6.471 s`) and the following 18 as healthy (native 45, output 100..120).
+The preserved result remains `ok=false`; the replay is not a rerun and does not
+establish live identity for that run.
+
+Stage `artifacts/phase4-s2-selfcontained/harness-af3d3bc/` (285 manifest files,
+sidecar `a965043a187c02fa604f208de7289a541a4621095381b564cf428041aa8c85ef`);
+archive `phase4-s2-shadow-harness-af3d3bc.zip` SHA-256
+`30babb6156869416b7a89830ddd5dfe8b31016e7cda18e09b4821c893b11bd1e`, staged
+uniquely at
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-af3d3bc/harness/` plus
+the archive and sidecar at the builds root; both suites pass and all 285 manifest
+entries verify from the shared staged copy. The `4a920f7` application package,
+`Common.ps1`, `Test-ShadowHarness.ps1`, the tools and the C11 packages are
+unchanged. No Windows execution of these bytes occurred; PowerShell 5.1, engine,
+ETW, hotkey, capture and shutdown behavior remain the coordinator/operator gate.
+
 ## Remaining limitations
 
 - The corrected C2 workload and graphics smoke have not executed on Windows. The
@@ -1657,10 +1708,13 @@ Windows PowerShell 5.1.
   evaluation cadence; it is not native actuation latency.
 - The PHASE4-S2 physical shadow harness has not executed on Windows. Its parser,
   fixtures and package identity are build-host verified; callback timing,
-  synthetic-hotkey delivery, foreground stability and shutdown behavior remain
-  operator-gated. The pre-correction `0982f66` suite reported `36/36` on Windows
-  PowerShell 5.1. The integrated PS5.1 correction (`2c525535…`/`f51d6a0c…`) is
-  coordinator-verified reported as `42/42` and `39/39` (`81/81`), exit 0, process
-  `20840`; the physical `Test-ShadowPolicy.ps1` scenario is still pending, so
-  those deterministic results do not verify runtime behavior.
+  synthetic-hotkey delivery, foreground stability, live identity capture and
+  shutdown behavior remain operator-gated. The pre-correction `0982f66` suite
+  reported `36/36` on Windows PowerShell 5.1; the integrated PS5.1 correction
+  (`2c525535…`/`f51d6a0c…`) was coordinator-verified reported as `42/42` and
+  `39/39` (`81/81`), exit 0, process `20840`. The identity/warm-up correction
+  (`af3d3bc`) is build-host `42/42` and `51/51` only, and the preserved stable-45
+  physical run remains `ok=false`. The physical `Test-ShadowPolicy.ps1` scenario
+  is still pending, so none of these deterministic results verify runtime
+  behavior.
 - Sanitization is best-effort; the operator must review results before transfer.

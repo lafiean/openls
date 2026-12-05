@@ -154,6 +154,19 @@ telemetry `Running/Valid/Valid`, a present native/output value and workload PID
 *and* process-name attribution; `n/a`, `Stopped`, `Stale`, `TraceFailure` or a
 foreign process is a failed measurement condition, never zero FPS.
 
+The physical-evidence correction (2026-12-05, `af3d3bc`) removes two
+verification-after-teardown false negatives from the preserved failed stable-45
+run. The activation callback HWND→PID identity is now captured live, at the same
+observation that selects the callback, and bound to the callback receipt
+(index/HWND/raw/timestamp); a receipt that was not captured live, a dead window, a
+zero PID, a mismatched PID or an unbound receipt fails closed, and the harness no
+longer resolves identity after cleanup. A bounded contiguous
+`Running/Warmup/Warmup` prefix before the first valid `--fps-line` sample is
+allowed (default 10 readings and 20 s); any unhealthy reading after readiness, a
+never-valid run or an allowance overrun still fails. The allowance never
+suppresses identity or PID/process attribution. Use `-InitialWarmupReadings` and
+`-InitialWarmupSeconds` to tighten or disable the bounds (`0` disables each).
+
 Run the deterministic checks first (they need no Windows host):
 
 ```powershell
@@ -161,7 +174,7 @@ powershell.exe -NoProfile -File .\scripts\Test-ShadowHarness.ps1
 powershell.exe -NoProfile -File .\scripts\Test-ShadowHarnessRobustness.ps1
 ```
 
-Require `Passed: 42; failed: 0` and `Passed: 39; failed: 0`. These invoke the
+Require `Passed: 42; failed: 0` and `Passed: 51; failed: 0`. These invoke the
 scripts directly under the operator-approved `RemoteSigned` execution policy; the
 harness does not change execution policy and no per-process `Bypass` is used.
 
@@ -175,6 +188,17 @@ Corrected PS5.1 script identities (qualification release
 | `scripts/ShadowHarnessCommon.ps1` | `2c5255356b27265979428a0a860c7eea3875f99309c0bfe4c9e89f283a5bc096` |
 | `scripts/Test-ShadowHarnessRobustness.ps1` | `f51d6a0ca5ed797cc91e22b44c0371561538eb7f79c87c928a1220c3c0930af0` |
 
+The current identity/warm-up corrected stage (`af3d3bc`) supersedes those script
+bytes for the S2 harness:
+
+| Item | Value |
+|---|---|
+| `scripts/ShadowHarnessCommon.ps1` | `dfc129d136a142a54947d213da3277255f3711d144d8bba6dcd31573d94a39f2` |
+| `scripts/Test-ShadowPolicy.ps1` | `570c23e834ef6852bc355ea8a596b4062be42ddf16480721dfc494a411f7474b` |
+| `scripts/Test-ShadowHarnessRobustness.ps1` | `bb7e0e98d427eee799ef4ed5991e6e55e31ae91edaae12d37605ede377f0965f` |
+| Stage | `harness-af3d3bc/`, 285 manifest files, sidecar `a965043a187c02fa604f208de7289a541a4621095381b564cf428041aa8c85ef` |
+| Archive | `phase4-s2-shadow-harness-af3d3bc.zip`, SHA-256 `30babb6156869416b7a89830ddd5dfe8b31016e7cda18e09b4821c893b11bd1e` |
+
 Then, on the Windows host:
 
 ```powershell
@@ -185,21 +209,26 @@ powershell.exe -NoProfile -File .\scripts\Test-ShadowPolicy.ps1 `
 ```
 
 If the ZIP is available, add `-PackageArchive 'D:\OpenLS\phase4-s2-selfcontained.zip'`.
-Keep every run directory, including failures. A passing schedule and observed
-hypothetical decision sequence are not native settings adoption, capture
-continuity, output FPS or input-latency evidence.
+`-InitialWarmupReadings` (default 10) and `-InitialWarmupSeconds` (default 20)
+bound the initial telemetry warm-up; `0` disables each. Do not relax them to hide
+a post-readiness loss. Keep every run directory, including failures. A passing
+schedule and observed hypothetical decision sequence are not native settings
+adoption, capture continuity, output FPS or input-latency evidence.
 
 Evidence boundary: the operator reported that the pre-correction `0982f66` harness
 deterministic suite passed `36/36` on Windows PowerShell 5.1, and separately that
 the C11 `Test-Environment.ps1` set (reported `494` checks) and the strict WGC
-baseline passed on the Windows host. The integrated PS5.1 correction is
+baseline passed on the Windows host. The integrated PS5.1 correction was
 coordinator-verified reported as `42/42` and `39/39` (`81/81`), exit 0, process
-`20840`, on Windows PowerShell 5.1; build-host reruns (macOS ARM64, PowerShell
-7.7.0) also pass. These deterministic results do not execute the physical
-`Test-ShadowPolicy.ps1` scenario, whose app launch, engine load, ETW, hotkey,
-shutdown, adoption, capture continuity and latency evidence remain the
-coordinator/operator gate. The archived stage identity is recorded in
-[PROJECT_STATE](../../docs/PROJECT_STATE.md#phase4-s2-powershell-51-correction-integration-2026-12-04).
+`20840`, on Windows PowerShell 5.1. The identity/warm-up correction (`af3d3bc`)
+is build-host `42/42` and `51/51` (macOS ARM64, PowerShell 7.7.0) only; the
+preserved stable-45 physical run remains `ok=false`, and its analysis-only replay
+does not establish live identity for that run. These deterministic results do not
+execute the physical `Test-ShadowPolicy.ps1` scenario, whose app launch, engine
+load, ETW, hotkey, live identity capture, shutdown, adoption, capture continuity
+and latency evidence remain the coordinator/operator gate. The archived stage
+identity is recorded in
+[PROJECT_STATE](../../docs/PROJECT_STATE.md#phase4-s2-physical-stable-45-evidence-investigation-and-correction-2026-12-05).
 
 ## Windows-pending validation
 

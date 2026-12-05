@@ -28,6 +28,7 @@ limitations, and next action. Do not delete history.
 | PHASE4-S2-HARNESS | Phase 4 S2 physical shadow validation harness — Copilot SDK agent (sole tracked writer) 2026-12-04 (start `bae5563`; implementation `5766a8e`, delivery record `76a01c5`; acceptance correction `0982f66` from `21d9cef`) | `development` from `bae5563`; ignored staging `artifacts/phase4-s2-selfcontained/harness/`; no promotion | Add a PowerShell 5.1-compatible, auditable physical harness for the self-contained `4a920f7` app: explicit `--dll`, `--capture wgc`, `--no-auto-fg`, `--fg-shadow`, `--fg-target 60`, `--fg-threshold 25`, `--fg-band 5`; stable-45/60 and drop/recovery scenarios with marked holds; bounded startup/activation/terminal/stop deadlines; verified workload foreground/PID, exact startup markers and status callback; ordered post-activation terminal decisions anchored at the activation request (default 20s dwell); no pre-stop workload-targeted Paused/Stopped interruption; workload-live manual stop with new callback, changed-epoch Stopped/UserStopped and no later Running; `--fps-line` context; deterministic parser/fixture checks including pre-activation-stop/stale-epoch/post-stop-Running/incorrect-policy/early-generation negatives; preserve failures and logs; record no output/adoption inference | 480 Hz virtual display is intentional VibeShine transfer and must be preserved; operator-reported Windows standalone `--help`/`--probe` passed with 11 exports, RX 6700 XT core initialization and DWM ~480 Hz; self-contained package staged; Windows execution is the coordinator/operator gate, not this task | Complete (acceptance corrected): implementation `5766a8e`, correction `0982f66`; `36/36` deterministic checks; package manifest `197/197`; standalone stage `artifacts/phase4-s2-selfcontained/harness/` (277-file manifest, sidecar SHA-256 `db0eee669dc5022ae35e6b24cfc9a3c753a5a32d4798c521b6552b4c1b59e995`); archive `phase4-s2-shadow-harness-0982f66.zip` SHA-256 `b1baf4e8edf4700f8a42d435cc0e13a26ae9a1a7e770df5cc22822c8b5aa7af5` staged uniquely as `phase4-s2-shadow-harness-0982f66.zip` with manifest/sidecar and deterministic checks re-verified from the staged copy; not run on Windows; the earlier empty `phase4-s2-shadow-harness-7a1522a` directory is marked `INCOMPLETE-DO-NOT-USE.txt` because the mount reported Resource busy; pushed to `origin/development`; this agent releases tracked ownership, and the coordinator/operator runs Windows PowerShell 5.1 next |
 | PHASE4-S2-HARNESS-ROBUSTNESS | S2 harness robustness integration — Copilot SDK agent (sole tracked writer) 2026-12-04 (start `ebdbfa6`) | `development` from `ebdbfa6`; ignored review input `artifacts/phase4-s2-harness-robustness/`; no promotion | Apply the reviewed review-finding patch to the S2 physical harness: one monotonic scenario deadline with per-phase budgets, ownership retained before readiness/identity waits, independently protected cleanup with guaranteed failure-result persistence, bounded asynchronous process-tree termination, monitored terminal persistence, and telemetry-health/attribution-gated `--fps-line` evidence; add the deterministic 39-check orchestration suite and four negative fixtures; keep `Common.ps1`, C11 packages and the `4a920f7` application package unchanged | Windows execution remains the coordinator/operator gate; no production, native, display or security change; operator-approved `RemoteSigned` documented without bypass examples | Complete (see below); implementation `f1f617c`; `42/42` harness and `39/39` robustness checks plus C11 `46/46` launcher, `290/290` journal, `126/126` matrix and `17/17` overhead on the build host; corrected stage `artifacts/phase4-s2-selfcontained/harness-f1f617c/` (282-file manifest, sidecar `79e39766…`) and archive `phase4-s2-shadow-harness-f1f617c.zip` (SHA-256 `61ba3b16…`) staged uniquely in the shared builds area (harness folder `/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-f1f617c/harness/` plus the archive and hash sidecar at the builds root) and re-verified from the staged copy; operator-reported Windows PowerShell 5.1 `36/36` for the pre-correction harness, C11 `494` environment checks and strict WGC baseline pass; this agent releases tracked ownership and the coordinator/operator runs the corrected harness on Windows next |
 | PHASE4-S2-PS51 | S2 PowerShell 5.1 correction integration — Copilot SDK agent (authorized sole tracked writer S2) 2026-12-04 (start `9fb4f44`) | `development` from `9fb4f44`; integration `d30df9e`; tested patch from qualification release `phase4-s2-ps51-qualification-4a920f7-24514f8f-r1`; no promotion | Apply the reviewed `ps51-correction.patch` unchanged to the two S2 harness scripts, preserve the exact tested bytes, verify hashes and deterministic suites, update the state/task/toolkit records, and hand off the physical Windows gate; do not rebuild or restage an equivalent package | C11F released tracked ownership; no Windows/native execution, security/display change, package rebuild or production wiring in this task | Complete (see below); integrated hashes `2c525535…` and `f51d6a0c…`; build host `42/42`, `39/39`, 16 correction checks and parser review; C11 launcher `46/46`, journal `290/290`, matrix `126/126`, overhead `17/17`; coordinator-verified reported Windows PowerShell 5.1 `42/42` + `39/39` (`81/81`), exit 0, process `20840`; qualification archive `36879a94…`; physical scenario pending; this agent releases tracked ownership |
+| PHASE4-S2-PHYSICAL | S2 stable-45 physical evidence investigation and correction — Copilot SDK agent (authorized sole tracked writer S2) 2026-12-05 (start `0f0ef23`) | `development` from `0f0ef23`; ignored raw evidence `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-024630-phase4-s2-shadow-stable45-r1`; no promotion | Investigate the failed stable-45 physical run: capture the activation callback HWND→PID identity live and bind it to the receipt instead of re-resolving after teardown, and allow a bounded initial telemetry-warmup prefix before the first valid `--fps-line` sample while rejecting any post-readiness loss; preserve the raw failure; add positive and negative regression fixtures | Exact tested app `4a920f7` unchanged; no Windows execution, native grant, display/security change or GPT delegation | Complete (see below); implementation `af3d3bc`; preserved raw failure unchanged; stage/archive `harness-af3d3bc` / SHA-256 `30babb61…`; this agent releases tracked ownership |
 | README-001 | Front-page differentiation and permanent vibe-coded identity — Copilot SDK agent (sole tracked writer) 2026-12-04 (start `a6d1c78`) | `development` docs `8c09271`; authorized documentation-only `main` delivery `0ab1538` (README) + `8be7bed` (AGENTS philosophy mirror) from dedicated temporary worktrees | Rewrite `README.md` on both branches: latency-first framing, upstream credit and external-purchase prerequisite, responsiveness-versus-max-FPS rationale, permanent 100% vibe-coded development section, objectives versus shipped behavior, inherited selector versus development-only `--fg-shadow` observer, accurate evidence labels, deployment status, preserved installation/options/ABI detail and license attribution; record the philosophy in `AGENTS.md` and the shared docs | No conflicting writer; `main` code, capture, telemetry and policy untouched; no promotion or branch merge | Complete; documentation-only, no Windows runtime claim |
 
 PHASE4-S2-HARNESS-ROBUSTNESS (Copilot SDK agent, sole tracked writer,
@@ -89,6 +90,58 @@ application and C11 packages are untouched. The physical
 `Test-ShadowPolicy.ps1` scenario remains the coordinator/operator gate, and no
 Windows runtime, adoption, capture-continuity or latency claim is made. This agent
 releases tracked ownership.
+
+PHASE4-S2-PHYSICAL (Copilot SDK agent, authorized sole tracked writer S2,
+2026-12-05) investigated the preserved failed stable-45 run
+`/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-024630-phase4-s2-shadow-stable45-r1`
+(raw `ok=false` retained). The schedule, shadow policy sequence, manual stop and
+cleanup all passed; the scenario failed on two independent conditions. Root cause
+of the identity failure: the harness re-resolved `GetWindowThreadProcessId` for the
+activation callback HWND in the evaluation block, which runs after the workload
+cleanup in `finally` had already closed the window, so the destroyed window's
+lookup returned PID `0` and the check reported a mismatch even though
+`activationCallbackHwnd` equaled the workload HWND. Root cause of the measurement
+failure: the first six post-activation `--fps-line` readings were
+`Running/Warmup/Warmup` and the evidence gate required every attributed reading to
+be `Running/Valid/Valid`, so a bounded telemetry warm-up prefix was counted as
+failure. The correction captures the HWND→PID identity live, at the same
+observation that binds the callback receipt (index/HWND/raw/timestamp), and
+rejects any receipt that was not captured live; it allows a bounded initial
+warm-up prefix (reading and elapsed-time limits) before the first valid sample and
+rejects any unhealthy reading after readiness, any never-valid run and any
+allowance overrun. No post-teardown identity resolution remains.
+
+Checks (build host macOS ARM64, PowerShell 7.7.0): `Test-ShadowHarness.ps1`
+`42/42`; `Test-ShadowHarnessRobustness.ps1` `51/51` (up from `39`), adding bounded
+warm-up positive/negative, post-readiness-loss, never-valid/overrun, live-receipt
+positive and fail-closed negative cases plus a static assertion that `WindowPid`
+is never called after cleanup. C11 regressions: launcher `46/46`, journal reader
+`290/290`, matrix reporting `126/126`, overhead `17/17`. Analysis-only replay of
+the preserved raw log through the corrected evaluator classified the six initial
+warm-up readings as bounded (`6.471 s`) and the following 18 as healthy (native
+45, output 100..120); the preserved `result.json` remains `ok=false` and is not
+rewritten. The replay is not a rerun and does not establish live identity for the
+historical run.
+
+Delivery: implementation `af3d3bc`; unique stage
+`artifacts/phase4-s2-selfcontained/harness-af3d3bc/` (285 manifest files, sidecar
+`a965043a187c02fa604f208de7289a541a4621095381b564cf428041aa8c85ef`) and archive
+`phase4-s2-shadow-harness-af3d3bc.zip` SHA-256
+`30babb6156869416b7a89830ddd5dfe8b31016e7cda18e09b4821c893b11bd1e`, staged
+uniquely at
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-af3d3bc/harness/` plus
+the archive and sidecar at the builds root; both suites pass and all 285 manifest
+entries verify from the shared staged copy. `artifacts/` is gitignored, so the
+archive is staged rather than committed; the corrected scripts, fixtures and
+tracked runbook/docs are committed on `development` and pushed to `origin`.
+
+Limitations: no Windows execution, engine/ETW/hotkey/capture run or native grant;
+PowerShell 5.1 compatibility is reviewed and statically asserted only. Identity
+cannot distinguish delayed same-HWND callbacks, and the warm-up allowance is a
+measurement gate, not adoption. Next owner: the coordinator/operator runs
+`Test-ShadowPolicy.ps1` under Windows PowerShell 5.1 with the `af3d3bc` stage,
+keeps every run directory including failures, and does not treat the analysis
+replay as a pass. This agent releases tracked ownership.
 
 README-001 front-page differentiation (Copilot SDK agent, sole tracked writer,
 2026-12-04) delivered documentation-only commits on both permanent branches from

@@ -33,6 +33,10 @@ PowerShell 5.1 correction on `development` from `9fb4f44` with the tested script
 bytes unchanged and records the coordinator-verified reported Windows PowerShell
 5.1 deterministic results (`42/42` and `39/39`, `81/81`, exit 0, process `20840`)
 for qualification archive `36879a94…`, with the physical scenario still pending;
+PHASE4-S2-PHYSICAL investigates the preserved failed stable-45 physical run,
+captures the activation HWND→PID identity live instead of re-resolving it after
+teardown, and allows a bounded initial telemetry warm-up before the first valid
+sample, without rewriting the preserved failure or executing Windows;
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
 branch READMEs accurate (README-only delivery to `main`).
@@ -373,6 +377,68 @@ without localized-output parsing or undocumented meanings. Next owner: the
 coordinator/operator runs the physical `Test-ShadowPolicy.ps1` scenarios under
 Windows PowerShell 5.1. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#phase4-s2-powershell-51-correction-2026-12-04).
+
+## PHASE4-S2 physical stable-45 evidence investigation and correction (2026-12-05)
+
+Task start `0f0ef23`; implementation `af3d3bc`; the raw evidence directory
+`/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-024630-phase4-s2-shadow-stable45-r1`
+is preserved unchanged.
+
+The run ended `ok=false` after 29.114 s although the schedule, ordered shadow
+policy sequence, manual stop and cleanup all passed. Two independent problems were
+recorded: `activation callback HWND owner PID does not match the workload PID` and
+`fps-line evidence: 6 of 24 attributed readings were unavailable or unhealthy`.
+
+Root causes (source-verified at `0f0ef23`):
+
+- **Identity:** the evaluation block called `GetWindowThreadProcessId` for the
+  activation callback HWND after the workload cleanup in `finally` had already
+  accepted WM_CLOSE (exit 4). The destroyed window returned owner PID `0`; the
+  recorded `activationCallbackHwnd=2688784` already equalled the workload HWND.
+  This was verification after teardown, not a workload identity mismatch.
+- **Measurement:** the first six post-activation readings were
+  `Running/Warmup/Warmup` (`02:46:34`–`02:46:39`) before the first
+  `Running/Valid/Valid` at `02:46:40`; the gate required every attributed reading
+  to be healthy.
+
+Correction (`af3d3bc`): capture the HWND→PID identity at the same live observation
+that selects the activation callback, bind it to the receipt
+(index/HWND/raw/timestamp) and validate only that receipt. A receipt that was not
+captured live, a dead window, a zero PID, a mismatched PID or an unbound receipt
+fails closed; no post-teardown lookup remains. Allow a bounded contiguous
+`Running/Warmup/Warmup` prefix before the first valid sample (default 10 readings
+and 20 s), and reject any unhealthy reading after readiness, a never-valid run or
+an allowance overrun. The allowance never suppresses identity or PID/process
+attribution. `Test-ShadowPolicy.ps1` exposes `-InitialWarmupReadings` and
+`-InitialWarmupSeconds`; `0` disables each bound.
+
+Checks (build host macOS ARM64, PowerShell 7.7.0): `Test-ShadowHarness.ps1`
+`42/42`; `Test-ShadowHarnessRobustness.ps1` `51/51` (up from `39`, adding bounded
+warm-up, post-readiness-loss, never-valid, overrun, live-receipt positive and
+fail-closed negative cases plus a static no-post-cleanup-lookup assertion); C11
+regressions launcher `46/46`, journal reader `290/290`, matrix reporting
+`126/126`, overhead `17/17`. Analysis-only replay of the preserved raw log
+through the corrected evaluator classified the six initial warm-up readings as
+bounded (`6.471 s`) and the following 18 as healthy (native 45, output 100..120).
+The preserved result remains `ok=false`; the replay is not a rerun and does not
+establish live identity for the historical run.
+
+Stage/archive: `artifacts/phase4-s2-selfcontained/harness-af3d3bc/` (285 manifest
+files, sidecar `a965043a…`); archive `phase4-s2-shadow-harness-af3d3bc.zip`
+SHA-256 `30babb6156869416b7a89830ddd5dfe8b31016e7cda18e09b4821c893b11bd1e`,
+staged uniquely at
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-af3d3bc/harness/`
+plus the archive and sidecar at the builds root. Both suites pass from the shared
+staged copy and all 285 manifest entries verify. App `4a920f7`, `Common.ps1`,
+`Test-ShadowHarness.ps1`, the tools and the C11 packages are unchanged.
+
+Limitations: no Windows execution of these bytes, no engine/ETW/hotkey/capture
+run, and PowerShell 5.1 compatibility is reviewed and statically asserted, not
+executed. Identity still cannot distinguish delayed same-HWND callbacks; the
+warm-up allowance is a measurement gate, not native adoption. Next owner: the
+coordinator/operator runs `Test-ShadowPolicy.ps1` under Windows PowerShell 5.1
+and preserves every run directory, including failures. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#phase4-s2-physical-stable-45-evidence-correction-2026-12-05).
 
 ## Project identity and front-page delivery (2026-12-04)
 
