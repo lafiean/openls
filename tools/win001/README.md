@@ -164,6 +164,17 @@ powershell.exe -NoProfile -File .\scripts\Test-ShadowHarnessRobustness.ps1
 Require `Passed: 42; failed: 0` and `Passed: 39; failed: 0`. These invoke the
 scripts directly under the operator-approved `RemoteSigned` execution policy; the
 harness does not change execution policy and no per-process `Bypass` is used.
+
+Corrected PS5.1 script identities (qualification release
+`phase4-s2-ps51-qualification-4a920f7-24514f8f-r1`, patch
+`5dc6ec9d7824424711e7df7345f4faa0c14092bdff6a709c7e1f079cefd5fa41`, outer archive
+`36879a940fa8f751550d1962d809b924c33cfa22376bd4191074895e258f5279`):
+
+| Script | SHA-256 |
+|---|---|
+| `scripts/ShadowHarnessCommon.ps1` | `2c5255356b27265979428a0a860c7eea3875f99309c0bfe4c9e89f283a5bc096` |
+| `scripts/Test-ShadowHarnessRobustness.ps1` | `f51d6a0ca5ed797cc91e22b44c0371561538eb7f79c87c928a1220c3c0930af0` |
+
 Then, on the Windows host:
 
 ```powershell
@@ -181,11 +192,14 @@ continuity, output FPS or input-latency evidence.
 Evidence boundary: the operator reported that the pre-correction `0982f66` harness
 deterministic suite passed `36/36` on Windows PowerShell 5.1, and separately that
 the C11 `Test-Environment.ps1` set (reported `494` checks) and the strict WGC
-baseline passed on the Windows host. The corrected `42/42` and `39/39` results are
-build-host checks (macOS ARM64, PowerShell 7.7.0); PowerShell 5.1 compatibility is
-reviewed and statically asserted, not executed, so a Windows PowerShell 5.1 run of
-the corrected harness remains the coordinator/operator gate. The archived stage
-identity is recorded in [PROJECT_STATE](../../docs/PROJECT_STATE.md).
+baseline passed on the Windows host. The integrated PS5.1 correction is
+coordinator-verified reported as `42/42` and `39/39` (`81/81`), exit 0, process
+`20840`, on Windows PowerShell 5.1; build-host reruns (macOS ARM64, PowerShell
+7.7.0) also pass. These deterministic results do not execute the physical
+`Test-ShadowPolicy.ps1` scenario, whose app launch, engine load, ETW, hotkey,
+shutdown, adoption, capture continuity and latency evidence remain the
+coordinator/operator gate. The archived stage identity is recorded in
+[PROJECT_STATE](../../docs/PROJECT_STATE.md#phase4-s2-powershell-51-correction-integration-2026-12-04).
 
 ## Windows-pending validation
 

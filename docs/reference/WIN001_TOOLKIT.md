@@ -1596,6 +1596,47 @@ app `tools/` binaries and configs are byte-identical to the `0982f66` stage. No
 Windows execution of the corrected bytes occurred. Next owner: coordinator/operator
 runs both suites under Windows PowerShell 5.1, then the physical harness.
 
+### PHASE4-S2 PowerShell 5.1 correction (2026-12-04)
+
+Task start `9fb4f44` on `development` (authorized sole tracked writer S2). The
+reviewed correction was supplied as qualification release
+`phase4-s2-ps51-qualification-4a920f7-24514f8f-r1`: patch SHA-256
+`5dc6ec9d7824424711e7df7345f4faa0c14092bdff6a709c7e1f079cefd5fa41`, tested
+correction archive `phase4-s2-ps51-correction-f1f617c-5dc6ec9d7824.zip` SHA-256
+`24514f8f7a86972651c027ebb00f1901395446ae352e1001467c1af39d21d891`, and outer
+qualification archive SHA-256
+`36879a940fa8f751550d1962d809b924c33cfa22376bd4191074895e258f5279` (299 verified
+manifest files). The patch applied cleanly at `9fb4f44` and changed only two
+tracked paths; the integrated bytes match the tested bytes:
+
+| Script | SHA-256 |
+|---|---|
+| `tools/win001/scripts/ShadowHarnessCommon.ps1` | `2c5255356b27265979428a0a860c7eea3875f99309c0bfe4c9e89f283a5bc096` |
+| `tools/win001/scripts/Test-ShadowHarnessRobustness.ps1` | `f51d6a0ca5ed797cc91e22b44c0371561538eb7f79c87c928a1220c3c0930af0` |
+
+`Test-ShadowPolicy.ps1` (`6287491c…`), `Common.ps1` (`bf0f353c…`),
+`Test-ShadowHarness.ps1` (`e9c5479c…`), the scenarios/fixtures, the `4a920f7`
+application package and the C11 packages are unchanged. The correction replaces
+the three-argument `Join-Path` Windows PowerShell 5.1 cannot bind with a nested
+two-argument call; separates a launched `taskkill /T /F` request (`Forced`) from
+confirmed exit; retains `taskkill` exit status, nonzero exit, timeout, second
+unconfirmed wait and undrained streams as errors after a successful fallback;
+fixes the null-process error array; and propagates returned termination errors and
+unconfirmed exits through independent cleanup into failed-result persistence. A
+cosmetic duplicate `owned process exit unconfirmed` message is possible; failure
+classification is unchanged.
+
+Checks: build host (macOS ARM64, PowerShell 7.7.0) `42/42` harness, `39/39`
+robustness, 16 correction checks and the parser/two-argument-`Join-Path` review;
+C11 launcher `46/46`, journal reader `290/290`, matrix reporting `126/126`,
+overhead `17/17`. The coordinator-verified **reported** Windows PowerShell 5.1
+results for these bytes are `42/42` and `39/39` (`81/81`), exit 0, process
+`20840`; this integration did not execute Windows. The physical
+`Test-ShadowPolicy.ps1` scenario remains unexecuted, so app launch, engine load,
+ETW, hotkey injection, shutdown, adoption, capture continuity and latency remain
+unverified. Next owner: coordinator/operator runs the physical scenarios under
+Windows PowerShell 5.1.
+
 ## Remaining limitations
 
 - The corrected C2 workload and graphics smoke have not executed on Windows. The
@@ -1615,10 +1656,11 @@ runs both suites under Windows PowerShell 5.1, then the physical harness.
 - The observer's desired response includes telemetry delivery, window coverage and
   evaluation cadence; it is not native actuation latency.
 - The PHASE4-S2 physical shadow harness has not executed on Windows. Its parser,
-  fixtures and package identity are build-host verified only; callback timing,
+  fixtures and package identity are build-host verified; callback timing,
   synthetic-hotkey delivery, foreground stability and shutdown behavior remain
-  operator-gated. The operator reported `36/36` for the pre-correction `0982f66`
-  deterministic suite on Windows PowerShell 5.1; the corrected `f1f617c` stage
-  (`42/42` harness, `39/39` robustness on the build host) has not executed on
-  Windows, so those reported results do not verify the corrected bytes.
+  operator-gated. The pre-correction `0982f66` suite reported `36/36` on Windows
+  PowerShell 5.1. The integrated PS5.1 correction (`2c525535…`/`f51d6a0c…`) is
+  coordinator-verified reported as `42/42` and `39/39` (`81/81`), exit 0, process
+  `20840`; the physical `Test-ShadowPolicy.ps1` scenario is still pending, so
+  those deterministic results do not verify runtime behavior.
 - Sanitization is best-effort; the operator must review results before transfer.

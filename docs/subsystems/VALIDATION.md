@@ -222,12 +222,18 @@ terminal persistence and telemetry-health/attribution-gated `--fps-line` evidenc
 `Test-ShadowHarness.ps1` `42/42` and the new `Test-ShadowHarnessRobustness.ps1`
 `39/39` pass on the build host (macOS ARM64, PowerShell 7.7.0), and C11 launcher
 `46/46`, journal `290/290`, matrix `126/126` and overhead `17/17` still pass.
-PowerShell 5.1 compatibility is reviewed, not executed. Operator-reported Windows
-PowerShell 5.1 results cover the pre-correction `0982f66` suite (`36/36`), C11
-`Test-Environment.ps1` (`494` checks) and the strict WGC baseline; they do not
-verify the corrected bytes. The corrected stage/archive identity and the
-coordinator/operator gate are recorded in
-[PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-harness-robustness-integration-2026-12-04).
+The PS5.1 correction integration (PHASE4-S2-PS51, start `9fb4f44`) applies the
+tested patch unchanged (`ShadowHarnessCommon.ps1` `2c525535…`,
+`Test-ShadowHarnessRobustness.ps1` `f51d6a0c…`; patch `5dc6ec9d…`; qualification
+archive `36879a94…`). The coordinator reported both deterministic suites passing
+under Windows PowerShell 5.1 (`42/42` and `39/39`, `81/81`, exit 0, process
+`20840`); that is reported, not rerun here. Build-host reruns after integration
+pass `42/42`, `39/39`, the 16 correction checks and the parser review, and the
+C11 regressions above still pass. The physical `Test-ShadowPolicy.ps1` scenario
+remains the coordinator/operator gate and has not executed, so Windows runtime,
+ETW/hotkey, adoption, capture continuity and latency remain unverified. The
+corrected identities and the coordinator/operator gate are recorded in
+[PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-powershell-51-correction-integration-2026-12-04).
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain

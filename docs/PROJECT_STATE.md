@@ -28,7 +28,11 @@ PHASE4-S2-HARNESS-ROBUSTNESS applies the reviewed deadline/ownership/cleanup/
 telemetry/persistence correction at `f1f617c` without touching `Common.ps1`,
 C11 or the `4a920f7` application, and records operator-reported Windows
 PowerShell 5.1 results for the pre-correction harness (`36/36`) and C11
-environment/WGC baseline;
+environment/WGC baseline; PHASE4-S2-PS51 integrates the coordinator-tested
+PowerShell 5.1 correction on `development` from `9fb4f44` with the tested script
+bytes unchanged and records the coordinator-verified reported Windows PowerShell
+5.1 deterministic results (`42/42` and `39/39`, `81/81`, exit 0, process `20840`)
+for qualification archive `36879a94…`, with the physical scenario still pending;
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
 branch READMEs accurate (README-only delivery to `main`).
@@ -315,6 +319,59 @@ above 120 s on the pathological path, which now fails closed rather than
 overrunning. Next owner: the coordinator/operator runs both deterministic suites
 under Windows PowerShell 5.1, then the physical harness, keeping every failure
 directory. Details: [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md).
+
+## PHASE4-S2 PowerShell 5.1 correction integration (2026-12-04)
+
+Task start `9fb4f44` on `development` (authorized sole tracked writer S2; C11F
+released tracked ownership). The qualification release
+`phase4-s2-ps51-qualification-4a920f7-24514f8f-r1` supplied the reviewed patch
+`ps51-correction.patch` (SHA-256
+`5dc6ec9d7824424711e7df7345f4faa0c14092bdff6a709c7e1f079cefd5fa41`) and its
+archive (SHA-256
+`36879a940fa8f751550d1962d809b924c33cfa22376bd4191074895e258f5279`, 299 verified
+manifest files). The patch applied cleanly at `9fb4f44` and changed only
+`tools/win001/scripts/ShadowHarnessCommon.ps1` and
+`tools/win001/scripts/Test-ShadowHarnessRobustness.ps1`; the integrated bytes are
+exactly the tested bytes:
+
+- `ShadowHarnessCommon.ps1` — SHA-256
+  `2c5255356b27265979428a0a860c7eea3875f99309c0bfe4c9e89f283a5bc096`
+- `Test-ShadowHarnessRobustness.ps1` — SHA-256
+  `f51d6a0ca5ed797cc91e22b44c0371561538eb7f79c87c928a1220c3c0930af0`
+
+Corrections: replace the three-argument `Join-Path` that Windows PowerShell 5.1
+cannot bind with a nested two-argument call; record `Forced` as a launched
+`taskkill /T /F` request separate from confirmed exit; retain the `taskkill` exit
+status, nonzero exit, timeout, second unconfirmed wait and undrained redirected
+streams as errors even when a later fallback confirms the root exit; assign the
+null-process error array instead of calling `.Add` on a fixed-size array; and
+propagate returned `Termination.Errors` and an unconfirmed `ExitConfirmed`
+through the independently attempted cleanup steps into `cleanupFailures` and
+failed-result persistence. A cosmetic duplicate `owned process exit unconfirmed`
+message is possible; the failure classification is unchanged.
+`Test-ShadowPolicy.ps1` remains byte-identical
+(`6287491cf3adba9d7a12b0c644156520925895fe7cc7aadcf2f77be991689025`), as do
+`Common.ps1`, `Test-ShadowHarness.ps1`, the `4a920f7` application package and
+every display, capture, security and production path.
+
+Evidence labels: the coordinator-verified reported Windows PowerShell 5.1 results
+are `42/42` (harness) and `39/39` (robustness), exit 0, process `20840` — `81/81`
+deterministic checks total. They are reported evidence, not rerun here, and they
+do not execute the physical harness. Build-host reruns after integration (macOS
+ARM64, PowerShell 7.7.0) are `42/42`, `39/39`, the 16 correction checks and the
+parser/two-argument-`Join-Path` review; C11 regressions remain launcher `46/46`,
+journal reader `290/290`, matrix reporting `126/126` and overhead `17/17`. No
+package was rebuilt or restaged because the tested qualification archive already
+carries these bytes; the application and C11 packages are untouched.
+
+Limitations: no physical Windows scenario, app launch, engine load, ETW session,
+hotkey injection or capture path has run for these bytes. `ExitConfirmed` confirms
+only the owned root process, never every descendant; `TimeoutMilliseconds` is per
+wait, not one aggregate cleanup cap; nonzero `taskkill` exit codes are retained
+without localized-output parsing or undocumented meanings. Next owner: the
+coordinator/operator runs the physical `Test-ShadowPolicy.ps1` scenarios under
+Windows PowerShell 5.1. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#phase4-s2-powershell-51-correction-2026-12-04).
 
 ## Project identity and front-page delivery (2026-12-04)
 

@@ -1162,6 +1162,24 @@ function Invoke-ShadowCleanupSteps {
         $errorText = $null
         try {
             $value = & $step.Action
+            # Returned failures are evidence too; wrappers retain the full value.
+            if ($null -ne $value) {
+                $messages = New-Object System.Collections.ArrayList
+                $termination = $value
+                if ($value.PSObject.Properties['Termination'] -and $null -ne $value.Termination) {
+                    $termination = $value.Termination
+                }
+                if ($termination.PSObject.Properties['Errors']) {
+                    foreach ($item in @($termination.Errors)) { [void]$messages.Add([string]$item) }
+                }
+                $notStarted = ($value.PSObject.Properties['Mode'] -and $value.Mode -eq 'not-started')
+                $leftRunning = ($value.PSObject.Properties['LeftRunning'] -and $value.LeftRunning)
+                if ($value.PSObject.Properties['ExitConfirmed'] -and -not $value.ExitConfirmed -and
+                    -not $notStarted -and -not $leftRunning) {
+                    [void]$messages.Add('owned process exit unconfirmed')
+                }
+                if ($messages.Count -gt 0) { $errorText = $messages.ToArray() -join '; ' }
+            }
         } catch {
             $errorText = $_.Exception.Message
         }
@@ -1207,9 +1225,10 @@ function Stop-ShadowProcessTreeBounded {
         ExitConfirmed = $false
         StreamsDrained = $false
         Errors = @()
+        TaskkillExitCode = $null
     }
     if ($null -eq $Process) {
-        [void]$result.Errors.Add('no process was supplied')
+        $result.Errors = @('no process was supplied')
         return $result
     }
     if ($TimeoutMilliseconds -lt 0) { throw 'TimeoutMilliseconds must be non-negative.' }
@@ -1232,11 +1251,17 @@ function Stop-ShadowProcessTreeBounded {
                 $drains = @()
                 try {
                     $killer = [System.Diagnostics.Process]::Start($startInfo)
+                    # Forced records a launched /F request, not confirmed exit.
+                    $result.Forced = $true
                     $drains = @($killer.StandardOutput.ReadToEndAsync(), $killer.StandardError.ReadToEndAsync())
                     if (-not $killer.WaitForExit($TimeoutMilliseconds)) {
-                        $result.Forced = $true
+                        [void]$errors.Add('taskkill timed out')
                         try { $killer.Kill() } catch { [void]$errors.Add('taskkill kill: ' + $_.Exception.Message) }
-                        [void]$killer.WaitForExit(1000)
+                        if (-not $killer.WaitForExit(1000)) { [void]$errors.Add('taskkill exit unconfirmed') }
+                    }
+                    if ($killer.HasExited) {
+                        $result.TaskkillExitCode = $killer.ExitCode
+                        if ($killer.ExitCode -ne 0) { [void]$errors.Add('taskkill exit code: ' + $killer.ExitCode) }
                     }
                 } catch {
                     [void]$errors.Add('taskkill: ' + $_.Exception.Message)
@@ -1246,6 +1271,7 @@ function Stop-ShadowProcessTreeBounded {
                         try { if (-not $task.Wait(1000)) { $drained = $false } } catch { $drained = $false }
                     }
                     $result.StreamsDrained = $drained
+                    if (-not $drained) { [void]$errors.Add('taskkill redirected streams did not drain') }
                     if ($killer) { $killer.Dispose() }
                 }
             }
@@ -1256,8 +1282,7 @@ function Stop-ShadowProcessTreeBounded {
 
     try {
         if (-not $Process.HasExited) {
-            try { $Process.Kill() } catch { [void]$errors.Add('kill: ' + $_.Exception.Message) }
-            $result.Forced = $true
+            try { $Process.Kill(); $result.Forced = $true } catch { [void]$errors.Add('kill: ' + $_.Exception.Message) }
         }
         if ($Process.HasExited) {
             [void]$Process.WaitForExit(1000)
@@ -1265,6 +1290,7 @@ function Stop-ShadowProcessTreeBounded {
         } else {
             $result.ExitConfirmed = $Process.WaitForExit($TimeoutMilliseconds)
         }
+        if (-not $result.ExitConfirmed) { [void]$errors.Add('owned process exit unconfirmed') }
     } catch {
         [void]$errors.Add('exit confirmation: ' + $_.Exception.Message)
     }

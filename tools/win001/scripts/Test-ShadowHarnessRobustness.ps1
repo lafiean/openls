@@ -222,7 +222,7 @@ try {
 
     # --- Result persistence ---------------------------------------------------
     Add-Check 'A failure result is written even for an incomplete scenario' {
-        $path = Join-Path $tempRoot 'incomplete' 'result.json'
+        $path = Join-Path (Join-Path $tempRoot 'incomplete') 'result.json'
         $result = New-ShadowFailureResult -Scenario 'stable45' -Repetition 1 -RunDirectory (Join-Path $tempRoot 'incomplete') `
             -Failure 'result composition failed' -CleanupFailures @('workload: forced exit unconfirmed') -Problems @('fps-line evidence: unhealthy')
         $written = Write-ShadowJsonFileSafe -Path $path -Object $result
