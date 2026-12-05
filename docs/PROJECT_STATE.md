@@ -80,8 +80,9 @@ and input latency remain unverified.
 
 ## WIN-001-C11F producer stability-label correction (2026-12-04)
 
-Source base `b9c9b90`; implementation `a30eee5` on `development`, with the
-documentation delivery following on the same branch. The raw restart journal from
+Source base `b9c9b90`; implementation `a30eee5`, documentation delivery
+`50b06b0` and hash-verification follow-up `a844b49`, all published to
+`origin/development`. The raw restart journal from
 `/Volumes/Main-Data/OpenLS/results/2d87fb3/20261204-145107-native-capabilities-wgc/probe-restart-r1.jsonl`
 (SHA-256 `9c391d3e011f8dafbaba26a92a19b559b4f424370317ff477762ba81bd2eb4df`)
 recorded samples 2-3 as `code:"stability-pending"` with
