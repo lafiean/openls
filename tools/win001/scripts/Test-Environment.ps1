@@ -118,6 +118,24 @@ try {
     Add-Failure "Journal reader regression checks could not run: $($_.Exception.Message)"
 }
 
+Write-Section 'Producer-to-reader stability serialization checks'
+. (Join-Path $PSScriptRoot 'StabilitySerializationChecks.ps1')
+$stabilitySerialization = $null
+try {
+    $stabilitySerialization = Invoke-StabilitySerializationChecks `
+        -ToolPath (Join-Path $script:Win001Tools 'native-fg-probe-checks.exe') -OutputDirectory $run
+    Write-JsonFile -Path (Join-Path $run 'stability-serialization-checks.json') -Object $stabilitySerialization
+    if ($stabilitySerialization.failed -eq 0) {
+        Write-Pass "Producer-to-reader stability checks passed ($($stabilitySerialization.passed) checks)."
+    } else {
+        foreach ($check in @($stabilitySerialization.checks | Where-Object { -not $_.passed })) {
+            Add-Failure "Producer-to-reader stability check failed: $($check.name) $($check.detail)"
+        }
+    }
+} catch {
+    Add-Failure "Producer-to-reader stability checks could not run: $($_.Exception.Message)"
+}
+
 Write-Section 'Telemetry matrix reporting regression checks'
 . (Join-Path $PSScriptRoot 'TelemetryMatrixReporting.ps1')
 . (Join-Path $PSScriptRoot 'TelemetryMatrixReportingChecks.ps1')

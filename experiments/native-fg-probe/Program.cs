@@ -57,12 +57,7 @@ internal static class Program
         catch (Exception ex) { return (0, ex.GetType().Name + ": " + ex.Message); }
     }
 
-    private static object WindowData(WindowObservation window) => new
-    {
-        hwnd = window.Hwnd, pid = window.Pid, isWindow = window.IsWindow, isVisible = window.IsVisible,
-        rawKind = RestartStabilityObservation.Kind(window),
-        rootHwnd = window.RootHwnd, rootOwnerHwnd = window.RootOwnerHwnd, className = window.ClassName
-    };
+    private static object WindowData(WindowObservation window) => RestartStabilityJournal.Window(window);
 
     public static int Main(string[] args)
     {
@@ -294,11 +289,7 @@ internal static class Program
             }
         }
 
-        static object CallbackData(CallbackObservation callback) => new
-        {
-            status = callback.Status, error = callback.Error, hwnd = callback.Hwnd,
-            ageMs = callback.AgeMilliseconds, qpc = callback.Qpc, sequence = callback.Sequence
-        };
+        static object CallbackData(CallbackObservation callback) => RestartStabilityJournal.Callback(callback);
 
         static CallbackObservation ToCallback(Status? observed) => observed is null
             ? new CallbackObservation(null, null, 0, -1)
@@ -604,16 +595,8 @@ internal static class Program
             string reason = "observation-error";
             int sample = 0;
             var state = RestartStabilityState.Initial;
-            log.Add("restart_stability_begin", new
-            {
-                step, restartReturnedQpc = start.Ended, deadlineQpc = deadline,
-                windowMs = RestartStabilityObservation.WindowMilliseconds,
-                sampleMs = RestartStabilityObservation.SampleMilliseconds,
-                requiredSamples = RestartStabilityObservation.RequiredSamples,
-                minimumSeparationMs = RestartStabilityObservation.MinimumSampleSeparationMilliseconds,
-                diagnosticOnly = true, failedTrial = true, rejectionRetained = true,
-                originalRejection = "restart_start_rejected", nativeCalls = "diagnostic-queries-only"
-            });
+            log.Add("restart_stability_begin",
+                RestartStabilityJournal.Begin(step, start.Ended, deadline));
             try
             {
                 while (true)
@@ -657,24 +640,11 @@ internal static class Program
                         stopped.WaitOne(0), o.AllowEngineOutput, minimumSeparationQpc);
                     state = decision.State;
                     sample++;
-                    log.Add("restart_stability_sample", new { step, sample, intervalStartQpc = observed.Begin,
-                        intervalEndQpc = observed.End, restartReturnedQpc = start.Ended, deadlineQpc = deadline,
-                        elapsedMs = Stopwatch.GetElapsedTime(start.Ended, observed.End).TotalMilliseconds,
-                        verdict = decision.Verdict.ToString().ToLowerInvariant(), code = decision.Code,
-                        terminal = decision.Terminal, consecutive = state.ConsecutiveSamples,
-                        requiredSamples = RestartStabilityObservation.RequiredSamples,
-                        minimumSeparationMs = RestartStabilityObservation.MinimumSampleSeparationMilliseconds,
-                        candidate = state.Candidate is null ? null : WindowData(state.Candidate),
-                        foregroundKind = decision.ForegroundKind,
-                        rawForegroundKind = RestartStabilityObservation.Kind(focusSnapshot.Foreground),
-                        target = WindowData(focusSnapshot.Target), originalTarget = WindowData(originalTarget),
-                        foreground = WindowData(focusSnapshot.Foreground),
-                        engineForeground = focusSnapshot.EngineForeground is null ? null : WindowData(focusSnapshot.EngineForeground),
-                        engineError = focusSnapshot.EngineError, beforeSequence, watermark,
-                        callback = CallbackData(latest), tailCount = all.Count, tail = all.Select(CallbackData).ToArray(),
-                        callbackPublicationInFlight = inFlight, publicationFaults, contradicted = decision.Code == "callback-contradicted",
-                        callbackDropped = dropped, tailOverflow, journalDropped = log.DroppedRecords,
-                        diagnosticOnly = true, failedTrial = true, rejectionRetained = true });
+                    log.Add("restart_stability_sample", RestartStabilityJournal.Sample(
+                        step, sample, observed.Begin, observed.End, start.Ended, deadline,
+                        Stopwatch.GetElapsedTime(start.Ended, observed.End).TotalMilliseconds,
+                        decision, state, focusSnapshot, originalTarget, beforeSequence, watermark,
+                        latest, all, inFlight, publicationFaults, dropped, tailOverflow, log.DroppedRecords));
                     reason = decision.Code;
                     if (decision.Terminal) break;
                     double remaining = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), deadline).TotalMilliseconds;
@@ -690,14 +660,11 @@ internal static class Program
             }
             finally
             {
-                log.Add("restart_stability_end", new { step, samples = sample, reason,
-                    confirmedSamples = state.ConsecutiveSamples, requiredSamples = RestartStabilityObservation.RequiredSamples,
-                    candidate = state.Candidate is null ? null : WindowData(state.Candidate),
-                    deadlineQpc = deadline, endedQpc = Stopwatch.GetTimestamp(),
-                    diagnosticOnly = true, failedTrial = true, rejectionRetained = true, cleanupFollows = true,
-                    watermark = Interlocked.Read(ref callbackSequence), tailCount = all.Count,
-                    callbackDropped = Interlocked.Read(ref callbackHistoryDropped),
-                    publicationFaults = Interlocked.Read(ref callbackPublicationFaults), journalDropped = log.DroppedRecords });
+                log.Add("restart_stability_end", RestartStabilityJournal.End(
+                    step, sample, reason, state, deadline, Stopwatch.GetTimestamp(),
+                    Interlocked.Read(ref callbackSequence), all.Count,
+                    Interlocked.Read(ref callbackHistoryDropped),
+                    Interlocked.Read(ref callbackPublicationFaults), log.DroppedRecords));
             }
         }
 

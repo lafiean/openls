@@ -31,11 +31,8 @@ internal sealed class Journal : IDisposable
     // No disk I/O, serialization, or native control work on a callback thread.
     public void Add(string kind, object? data = null)
     {
-        if (!queue.Writer.TryWrite(new
-        {
-            kind, qpc = Stopwatch.GetTimestamp(), utc = DateTimeOffset.UtcNow,
-            managedThread = Environment.CurrentManagedThreadId, nativeThread = GetCurrentThreadId(), data
-        })) Interlocked.Increment(ref dropped);
+        if (!queue.Writer.TryWrite(RestartStabilityJournal.Record(kind, data, GetCurrentThreadId())))
+            Interlocked.Increment(ref dropped);
     }
 
     public long DroppedRecords => Interlocked.Read(ref dropped);

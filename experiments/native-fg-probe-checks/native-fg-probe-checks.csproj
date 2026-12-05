@@ -11,6 +11,7 @@
     <Compile Include="../native-fg-probe/FocusGuard.cs" Link="FocusGuard.cs" />
     <Compile Include="../native-fg-probe/FocusSettlement.cs" Link="FocusSettlement.cs" />
     <Compile Include="../native-fg-probe/RestartStabilityObservation.cs" Link="RestartStabilityObservation.cs" />
+    <Compile Include="../native-fg-probe/RestartStabilityJournal.cs" Link="RestartStabilityJournal.cs" />
     <Compile Include="../native-fg-probe/ActivateOutcome.cs" Link="ActivateOutcome.cs" />
     <Compile Include="../../openls/Profile.cs" Link="Profile.cs" />
     <Compile Include="../../openls/Native.cs" Link="Native.cs" />

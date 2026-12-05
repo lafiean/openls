@@ -1,5 +1,13 @@
 using NativeFgProbe;
 
+if (args.Length == 3 && args[0] == "--emit-stability-journal")
+{
+    IReadOnlyList<string> emitted = StabilityFixtureEmitter.EmitSamples(args[1]);
+    File.WriteAllLines(args[2], emitted);
+    Console.WriteLine($"{emitted.Count} producer stability sample record(s) emitted; no native calls executed.");
+    return 0;
+}
+
 int checks = 0;
 void Check(bool condition, string message)
 {
@@ -381,6 +389,9 @@ ExpectStability("second stable sample is pending", stable[1], RestartStabilityVe
 ExpectStability("third stable sample confirms the identity", stable[2], RestartStabilityVerdict.Confirmed,
     "stability-confirmed", 3);
 Check(stable[2].State.Candidate == Output(), "The confirmed candidate identity is retained");
+for (int index = 0; index < stable.Length; index++)
+    Check(stable[index].ForegroundKind == "engine-output",
+        $"Accepted stability step {index + 1} must report engine-output, got {stable[index].ForegroundKind}");
 
 var engineResolvesOutput = Step(RestartStabilityState.Initial, Sample(engine: Output()));
 ExpectStability("engine may resolve the output itself", engineResolvesOutput,
@@ -390,12 +401,16 @@ var interrupted = Series(Output(), WindowObservation.Missing(0), Output());
 ExpectStability("a null foreground never counts", interrupted[1], RestartStabilityVerdict.Continue,
     "waiting-null", 0);
 Check(interrupted[1].State.Candidate == Output(), "A null sample keeps the candidate pinned");
+Check(interrupted[1].ForegroundKind == "null", "An unresolved null sample keeps its raw label");
 ExpectStability("the same identity rebuilds the run after null", interrupted[2],
     RestartStabilityVerdict.Continue, "stability-pending", 1);
+Check(interrupted[2].ForegroundKind == "engine-output", "A rebuilt run reports engine-output");
 
 var invalidNonzero = Series(Output(), WindowObservation.Missing(0x200));
 ExpectStability("an invalid nonzero foreground never counts", invalidNonzero[1],
     RestartStabilityVerdict.Continue, "waiting-invalid-nonzero", 0);
+Check(invalidNonzero[1].ForegroundKind == "invalid-nonzero",
+    "An unresolved invalid-nonzero sample keeps its raw label");
 
 var changedAfterNull = Series(Output(), WindowObservation.Missing(0), Output(0x5A5A));
 ExpectStability("a different identity after null fails closed", changedAfterNull[2],
@@ -551,3 +566,4 @@ ExpectStability("an accepted sample too close after an unresolved sample fails c
 
 Console.WriteLine($"{checks} deterministic probe configuration/scenario and focus/ownership/status checks passed; " +
     "no native calls executed.");
+return 0;

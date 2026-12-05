@@ -42,6 +42,26 @@ function Run-Check([string]$Name, [bool]$IsRequired) {
 }
 
 foreach ($name in $required) { Run-Check $name $true }
+
+Write-Section 'Producer-to-reader stability serialization'
+. (Join-Path $PSScriptRoot 'StabilitySerializationChecks.ps1')
+$stabilitySerialization = $null
+try {
+    $stabilitySerialization = Invoke-StabilitySerializationChecks `
+        -ToolPath (Get-ToolPath 'native-fg-probe-checks') -OutputDirectory $run
+    if ($stabilitySerialization.failed -eq 0) {
+        Write-Pass "Producer-to-reader stability checks passed ($($stabilitySerialization.passed) checks)."
+    } else {
+        foreach ($check in @($stabilitySerialization.checks | Where-Object { -not $_.passed })) {
+            Write-Fail "Producer-to-reader stability check failed: $($check.name) $($check.detail)"
+        }
+        $script:failures++
+    }
+} catch {
+    Write-Fail "Producer-to-reader stability checks could not run: $($_.Exception.Message)"
+    $script:failures++
+}
+
 if ($IncludeInformational) {
     Write-Section 'Informational utilities'
     foreach ($name in $informational) { Run-Check $name $false }
@@ -72,6 +92,7 @@ $summary = [pscustomobject]@{
     atUtc = (Get-Date).ToUniversalTime().ToString('o')
     operatingSystem = [System.Environment]::OSVersion.VersionString
     results = @($results)
+    stabilitySerialization = $stabilitySerialization
     pythonTestsOk = $pythonOk
     failures = $failures
     note = 'Windows-hosted managed checks. They do not establish native ABI, ETW delivery, GPU or input-latency behavior.'

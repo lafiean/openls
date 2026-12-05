@@ -127,9 +127,12 @@ internal static class RestartStabilityObservation
 
         var next = new RestartStabilityState(
             observation.Foreground, state.ConsecutiveSamples + 1, intervalStart);
+        // Accepted pending samples are engine output, not the raw `valid` window
+        // kind. Unresolved samples keep their raw label through `Wait`.
         return next.ConsecutiveSamples >= RequiredSamples
             ? new RestartStabilityStep(RestartStabilityVerdict.Confirmed, "stability-confirmed",
                 guard.ForegroundKind, next)
-            : Wait("stability-pending", next);
+            : new RestartStabilityStep(RestartStabilityVerdict.Continue, "stability-pending",
+                guard.ForegroundKind, next);
     }
 }
