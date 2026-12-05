@@ -1114,6 +1114,11 @@ macOS ARM64 with SDK `11.0.100`. The complete package reuses the verified
 - package source commit `2d87fb3`; the documentation-only delivery commit does
   not change any packaged path, so the packaged tree is identical
 
+**Successor (2026-12-04).** The producer label correction and corrected package
+are recorded in
+[C11F](#win-001-c11f-producer-stability-label-correction-2026-12-04). The
+`2d87fb3-r2` package above is superseded for future runs.
+
 ### Limitations and next action
 
 No Windows execution, `.NET` 10 runtime or Windows PowerShell 5.1 run occurred.
@@ -1125,6 +1130,91 @@ output FPS or latency. Next: the coordinator runs the journal-reader and probe
 suites under Windows PowerShell 5.1 and the `.NET` 10 runtime, then a separately
 authorized C11 WGC (and separately DXGI) run that records engine hash/version,
 Windows build, GPU/driver, display configuration and workload.
+
+## WIN-001-C11F producer stability-label correction (2026-12-04)
+
+Owner: Copilot SDK agent, sole tracked writer, 2026-12-04. Starting commit
+`b9c9b90` on `development`; implementation `a30eee5`. This is a dated correction
+to C11, not a replacement of its evidence.
+
+### Finding
+
+The raw C11 restart journal at
+`/Volumes/Main-Data/OpenLS/results/2d87fb3/20261204-145107-native-capabilities-wgc/probe-restart-r1.jsonl`
+(SHA-256 `9c391d3e011f8dafbaba26a92a19b559b4f424370317ff477762ba81bd2eb4df`)
+recorded samples 2-3 as `code:"stability-pending"` with
+`foregroundKind:"valid"`. `RestartStabilityObservation.Evaluate` built the pending
+step through `Wait("stability-pending", next)`, whose closure captured the raw
+window kind; only the confirmed step used `guard.ForegroundKind`. The reader
+requires `engine-output` for every accepted sample, so it reported samples 2-3 as
+"not a valid engine-output foreground" and `StabilityResult:"invalid"`. The
+restart rejection, `restart_start_rejected:foreground-not-target`, failure record,
+`UnInit` cleanup and exit 3 were valid and remain unchanged.
+
+### Correction and coverage
+
+The pending branch now emits `guard.ForegroundKind` (`engine-output`). Unresolved
+`waiting-null` and `waiting-invalid-nonzero` samples keep their raw labels, and
+every target/engine/callback/timing/identity guard, the rejection and exit code 3
+are unchanged. `RestartStabilityJournal` is the single serialization path shared by
+`Program.cs`, `Journal.cs` and the checks; `Journal.Add` uses the same record
+wrapper.
+
+- `native-fg-probe-checks`: `224` checks (from `218`), including engine-output on
+  all three accepted steps, engine-output after a rebuilt run, and raw
+  null/invalid-nonzero labels on unresolved steps.
+- `StabilitySerializationChecks.ps1`: `22` producer-to-reader checks. The checks
+  executable classifies and serializes three samples through the real producer;
+  the PowerShell check splices them into the complete restart fixture and runs
+  `Get-ProbeJournalStats`. The pre-fix producer fails with `valid` on steps 1-2
+  and reader result `invalid`; the corrected producer yields
+  `confirmed-failed-trial`, `0` stability problems, `Completed=false`, exit 3 and
+  retained cleanup.
+- Read-only real-journal simulation: patching only the two pending labels in the
+  untouched raw journal yielded `confirmed-failed-trial`, `0` stability problems,
+  `Completed=false`, exit 3 and `UninitReturned=true`; the original restart,
+  rejection and failure problems remained. No raw evidence file was edited.
+- Existing C11 regressions: launcher `46/46`, journal reader `290/290`, matrix
+  reporting `126/126`, overhead `17/17`; `29` scripts parsed.
+
+Build host: macOS ARM64, SDK `11.0.100`, PowerShell `7.7.0`,
+`DOTNET_ROLL_FORWARD=Major` (not the recorded `.NET` 10 runtime). `openls` builds
+with 0 warnings/errors; `probe` keeps its one pre-existing CS8632 warning;
+`native-fg-probe` and `native-fg-probe-checks` build clean from a clean detached
+worktree. No Windows, `.NET` 10 runtime, Windows PowerShell 5.1, native engine,
+display or security change occurred.
+
+### Package identity
+
+Built from clean detached worktree `a30eee5` (`workingTreeDirty:false`) by
+reusing the verified `win001-toolkit-c11-2d87fb3-r2` tools and republishing only
+`native-fg-probe` and `native-fg-probe-checks`.
+
+- complete package: `376` manifest files, 81.6 MiB uncompressed, ZIP
+  `37,373,991` bytes, SHA-256
+  `e466db5125f12306677861f87aa89ba61cef598f7ac2776336df67ad94437e3f`
+- incremental update over exact base `win001-toolkit-c11-2d87fb3-r2`: `22`
+  included files, 25 ZIP entries including `UPDATE.md` and the update manifests,
+  `386,717` bytes, SHA-256
+  `22cfa0160e1da2c00b4d9e2cd2e1155d6618fe6961310531c8ef0ddbe21d11d8`
+- staged uniquely as `win001-toolkit-c11f-a30eee5/`,
+  `win001-toolkit-c11f-a30eee5.zip` and
+  `win001-toolkit-update-c11f-a30eee5.zip`; no existing archive was overwritten
+- the update covers every changed complete-package path with matching hashes; it
+  also carries the intervening S2 robustness scripts/fixtures because the
+  `2d87fb3` base predates `f1f617c`; no `Lossless.dll`, PDB or raw `results/` path
+  is packaged
+
+### Limitations and next action
+
+No Windows execution, `.NET` 10 runtime or Windows PowerShell 5.1 run occurred.
+The `22` producer-to-reader checks and the `290` reader checks are managed/source
+evidence; they do not prove the sample cadence, deadline, callback timing or
+window identity on Windows. A confirmed observation still says nothing about
+generated frames, settings adoption, capture continuity, output FPS or latency.
+Next: the coordinator applies the update over the exact base package, runs
+`Test-Environment.ps1` (including the new stability serialization check) and the
+separately authorized C11 native run under Windows PowerShell 5.1 / `.NET` 10.
 
 ## Source layout
 

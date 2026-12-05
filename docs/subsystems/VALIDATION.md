@@ -175,6 +175,27 @@ reported physical 45 s + 45 s run exited 0 (workload `15.32%` of one core,
 telemetry `16.28%` / `46.5 MiB`, observer `1.08%` / `39.8 MiB`); this is
 diagnostic overhead, not a production budget.
 
+WIN-001-C11F corrects the C11 producer label for accepted pending
+restart-stability samples: the pending branch now serializes
+`guard.ForegroundKind` (`engine-output`) instead of the raw `valid` window kind,
+while unresolved samples keep raw `null`/`invalid-nonzero` labels and every
+identity/callback/timing guard, the original rejection and exit 3 are unchanged.
+The probe checks grow from `218` to `224`, including all-three-step label
+assertions and raw unresolved labels. The new
+`StabilitySerializationChecks.ps1` (`22/22`) runs the real checks executable,
+serializes three classifier records through the shared producer path, splices
+them into the complete restart fixture and requires `Get-ProbeJournalStats` to
+report `confirmed-failed-trial` with zero stability problems. The pre-fix producer
+fails that regression (steps 1-2 `valid`, reader `invalid`); the corrected
+producer passes. Existing C11 regressions remain launcher `46/46`, journal
+`290/290`, matrix `126/126` and overhead `17/17`; `29` scripts parse. These are
+macOS/PowerShell 7.7 managed results under `DOTNET_ROLL_FORWARD=Major`. The
+untouched raw `2d87fb3` restart journal, when only its two pending labels are
+patched in a read-only simulation, yields `confirmed-failed-trial` with zero
+stability problems while retaining the rejected restart, failure and exit 3. Raw
+evidence was not modified. Windows PowerShell 5.1, `.NET` 10 runtime and native
+behavior remain unverified.
+
 PHASE4-S2-HARNESS adds a physical shadow-mode launcher and `36/36` deterministic
 parser/fixture/manifest/provenance checks on the build host (content correction
 `0982f66`). It fixes the explicit `--dll`, `--capture wgc`, `--no-auto-fg`,

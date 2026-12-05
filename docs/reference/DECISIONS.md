@@ -408,6 +408,13 @@ observation and tighten the journal reader.
   adoption, capture continuity, output FPS or latency, and is not Windows
   evidence.
 
+**Correction (2026-12-04, `a30eee5`):** accepted `stability-pending` samples now
+serialize `guard.ForegroundKind` (`engine-output`), not the raw window kind. The
+raw C11 restart journal at `2d87fb3` showed pending samples carrying `valid`,
+which the reader correctly rejected; unresolved samples keep their raw
+`null`/`invalid-nonzero` labels. This is a producer labeling correction within
+D-047, not a change to the observation contract, rejection or exit 3.
+
 ## Delivery latency decisions
 
 Delivery decisions (2026-12-02, `development/low-latency-telemetry`):

@@ -78,6 +78,68 @@ only; no Windows, `.NET` 10 runtime or Windows PowerShell 5.1 execution has
 occurred, so native behavior, settings adoption, capture continuity, output FPS
 and input latency remain unverified.
 
+## WIN-001-C11F producer stability-label correction (2026-12-04)
+
+Source base `b9c9b90`; implementation `a30eee5` on `development`, with the
+documentation delivery following on the same branch. The raw restart journal from
+`/Volumes/Main-Data/OpenLS/results/2d87fb3/20261204-145107-native-capabilities-wgc/probe-restart-r1.jsonl`
+(SHA-256 `9c391d3e011f8dafbaba26a92a19b559b4f424370317ff477762ba81bd2eb4df`)
+recorded samples 2-3 as `code:"stability-pending"` with
+`foregroundKind:"valid"`, while `RestartStabilityObservation.Evaluate` used the
+raw window kind in its pending branch. `Get-ProbeJournalStats` independently
+requires `engine-output`, so it correctly reported those samples as "not a valid
+engine-output foreground" and `StabilityResult:"invalid"`. The restart rejection,
+failure record and exit 3 were valid and unchanged.
+
+The pending branch now serializes `guard.ForegroundKind`; unresolved
+`waiting-null`/`waiting-invalid-nonzero` samples retain their raw labels, and every
+target/engine/callback/timing/identity guard, the original rejection and exit code
+3 are unchanged. `RestartStabilityJournal` is the single serialization path used by
+`Program.cs`, `Journal.cs` and the deterministic checks.
+
+Coverage grew from `218` to `224` probe checks: all three accepted steps must
+report `engine-output`, a rebuilt run reports it, and unresolved null/invalid
+steps must keep their raw labels. `StabilitySerializationChecks.ps1` adds `22`
+producer-to-reader checks: the checks executable classifies and serializes three
+samples through the real producer, the records are spliced into the complete
+restart fixture, and `Get-ProbeJournalStats` must report
+`confirmed-failed-trial` with zero stability problems. The pre-fix producer fails
+that regression (steps 1-2 `valid`, reader `invalid`); the corrected producer
+passes. A read-only simulation that patched only the two pending labels in the
+untouched raw journal produced `confirmed-failed-trial`, zero stability problems,
+`Completed=false`, exit 3 and `UninitReturned=true`, preserving the original
+restart/failure problems. Raw evidence was not modified.
+
+Checks on macOS ARM64 (SDK `11.0.100`, PowerShell `7.7.0`,
+`DOTNET_ROLL_FORWARD=Major`): `openls` build 0 warnings/errors; `probe` build has
+its one pre-existing CS8632 warning; `native-fg-probe` and
+`native-fg-probe-checks` build clean from a clean detached worktree; launcher
+`46/46`; journal reader `290/290`; matrix reporting `126/126`; overhead `17/17`;
+`29` scripts parsed. No Windows, `.NET` 10 runtime or Windows PowerShell 5.1
+execution occurred.
+
+The corrected complete package was built from clean worktree `a30eee5`
+(`workingTreeDirty:false`) by reusing the verified
+`win001-toolkit-c11-2d87fb3-r2` tools and republishing `native-fg-probe` and
+`native-fg-probe-checks`: `376` manifest files, 81.6 MiB uncompressed, ZIP
+`37,373,991` bytes, SHA-256
+`e466db5125f12306677861f87aa89ba61cef598f7ac2776336df67ad94437e3f`. The
+incremental update over exact base `win001-toolkit-c11-2d87fb3-r2` has `22`
+included files (25 ZIP entries including `UPDATE.md` and the update manifests),
+`386,717` bytes, SHA-256
+`22cfa0160e1da2c00b4d9e2cd2e1155d6618fe6961310531c8ef0ddbe21d11d8`; it also
+carries the intervening S2 robustness scripts/fixtures because the base predates
+`f1f617c`. Both are staged uniquely as `win001-toolkit-c11f-a30eee5` and
+`win001-toolkit-update-c11f-a30eee5.zip`; the update covers every changed
+complete-package path with matching hashes, and no `Lossless.dll`, PDB or raw
+`results/` path is packaged. No Windows runtime, settings adoption, capture
+continuity, output FPS or input-latency claim is made.
+
+Disclosed process defect: the C11 positive fixtures already carried the correct
+pending labels, so the `290` reader checks could not catch the producer mismatch;
+the new serialization regression closes that gap. No other producer/reader
+mismatch was found in the observed raw pattern after the label correction.
+
 ## PHASE4-S2 shadow-only source and package
 
 The S1/S2 preparation patch (SHA-256
