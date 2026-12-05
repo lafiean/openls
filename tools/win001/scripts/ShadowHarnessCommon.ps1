@@ -534,14 +534,16 @@ function Get-ShadowActivationCallback {
 
 function New-ShadowCallbackIdentityReceipt {
     # Binds the activation callback receipt (index, HWND, raw line, timestamp) to
-    # the HWND owner PID observed while the workload is still alive. The value is
-    # captured once, at the same observation that selects the callback, because a
-    # later GetWindowThreadProcessId call can run after cleanup destroyed the
-    # window and would return 0.
+    # the HWND owner PID and process creation identity observed while the workload
+    # is still alive. The value is captured once, at the same observation that
+    # selects the callback, because a later GetWindowThreadProcessId call can run
+    # after cleanup destroyed the window and would return 0.
     param(
         [Parameter(Mandatory = $true)]$Callback,
         [int]$ObservedPid = 0,
         [bool]$WindowAlive = $false,
+        [bool]$ProcessAlive = $false,
+        [long]$ProcessCreationUtcTicks = 0,
         [bool]$CapturedLive = $false
     )
     $timestamp = $null
@@ -552,6 +554,8 @@ function New-ShadowCallbackIdentityReceipt {
         HwndHex = [string]$Callback.HwndHex
         Pid = [int]$ObservedPid
         WindowAlive = [bool]$WindowAlive
+        ProcessAlive = [bool]$ProcessAlive
+        ProcessCreationUtcTicks = [long]$ProcessCreationUtcTicks
         CapturedLive = [bool]$CapturedLive
         TimestampSeconds = $timestamp
         Raw = [string]$Callback.Raw
@@ -560,13 +564,16 @@ function New-ShadowCallbackIdentityReceipt {
 
 function Test-ShadowCallbackIdentityReceipt {
     # Fail-closed validation of a live identity receipt. A receipt that was not
-    # captured live, a dead window, an unresolved PID, a different HWND/index or a
-    # PID that does not match the workload all leave identity unestablished.
+    # captured live, a dead window or owner process, an unresolved PID, a missing
+    # creation identity, a different HWND/index, a PID that does not match the
+    # workload or a reused PID whose creation identity differs all leave identity
+    # unestablished.
     param(
         [Parameter(Mandatory = $true)]$Receipt,
         [int64]$ExpectedHwnd = 0,
         [int]$ExpectedPid = 0,
-        [int]$ExpectedIndex = 0
+        [int]$ExpectedIndex = 0,
+        [long]$ExpectedProcessCreationUtcTicks = 0
     )
     $checks = New-Object System.Collections.ArrayList
     $problems = New-Object System.Collections.ArrayList
@@ -578,6 +585,9 @@ function Test-ShadowCallbackIdentityReceipt {
     & $add 'identity captured while the workload was live' ([bool]$Receipt.CapturedLive) 'the receipt was not captured live, so a post-teardown HWND lookup cannot establish identity'
     & $add 'activation callback window alive at capture' ([bool]$Receipt.WindowAlive) 'the activation callback window was not alive when identity was captured'
     & $add 'live HWND owner PID resolved' ([int]$Receipt.Pid -gt 0) ('owner PID ' + [int]$Receipt.Pid)
+    & $add 'HWND owner process was alive at capture' ([bool]$Receipt.ProcessAlive) 'the HWND owner process was not alive when identity was captured'
+    & $add 'HWND owner process creation identity recorded' ([long]$Receipt.ProcessCreationUtcTicks -gt 0) ('creation ticks ' + [long]$Receipt.ProcessCreationUtcTicks)
+    & $add 'activation callback raw line recorded' (-not [string]::IsNullOrWhiteSpace([string]$Receipt.Raw)) 'the receipt carries no callback raw line to bind'
     if ($ExpectedHwnd -gt 0) {
         & $add 'receipt HWND matches the workload' ([int64]$Receipt.Hwnd -eq $ExpectedHwnd) ('expected 0x' + ('{0:X}' -f $ExpectedHwnd) + ', got 0x' + [string]$Receipt.HwndHex)
     }
@@ -587,9 +597,64 @@ function Test-ShadowCallbackIdentityReceipt {
     if ($ExpectedPid -gt 0) {
         & $add 'activation callback HWND owner PID matches the workload PID' ([int]$Receipt.Pid -eq $ExpectedPid) ('expected ' + $ExpectedPid + ', got ' + [int]$Receipt.Pid)
     }
+    if ($ExpectedProcessCreationUtcTicks -gt 0) {
+        & $add 'HWND owner creation identity matches the owned workload process' ([long]$Receipt.ProcessCreationUtcTicks -eq $ExpectedProcessCreationUtcTicks) ('expected ' + $ExpectedProcessCreationUtcTicks + ', got ' + [long]$Receipt.ProcessCreationUtcTicks)
+    }
     return [pscustomobject]@{
         Ok = ($problems.Count -eq 0)
         Receipt = $Receipt
+        Checks = @($checks.ToArray())
+        Problems = @($problems.ToArray())
+    }
+}
+
+function Test-ShadowCallbackReceiptBinding {
+    # Binds the captured receipt to the complete callback record selected from the
+    # final log. Index and HWND alone are not enough: the raw line, timestamp and
+    # activation status must match, and the callback must follow the pre-activation
+    # log boundary. A changed receipt or a stale index fails closed.
+    param(
+        [Parameter(Mandatory = $true)]$Receipt,
+        $Callback = $null,
+        [int64]$ExpectedHwnd = 0,
+        [int]$AfterIndex = 0
+    )
+    $checks = New-Object System.Collections.ArrayList
+    $problems = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Name, [bool]$Ok, [string]$Detail)
+        [void]$checks.Add([pscustomobject]@{ Name = $Name; Passed = $Ok; Detail = $Detail })
+        if (-not $Ok) { [void]$problems.Add(($Name + ': ' + $Detail)) }
+    }
+    & $add 'recorded activation callback present in the final log' ($null -ne $Callback) 'no callback at the receipt index was recorded in the final log'
+    if ($null -eq $Callback) {
+        return [pscustomobject]@{
+            Ok = $false
+            Receipt = $Receipt
+            Callback = $null
+            Checks = @($checks.ToArray())
+            Problems = @($problems.ToArray())
+        }
+    }
+    & $add 'recorded callback index matches the receipt' ([int]$Callback.Index -eq [int]$Receipt.Index) ('receipt index ' + [int]$Receipt.Index + ', recorded index ' + [int]$Callback.Index)
+    & $add 'recorded callback follows the pre-activation boundary' ([int]$Callback.Index -gt $AfterIndex) ('callback index ' + [int]$Callback.Index + ', boundary ' + $AfterIndex)
+    & $add 'recorded callback is an activation callback' ([int]$Callback.Status -in @(1, 2) -and [int]$Callback.Error -eq 0) ('status ' + [int]$Callback.Status + ', err ' + [int]$Callback.Error)
+    & $add 'recorded callback HWND matches the receipt' ([int64]$Callback.Hwnd -eq [int64]$Receipt.Hwnd) ('receipt 0x' + [string]$Receipt.HwndHex + ', recorded 0x' + [string]$Callback.HwndHex)
+    if ($ExpectedHwnd -gt 0) {
+        & $add 'recorded callback HWND matches the workload' ([int64]$Callback.Hwnd -eq $ExpectedHwnd) ('expected 0x' + ('{0:X}' -f $ExpectedHwnd) + ', got 0x' + [string]$Callback.HwndHex)
+    }
+    & $add 'recorded callback raw line matches the receipt' (
+        -not [string]::IsNullOrWhiteSpace([string]$Receipt.Raw) -and [string]$Callback.Raw -ceq [string]$Receipt.Raw
+    ) 'the final callback raw line differs from the captured receipt'
+    $timestampMatch = $false
+    if ($null -ne $Receipt.TimestampSeconds -and $null -ne $Callback.TimestampSeconds) {
+        $timestampMatch = ([Math]::Abs([double]$Callback.TimestampSeconds - [double]$Receipt.TimestampSeconds) -le 0.0005)
+    }
+    & $add 'recorded callback timestamp matches the receipt' $timestampMatch ('receipt ' + [string]$Receipt.TimestampSeconds + ', recorded ' + [string]$Callback.TimestampSeconds)
+    return [pscustomobject]@{
+        Ok = ($problems.Count -eq 0)
+        Receipt = $Receipt
+        Callback = $Callback
         Checks = @($checks.ToArray())
         Problems = @($problems.ToArray())
     }
@@ -965,58 +1030,165 @@ function Get-ShadowFpsLineEvidence {
         [string]$ExpectedProcess = '',
         [int]$InitialWarmupReadings = 10,
         [double]$InitialWarmupSeconds = 20,
-        [double]$ActivationTimestampSeconds = 0
+        [object]$ActivationTimestampSeconds = $null,
+        [object]$EndpointElapsedSeconds = $null,
+        [int]$EndpointIndex = 0,
+        [double]$MaximumSampleGapSeconds = 3,
+        [double]$TimingToleranceSeconds = 2
     )
     if ($InitialWarmupReadings -lt 0) { $InitialWarmupReadings = 0 }
-    $timeBoundEnabled = (Test-ShadowFinite $InitialWarmupSeconds) -and $InitialWarmupSeconds -gt 0
-    $readings = @($Summary.FpsReadings | Where-Object { $_.Index -gt $ActivationIndex })
-    if ($ExpectedPid -gt 0) { $readings = @($readings | Where-Object { $_.Pid -eq $ExpectedPid }) }
-    $attributed = $readings
-    if ($ExpectedProcess) {
-        $attributed = @($readings | Where-Object { [string]$_.Process -ieq $ExpectedProcess })
+    if (-not (Test-ShadowFinite $MaximumSampleGapSeconds) -or $MaximumSampleGapSeconds -le 0) {
+        throw 'MaximumSampleGapSeconds must be finite and positive.'
     }
-    # Availability, health and attribution are reported separately. A reading with
-    # native n/a, an unhealthy/stale telemetry token or a foreign process name is
-    # not stable-condition evidence, and it is never treated as a zero measurement.
-    #
-    # Telemetry needs a short, bounded warm-up after activation. Only a contiguous
-    # prefix of explicit Running/Warmup/Warmup readings before the first valid
-    # sample is allowed. Once a valid sample has been seen, any later unavailable
-    # or unhealthy reading is a post-readiness loss and fails the measurement; a
-    # run that never becomes valid, or one whose warm-up exceeds the configured
-    # reading/time bound, also fails. The allowance never suppresses identity or
-    # attribution checks.
+    if (-not (Test-ShadowFinite $TimingToleranceSeconds) -or $TimingToleranceSeconds -lt 0) {
+        throw 'TimingToleranceSeconds must be finite and non-negative.'
+    }
+    $timeBoundEnabled = (Test-ShadowFinite $InitialWarmupSeconds) -and $InitialWarmupSeconds -gt 0
+    $timingSupplied = ($null -ne $ActivationTimestampSeconds) -and (Test-ShadowFinite ([double]$ActivationTimestampSeconds))
+    $endpointSupplied = ($null -ne $EndpointElapsedSeconds) -and (Test-ShadowFinite ([double]$EndpointElapsedSeconds)) -and
+        ([double]$EndpointElapsedSeconds -ge 0)
+    $interval = @($Summary.FpsReadings | Where-Object {
+            $_.Index -gt $ActivationIndex -and ($EndpointIndex -le 0 -or $_.Index -le $EndpointIndex)
+        })
+    # Attribution is checked against every reading inside the acceptance interval.
+    # A reading with a different PID or process name is contrary evidence; it is
+    # never filtered out before the comparison.
+    $pidExpected = ($ExpectedPid -gt 0)
+    $processExpected = -not [string]::IsNullOrWhiteSpace($ExpectedProcess)
+    $attributionProblems = New-Object System.Collections.ArrayList
+    if (-not $pidExpected) { [void]$attributionProblems.Add('the expected workload PID was not supplied') }
+    if (-not $processExpected) { [void]$attributionProblems.Add('the expected workload process name was not captured') }
+    $attributed = New-Object System.Collections.ArrayList
+    $attributedIndexes = @{}
+    $matchedPid = 0
+    foreach ($reading in $interval) {
+        $pidMatch = ($pidExpected -and [int]$reading.Pid -eq $ExpectedPid)
+        $nameMatch = ($processExpected -and ([string]$reading.Process -ieq $ExpectedProcess))
+        if ($pidMatch) {
+            $matchedPid++
+        } elseif ($pidExpected) {
+            [void]$attributionProblems.Add(('reading index ' + [int]$reading.Index + ' has PID ' + [int]$reading.Pid + ', expected ' + $ExpectedPid))
+        }
+        if ($pidMatch -and $nameMatch) {
+            [void]$attributed.Add($reading)
+            $attributedIndexes[[int]$reading.Index] = $true
+            continue
+        }
+        if ($pidMatch -and $processExpected) {
+            [void]$attributionProblems.Add(('reading index ' + [int]$reading.Index + ' has process "' + [string]$reading.Process + '", expected "' + $ExpectedProcess + '"'))
+        }
+    }
+    $attributionOk = ($interval.Count -gt 0) -and ($attributionProblems.Count -eq 0) -and
+        ($attributed.Count -eq $interval.Count)
+    # Availability and health are reported separately. A reading with native n/a or
+    # an unhealthy/stale telemetry token is not stable-condition evidence, and it is
+    # never treated as a zero measurement. Telemetry needs a short, bounded warm-up
+    # after activation; only a contiguous Running/Warmup/Warmup prefix before the
+    # first valid sample is allowed. Any unavailable, unhealthy or unattributed
+    # reading after readiness fails the measurement.
     $healthyReadings = New-Object System.Collections.ArrayList
     $warmupReadings = New-Object System.Collections.ArrayList
     $postReadinessUnhealthy = New-Object System.Collections.ArrayList
     $seenValid = $false
     $firstValid = $null
-    foreach ($reading in $attributed) {
-        if ($reading.Healthy) {
+    foreach ($reading in $interval) {
+        $isAttributed = $attributedIndexes.ContainsKey([int]$reading.Index)
+        if ($isAttributed -and [bool]$reading.Healthy) {
             if (-not $seenValid) { $seenValid = $true; $firstValid = $reading }
             [void]$healthyReadings.Add($reading)
             continue
         }
-        if (-not $seenValid -and (Test-ShadowWarmupReading $reading)) {
+        if (-not $seenValid -and $isAttributed -and (Test-ShadowWarmupReading $reading)) {
             [void]$warmupReadings.Add($reading)
             continue
         }
         [void]$postReadinessUnhealthy.Add($reading)
     }
     $warmupExceeded = ($warmupReadings.Count -gt $InitialWarmupReadings)
+    $warmupTimingNeeded = $timeBoundEnabled -and ($warmupReadings.Count -gt 0)
+    $timingRequired = ($endpointSupplied -and $interval.Count -gt 0) -or $warmupTimingNeeded
+    $timingProblems = New-Object System.Collections.ArrayList
+    $timingOk = $true
+    if ($timingRequired -and -not $timingSupplied) {
+        [void]$timingProblems.Add('no parseable activation-callback timestamp was captured')
+        $timingOk = $false
+    }
+    if ($timingRequired -and -not $endpointSupplied) {
+        [void]$timingProblems.Add('no monotonic acceptance endpoint was supplied')
+        $timingOk = $false
+    }
+    $offsetByIndex = @{}
+    if ($timingOk -and $timingRequired) {
+        $previousOffset = -1.0
+        foreach ($reading in $interval) {
+            $timestamp = $reading.TimestampSeconds
+            if ($null -eq $timestamp -or -not (Test-ShadowFinite ([double]$timestamp))) {
+                [void]$timingProblems.Add(('reading index ' + [int]$reading.Index + ' has no parseable timestamp'))
+                $timingOk = $false
+                continue
+            }
+            $offset = [double]$timestamp - [double]$ActivationTimestampSeconds
+            if ($offset -lt 0) { $offset += 86400.0 }
+            if ($offset -gt ([double]$EndpointElapsedSeconds + $TimingToleranceSeconds)) {
+                [void]$timingProblems.Add(('reading index ' + [int]$reading.Index + ' is outside the monotonic acceptance endpoint (offset ' +
+                        [Math]::Round($offset, 3) + 's, endpoint ' + [Math]::Round([double]$EndpointElapsedSeconds, 3) + 's)'))
+                $timingOk = $false
+            }
+            if ($previousOffset -ge 0 -and $offset -lt ($previousOffset - 0.001)) {
+                [void]$timingProblems.Add(('reading index ' + [int]$reading.Index + ' timestamp moved backwards'))
+                $timingOk = $false
+            }
+            $offsetByIndex[[int]$reading.Index] = $offset
+            $previousOffset = $offset
+        }
+    }
     $warmupElapsedSeconds = $null
     $warmupTimeExceeded = $false
-    if ($timeBoundEnabled -and $ActivationTimestampSeconds -gt 0) {
-        $endTimestamp = $null
-        if ($firstValid -and $null -ne $firstValid.TimestampSeconds) {
-            $endTimestamp = [double]$firstValid.TimestampSeconds
-        } elseif ($warmupReadings.Count -gt 0) {
+    if ($timeBoundEnabled -and $timingOk) {
+        if ($warmupReadings.Count -eq 0) {
+            $warmupElapsedSeconds = 0.0
+        } elseif ($null -ne $firstValid -and $offsetByIndex.ContainsKey([int]$firstValid.Index)) {
+            $warmupElapsedSeconds = $offsetByIndex[[int]$firstValid.Index]
+        } elseif ($timingRequired) {
             $lastWarmup = $warmupReadings[$warmupReadings.Count - 1]
-            if ($null -ne $lastWarmup.TimestampSeconds) { $endTimestamp = [double]$lastWarmup.TimestampSeconds }
+            if ($offsetByIndex.ContainsKey([int]$lastWarmup.Index)) { $warmupElapsedSeconds = $offsetByIndex[[int]$lastWarmup.Index] }
         }
-        if ($null -ne $endTimestamp) {
-            $warmupElapsedSeconds = Get-ShadowElapsedSeconds $ActivationTimestampSeconds $endTimestamp
-            if ($warmupElapsedSeconds -gt $InitialWarmupSeconds) { $warmupTimeExceeded = $true }
+        if ($null -ne $warmupElapsedSeconds) {
+            $warmupElapsedSeconds = [Math]::Round($warmupElapsedSeconds, 3)
+        }
+        if ($null -ne $warmupElapsedSeconds -and $warmupElapsedSeconds -gt $InitialWarmupSeconds) {
+            $warmupTimeExceeded = $true
+        }
+    }
+    $cadenceOk = $null
+    $maximumObservedGapSeconds = $null
+    $endpointAgeSeconds = $null
+    if ($endpointSupplied -and $timingOk -and $interval.Count -gt 0) {
+        $lastOffset = $null
+        $maximumGap = 0.0
+        $cadenceComplete = $true
+        foreach ($reading in $interval) {
+            if (-not $offsetByIndex.ContainsKey([int]$reading.Index)) { $cadenceComplete = $false; continue }
+            $offset = $offsetByIndex[[int]$reading.Index]
+            if ($null -ne $lastOffset) {
+                $gap = $offset - $lastOffset
+                if ($gap -gt $maximumGap) { $maximumGap = $gap }
+            }
+            $lastOffset = $offset
+        }
+        if ($cadenceComplete -and $null -ne $lastOffset) {
+            $firstReading = $interval[0]
+            if ($offsetByIndex.ContainsKey([int]$firstReading.Index)) {
+                # The activation boundary is offset zero: initial silence is a
+                # cadence gap too, not an exempt prefix.
+                $maximumGap = [Math]::Max($maximumGap, [double]$offsetByIndex[[int]$firstReading.Index])
+            }
+            $maximumObservedGapSeconds = [Math]::Round($maximumGap, 3)
+            $endpointAge = [Math]::Max(0.0, [double]$EndpointElapsedSeconds - $lastOffset)
+            $endpointAgeSeconds = [Math]::Round($endpointAge, 3)
+            $cadenceOk = ($maximumGap -le $MaximumSampleGapSeconds) -and ($endpointAge -le $MaximumSampleGapSeconds)
+        } else {
+            $cadenceOk = $false
         }
     }
     $neverValid = (-not $seenValid)
@@ -1034,17 +1206,40 @@ function Get-ShadowFpsLineEvidence {
         $outputMin = ($outputValues | Measure-Object -Minimum).Minimum
         $outputMax = ($outputValues | Measure-Object -Maximum).Maximum
     }
-    $attributionOk = ($attributed.Count -gt 0 -and $attributed.Count -eq $readings.Count)
-    $healthOk = ($attributed.Count -gt 0) -and (-not $neverValid) -and (-not $warmupExceeded) -and
-        (-not $warmupTimeExceeded) -and ($postReadinessUnhealthy.Count -eq 0)
+    $healthTokens = @($interval | ForEach-Object { [string]$_.Telemetry } | Sort-Object -Unique)
+    $healthOk = ($interval.Count -gt 0) -and $timingOk -and (-not $neverValid) -and (-not $warmupExceeded) -and
+        (-not $warmupTimeExceeded) -and ($postReadinessUnhealthy.Count -eq 0) -and ($cadenceOk -ne $false)
+    $healthProblem = $null
+    if ($interval.Count -eq 0) {
+        $healthProblem = 'no post-activation --fps-line reading was observed'
+    } elseif (-not $timingOk) {
+        $healthProblem = 'timing evidence unavailable: ' + (@($timingProblems) -join '; ')
+    } elseif ($neverValid) {
+        $healthProblem = ('no Running/Valid/Valid sample was observed after ' + $interval.Count + ' readings (' +
+            (@($healthTokens) -join ', ') + ')')
+    } elseif ($warmupExceeded) {
+        $healthProblem = ('the initial telemetry warm-up used ' + $warmupReadings.Count + ' readings, exceeding the ' +
+            $InitialWarmupReadings + '-reading allowance')
+    } elseif ($warmupTimeExceeded) {
+        $healthProblem = ('the initial telemetry warm-up took ' + $warmupElapsedSeconds + 's, exceeding the ' +
+            $InitialWarmupSeconds + 's allowance')
+    } elseif ($cadenceOk -eq $false) {
+        $healthProblem = ('the post-activation sample cadence or endpoint freshness was not bounded (maximum gap ' +
+            [string]$maximumObservedGapSeconds + 's, endpoint age ' + [string]$endpointAgeSeconds + 's, limit ' +
+            $MaximumSampleGapSeconds + 's)')
+    } elseif ($postReadinessUnhealthy.Count -gt 0) {
+        $healthProblem = ('' + $postReadinessUnhealthy.Count + ' of ' + $interval.Count +
+            ' readings were unavailable, unhealthy or unattributed after readiness')
+    }
     return [pscustomobject]@{
-        Available = ($attributed.Count -gt 0)
-        Count = $attributed.Count
+        Available = ($interval.Count -gt 0)
+        Count = $interval.Count
         Healthy = $healthOk
         HealthyCount = $healthyReadings.Count
-        UnavailableCount = @($attributed | Where-Object { $null -eq $_.Native }).Count
-        UnhealthyTelemetryCount = $postReadinessUnhealthy.Count
-        TotalUnhealthyCount = @($attributed | Where-Object { -not $_.Healthy }).Count
+        HealthProblem = $healthProblem
+        UnavailableCount = @($interval | Where-Object { $null -eq $_.Native }).Count
+        UnhealthyTelemetryCount = @($interval | Where-Object { -not $_.Healthy }).Count
+        TotalUnhealthyCount = @($interval | Where-Object { -not $_.Healthy }).Count
         WarmupCount = $warmupReadings.Count
         WarmupAllowanceReadings = $InitialWarmupReadings
         WarmupAllowanceSeconds = if ($timeBoundEnabled) { $InitialWarmupSeconds } else { $null }
@@ -1055,19 +1250,63 @@ function Get-ShadowFpsLineEvidence {
         FirstValidIndex = if ($firstValid) { $firstValid.Index } else { $null }
         PostReadinessUnhealthyCount = $postReadinessUnhealthy.Count
         AttributionOk = $attributionOk
+        AttributionProblems = @($attributionProblems.ToArray())
         AttributedReadings = $attributed.Count
-        MatchedPidReadings = $readings.Count
+        MatchedPidReadings = $matchedPid
         ExpectedPid = $ExpectedPid
         ExpectedProcess = $ExpectedProcess
-        HealthTokens = @($attributed | ForEach-Object { [string]$_.Telemetry } | Sort-Object -Unique)
+        ProcessNameCaptured = $processExpected
+        TimingEvidenceRequired = $timingRequired
+        TimingEvidenceOk = $timingOk
+        TimingProblems = @($timingProblems.ToArray())
+        EndpointSupplied = $endpointSupplied
+        EndpointElapsedSeconds = if ($endpointSupplied) { [double]$EndpointElapsedSeconds } else { $null }
+        EndpointIndex = $EndpointIndex
+        MaximumSampleGapSeconds = $MaximumSampleGapSeconds
+        MaximumObservedGapSeconds = $maximumObservedGapSeconds
+        EndpointAgeSeconds = $endpointAgeSeconds
+        CadenceOk = $cadenceOk
+        HealthTokens = $healthTokens
         NativeMin = $nativeMin
         NativeMax = $nativeMax
         OutputMin = $outputMin
         OutputMax = $outputMax
-        Readings = $attributed
+        Readings = $interval
+        AttributedReadingsList = @($attributed.ToArray())
         WarmupReadings = @($warmupReadings.ToArray())
         PostReadinessUnhealthyReadings = @($postReadinessUnhealthy.ToArray())
-        Note = 'Only readings with telemetry Running/Valid/Valid, a present native/output value and the workload PID/name are stable-condition evidence. A bounded contiguous Running/Warmup/Warmup prefix before the first valid sample is allowed; any unavailable or unhealthy reading after readiness, an exceeded allowance or a never-valid run is a failed measurement condition, never zero FPS. Native and output values are process present-rate estimates from --fps-line. Output includes all output presentations, not only synthetic frames. They remain contextual evidence, not adoption, output-FPS acceptance or input-latency proof.'
+        Note = 'Only readings with telemetry Running/Valid/Valid, a present native/output value and the workload PID/process name are stable-condition evidence. Attribution is checked against every reading in the acceptance interval, including contrary PID or process-name readings. A bounded contiguous Running/Warmup/Warmup prefix before the first valid sample is allowed within the reading and monotonic elapsed bounds; any unavailable or unhealthy reading after readiness, an exceeded allowance, a missing sample gap, a missing tail, an unavailable endpoint or a never-valid run is a failed measurement condition, never zero FPS. Native and output values are process present-rate estimates from --fps-line. Output includes all output presentations, not only synthetic frames. They remain contextual evidence, not adoption, output-FPS acceptance or input-latency proof.'
+    }
+}
+
+function Test-ShadowFpsEvidenceAcceptance {
+    # Acceptance gate for --fps-line evidence. The healthy-sample count is the
+    # sufficiency gate: warm-up readings never satisfy it. The endpoint must have
+    # been supplied so cadence and freshness were actually bounded.
+    param(
+        [Parameter(Mandatory = $true)]$Evidence,
+        [int]$MinimumHealthyReadings = 5
+    )
+    if ($MinimumHealthyReadings -lt 1) { throw 'MinimumHealthyReadings must be at least 1.' }
+    $checks = New-Object System.Collections.ArrayList
+    $problems = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Name, [bool]$Ok, [string]$Detail)
+        [void]$checks.Add([pscustomobject]@{ Name = $Name; Passed = $Ok; Detail = $Detail })
+        if (-not $Ok) { [void]$problems.Add(($Name + ': ' + $Detail)) }
+    }
+    & $add 'post-activation --fps-line readings are present' ([bool]$Evidence.Available) ('readings ' + [int]$Evidence.Count)
+    & $add 'every reading is attributed to the workload PID and process name' ([bool]$Evidence.AttributionOk) ((@($Evidence.AttributionProblems) -join '; '))
+    & $add 'a monotonic acceptance endpoint was supplied' ([bool]$Evidence.EndpointSupplied) ('endpoint ' + [string]$Evidence.EndpointElapsedSeconds + 's')
+    & $add 'timing evidence is available and monotonic' ([bool]$Evidence.TimingEvidenceOk) ((@($Evidence.TimingProblems) -join '; '))
+    & $add 'sample cadence and endpoint freshness are bounded' ([bool]$Evidence.CadenceOk) ('maximum gap ' + [string]$Evidence.MaximumObservedGapSeconds + 's, endpoint age ' + [string]$Evidence.EndpointAgeSeconds + 's, limit ' + [string]$Evidence.MaximumSampleGapSeconds + 's')
+    & $add 'telemetry is healthy through the acceptance interval' ([bool]$Evidence.Healthy) ([string]$Evidence.HealthProblem)
+    & $add ('at least ' + $MinimumHealthyReadings + ' healthy attributed readings') ([int]$Evidence.HealthyCount -ge $MinimumHealthyReadings) ('healthy readings ' + [int]$Evidence.HealthyCount)
+    return [pscustomobject]@{
+        Ok = ($problems.Count -eq 0)
+        MinimumHealthyReadings = $MinimumHealthyReadings
+        Checks = @($checks.ToArray())
+        Problems = @($problems.ToArray())
     }
 }
 

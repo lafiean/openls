@@ -312,8 +312,9 @@ try {
     Add-Check 'Readings attributed to a different process name are rejected' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'foreign-process-attribution.log')
         $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload'
-        Assert-False 'available' $evidence.Available
+        Assert-True 'contrary readings are present' $evidence.Available
         Assert-False 'attribution' $evidence.AttributionOk
+        Assert-Equal 'count' 5 $evidence.Count
         Assert-Equal 'matched pid readings' 5 $evidence.MatchedPidReadings
         Assert-Equal 'attributed readings' 0 $evidence.AttributedReadings
     }
@@ -334,10 +335,11 @@ try {
     Add-Check 'A bounded initial telemetry warm-up before the first valid sample is accepted' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'initial-warmup-then-valid.log')
         $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
-            -InitialWarmupReadings 10 -InitialWarmupSeconds 20 -ActivationTimestampSeconds 36002.15
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 20 -ActivationTimestampSeconds 36002.15 `
+            -EndpointElapsedSeconds 27.85 -MaximumSampleGapSeconds 3
         Assert-True 'healthy' $evidence.Healthy
         Assert-Equal 'warmup count' 3 $evidence.WarmupCount
-        Assert-Equal 'healthy count' 4 $evidence.HealthyCount
+        Assert-Equal 'healthy count' 24 $evidence.HealthyCount
         Assert-Equal 'post-readiness unhealthy count' 0 $evidence.PostReadinessUnhealthyCount
         Assert-Equal 'first valid index' 16 $evidence.FirstValidIndex
         Assert-False 'warmup reading allowance exceeded' $evidence.WarmupExceeded
@@ -372,7 +374,8 @@ try {
     Add-Check 'A warm-up within the reading allowance but over the elapsed bound is rejected' {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'initial-warmup-then-valid.log')
         $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
-            -InitialWarmupReadings 10 -InitialWarmupSeconds 2 -ActivationTimestampSeconds 36002.15
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 2 -ActivationTimestampSeconds 36002.15 `
+            -EndpointElapsedSeconds 27.85 -MaximumSampleGapSeconds 3
         Assert-False 'healthy' $evidence.Healthy
         Assert-True 'warmup time allowance exceeded' $evidence.WarmupTimeExceeded
         Assert-False 'warmup reading allowance exceeded' $evidence.WarmupExceeded
@@ -389,6 +392,138 @@ try {
         Assert-Equal 'warmup count' 3 $evidence.WarmupCount
     }
 
+    # --- Five-healthy-sample gate, attribution, cadence and timing evidence ---
+    Add-Check 'Warm-up readings never satisfy the five-healthy-sample gate' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'warmup-insufficient-healthy.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 5.85 -MaximumSampleGapSeconds 3
+        Assert-True 'telemetry healthy' $evidence.Healthy
+        Assert-Equal 'count includes warm-up' 5 $evidence.Count
+        Assert-Equal 'healthy count excludes warm-up' 1 $evidence.HealthyCount
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'accepted with four warm-up readings' $acceptance.Ok
+        Assert-Contains 'problems' 'at least 5 healthy attributed readings' @($acceptance.Problems)
+    }
+    Add-Check 'An interleaved wrong-PID reading is contrary evidence, not discarded' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'interleaved-wrong-pid.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 7.85 -MaximumSampleGapSeconds 3
+        Assert-Equal 'interval readings' 8 $evidence.Count
+        Assert-Equal 'pid-matched readings' 7 $evidence.MatchedPidReadings
+        Assert-Equal 'fully attributed readings' 7 $evidence.AttributedReadings
+        Assert-False 'attribution' $evidence.AttributionOk
+        Assert-Contains 'attribution problems' 'PID 999' @($evidence.AttributionProblems)
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'wrong-PID evidence accepted' $acceptance.Ok
+    }
+    Add-Check 'An empty expected process name fails attribution closed' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'initial-warmup-then-valid.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess '' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 27.85 -MaximumSampleGapSeconds 3
+        Assert-False 'attribution' $evidence.AttributionOk
+        Assert-Contains 'attribution problems' 'process name was not captured' @($evidence.AttributionProblems)
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'empty expected name accepted' $acceptance.Ok
+    }
+    Add-Check 'An empty logged process name cannot satisfy attribution' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'empty-process-name.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 3.85 -MaximumSampleGapSeconds 3
+        Assert-False 'attribution' $evidence.AttributionOk
+        Assert-Equal 'fully attributed readings' 0 $evidence.AttributedReadings
+        Assert-Equal 'pid-matched readings' 3 $evidence.MatchedPidReadings
+    }
+    Add-Check 'A middle cadence gap fails the measurement' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'fps-middle-gap.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 15.85 -MaximumSampleGapSeconds 3
+        Assert-True 'timing evidence' $evidence.TimingEvidenceOk
+        Assert-False 'cadence' $evidence.CadenceOk
+        Assert-False 'healthy' $evidence.Healthy
+        if ([double]$evidence.MaximumObservedGapSeconds -le 3) { throw 'The middle gap was not measured.' }
+        Assert-Contains 'health problem' 'cadence or endpoint freshness' @([string]$evidence.HealthProblem)
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'middle-gap evidence accepted' $acceptance.Ok
+    }
+    Add-Check 'Initial silence before the first sample is a cadence gap' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'fps-late-first-sample.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 13.85 -MaximumSampleGapSeconds 3
+        Assert-True 'timing evidence' $evidence.TimingEvidenceOk
+        Assert-False 'cadence' $evidence.CadenceOk
+        if ([double]$evidence.MaximumObservedGapSeconds -lt 7) { throw 'The initial silence was not measured as a cadence gap.' }
+        Assert-Equal 'healthy count' 5 $evidence.HealthyCount
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'initial-silence evidence accepted' $acceptance.Ok
+    }
+    Add-Check 'A missing final sample fails endpoint freshness' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'fps-missing-tail.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 27.85 -MaximumSampleGapSeconds 3
+        Assert-True 'timing evidence' $evidence.TimingEvidenceOk
+        Assert-False 'cadence' $evidence.CadenceOk
+        Assert-False 'healthy' $evidence.Healthy
+        if ([double]$evidence.EndpointAgeSeconds -le 3) { throw 'The missing tail was not measured.' }
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'missing-tail evidence accepted' $acceptance.Ok
+    }
+    Add-Check 'Missing activation timing evidence fails closed when a warm-up exists' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'initial-warmup-then-valid.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -EndpointElapsedSeconds 27.85 -MaximumSampleGapSeconds 3
+        Assert-False 'timing evidence' $evidence.TimingEvidenceOk
+        Assert-False 'healthy' $evidence.Healthy
+        Assert-Contains 'timing problems' 'activation-callback timestamp' @($evidence.TimingProblems)
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'missing timing evidence accepted' $acceptance.Ok
+    }
+    Add-Check 'A missing acceptance endpoint fails the acceptance gate' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'midnight-warmup.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 86398.0 -MaximumSampleGapSeconds 3
+        Assert-False 'endpoint supplied' $evidence.EndpointSupplied
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'missing endpoint accepted' $acceptance.Ok
+        Assert-Contains 'problems' 'monotonic acceptance endpoint' @($acceptance.Problems)
+    }
+    Add-Check 'An activation timestamp at exactly 00:00:00.000 still enforces the elapsed bound' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'zero-activation-warmup.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 2 -ActivationTimestampSeconds 0.0 `
+            -EndpointElapsedSeconds 9.0 -MaximumSampleGapSeconds 3
+        Assert-True 'timing evidence' $evidence.TimingEvidenceOk
+        Assert-True 'elapsed bound enforced' $evidence.WarmupTimeExceeded
+        Assert-False 'healthy' $evidence.Healthy
+        if ([Math]::Abs([double]$evidence.WarmupElapsedSeconds - 5.0) -gt 0.001) {
+            throw ('zero-activation warm-up elapsed expected 5.0s, got ' + [string]$evidence.WarmupElapsedSeconds + '.')
+        }
+    }
+    Add-Check 'A midnight rollover inside the monotonic endpoint is accepted' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'midnight-warmup.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -InitialWarmupReadings 10 -InitialWarmupSeconds 20 -ActivationTimestampSeconds 86398.0 `
+            -EndpointElapsedSeconds 10.0 -MaximumSampleGapSeconds 3
+        Assert-True 'timing evidence' $evidence.TimingEvidenceOk
+        Assert-True 'healthy' $evidence.Healthy
+        Assert-True 'cadence' $evidence.CadenceOk
+        Assert-Equal 'healthy count' 7 $evidence.HealthyCount
+        if ([Math]::Abs([double]$evidence.WarmupElapsedSeconds - 2.5) -gt 0.001) {
+            throw ('midnight warm-up elapsed expected 2.5s, got ' + [string]$evidence.WarmupElapsedSeconds + '.')
+        }
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-True 'dense healthy evidence accepted' $acceptance.Ok
+    }
+    Add-Check 'A backwards clock change is rejected by the monotonic endpoint' {
+        $summary = Get-ShadowLogSummary (Join-Path $fixtures 'clock-change.log')
+        $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload' `
+            -ActivationTimestampSeconds 36002.15 -EndpointElapsedSeconds 27.85 -MaximumSampleGapSeconds 3
+        Assert-False 'timing evidence' $evidence.TimingEvidenceOk
+        Assert-False 'healthy' $evidence.Healthy
+        Assert-Contains 'timing problems' 'monotonic acceptance endpoint' @($evidence.TimingProblems)
+        $acceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $evidence -MinimumHealthyReadings 5
+        Assert-False 'clock-change evidence accepted' $acceptance.Ok
+    }
+
     # --- Live receipt-bound activation identity -------------------------------
     # The preserved failed run lost identity because GetWindowThreadProcessId ran
     # in the evaluation block after the workload had already been cleaned up. The
@@ -399,14 +534,90 @@ try {
             Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Status = 2; Error = 0
             TimestampSeconds = 36002.15; Raw = '[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 err=0'
         }
-        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true -CapturedLive $true
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true `
+            -ProcessAlive $true -ProcessCreationUtcTicks 637000000000000001 -CapturedLive $true
         Assert-Equal 'receipt pid' 1234 $receipt.Pid
         Assert-True 'captured live' $receipt.CapturedLive
         Assert-True 'window alive' $receipt.WindowAlive
+        Assert-True 'process alive' $receipt.ProcessAlive
+        Assert-Equal 'creation identity' 637000000000000001 $receipt.ProcessCreationUtcTicks
         Assert-Equal 'receipt timestamp' 36002.15 $receipt.TimestampSeconds
-        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234 -ExpectedIndex 20
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234 -ExpectedIndex 20 `
+            -ExpectedProcessCreationUtcTicks 637000000000000001
         Assert-True 'identity established' $result.Ok
         Assert-Equal 'identity problems' 0 @($result.Problems).Count
+    }
+    Add-Check 'A reused PID whose creation identity differs is rejected' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true `
+            -ProcessAlive $true -ProcessCreationUtcTicks 637000000000000002 -CapturedLive $true
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234 `
+            -ExpectedProcessCreationUtcTicks 637000000000000001
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'creation identity matches the owned workload process' @($result.Problems)
+    }
+    Add-Check 'A receipt without a process creation identity fails closed' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true `
+            -ProcessAlive $true -ProcessCreationUtcTicks 0 -CapturedLive $true
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'creation identity recorded' @($result.Problems)
+    }
+    Add-Check 'A receipt whose owner process was not alive is rejected' {
+        $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true `
+            -ProcessAlive $false -ProcessCreationUtcTicks 637000000000000001 -CapturedLive $true
+        $result = Test-ShadowCallbackIdentityReceipt -Receipt $receipt -ExpectedHwnd 0x1A2B3C40 -ExpectedPid 1234
+        Assert-False 'identity established' $result.Ok
+        Assert-Contains 'problems' 'owner process was alive' @($result.Problems)
+    }
+    Add-Check 'The captured receipt binds to the complete recorded callback' {
+        $callback = [pscustomobject]@{
+            Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Status = 2; Error = 0
+            TimestampSeconds = 36002.15; Raw = '[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 err=0'
+        }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true `
+            -ProcessAlive $true -ProcessCreationUtcTicks 637000000000000001 -CapturedLive $true
+        $result = Test-ShadowCallbackReceiptBinding -Receipt $receipt -Callback $callback -ExpectedHwnd 0x1A2B3C40 -AfterIndex 15
+        Assert-True 'binding established' $result.Ok
+        Assert-Equal 'binding problems' 0 @($result.Problems).Count
+    }
+    Add-Check 'A changed receipt raw line or timestamp fails callback binding' {
+        $callback = [pscustomobject]@{
+            Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Status = 2; Error = 0
+            TimestampSeconds = 36002.15; Raw = '[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 err=0'
+        }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true `
+            -ProcessAlive $true -ProcessCreationUtcTicks 637000000000000001 -CapturedLive $true
+        $changedRaw = [pscustomobject]@{
+            Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Status = 2; Error = 0
+            TimestampSeconds = 36002.15; Raw = '[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 err=0 substituted'
+        }
+        $rawResult = Test-ShadowCallbackReceiptBinding -Receipt $receipt -Callback $changedRaw -ExpectedHwnd 0x1A2B3C40 -AfterIndex 15
+        Assert-False 'changed raw accepted' $rawResult.Ok
+        Assert-Contains 'problems' 'raw line matches' @($rawResult.Problems)
+        $changedTime = [pscustomobject]@{
+            Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Status = 2; Error = 0
+            TimestampSeconds = 36002.250; Raw = '[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 err=0'
+        }
+        $timeResult = Test-ShadowCallbackReceiptBinding -Receipt $receipt -Callback $changedTime -ExpectedHwnd 0x1A2B3C40 -AfterIndex 15
+        Assert-False 'changed timestamp accepted' $timeResult.Ok
+        Assert-Contains 'problems' 'timestamp matches' @($timeResult.Problems)
+    }
+    Add-Check 'A stale callback index outside the pre-activation boundary fails binding' {
+        $callback = [pscustomobject]@{
+            Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Status = 2; Error = 0
+            TimestampSeconds = 36002.15; Raw = '[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 err=0'
+        }
+        $receipt = New-ShadowCallbackIdentityReceipt -Callback $callback -ObservedPid 1234 -WindowAlive $true `
+            -ProcessAlive $true -ProcessCreationUtcTicks 637000000000000001 -CapturedLive $true
+        $result = Test-ShadowCallbackReceiptBinding -Receipt $receipt -Callback $callback -ExpectedHwnd 0x1A2B3C40 -AfterIndex 20
+        Assert-False 'stale index accepted' $result.Ok
+        Assert-Contains 'problems' 'pre-activation boundary' @($result.Problems)
+        $missing = Test-ShadowCallbackReceiptBinding -Receipt $receipt -Callback $null -ExpectedHwnd 0x1A2B3C40 -AfterIndex 15
+        Assert-False 'missing callback accepted' $missing.Ok
+        Assert-Contains 'problems' 'present in the final log' @($missing.Problems)
     }
     Add-Check 'A receipt that was not captured live is rejected even when it carries a PID' {
         $callback = [pscustomobject]@{ Index = 20; Hwnd = 0x1A2B3C40; HwndHex = '1A2B3C40'; Raw = 'cb' }
@@ -466,6 +677,31 @@ try {
             if ($call.Index -gt $cleanupIndex) {
                 throw ('WindowPid is called after cleanup at offset ' + $call.Index + '; identity must be captured live.')
             }
+        }
+    }
+
+    Add-Check 'The physical harness supplies bounded timing, cadence and complete receipt binding' {
+        $text = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Test-ShadowPolicy.ps1')
+        foreach ($needle in @(
+                '-EndpointElapsedSeconds $evidenceEndpointElapsedSeconds', '-EndpointIndex $evidenceEndpointIndex',
+                '-MaximumSampleGapSeconds $MaximumSampleGapSeconds',
+                'Test-ShadowFpsEvidenceAcceptance -Evidence $fpsEvidence -MinimumHealthyReadings 5',
+                'Test-ShadowCallbackReceiptBinding', '-ExpectedProcessCreationUtcTicks $expectedCreationTicks',
+                '-ExpectedIndex ([int]$activationIdentity.Index)')) {
+            if ($text.IndexOf($needle, [StringComparison]::Ordinal) -lt 0) {
+                throw "Test-ShadowPolicy.ps1 does not use $needle."
+            }
+        }
+        if ($text -match '\$workload\.Process\.ProcessName') {
+            throw 'Test-ShadowPolicy.ps1 re-reads the workload process name after cleanup instead of using the captured identity.'
+        }
+        if ($text -notmatch 'ProcessName\s*=\s*\$processName') {
+            throw 'Test-ShadowPolicy.ps1 does not capture the workload process name in its live context.'
+        }
+        $capture = $text.IndexOf('$evidenceEndpointIndex = Get-ShadowLogLineCount $stdout', [StringComparison]::Ordinal)
+        $cleanup = $text.IndexOf('$cleanup = Invoke-ShadowCleanupSteps', [StringComparison]::Ordinal)
+        if ($capture -lt 0 -or $cleanup -lt 0 -or $capture -gt $cleanup) {
+            throw 'The acceptance endpoint is not captured before cleanup.'
         }
     }
 
@@ -586,12 +822,33 @@ try {
         # The shared Common.ps1 Win32 ownership helper is not loaded here.
         function global:Test-WindowOwnership([int64]$Hwnd, [int]$ProcessId) { return ($Hwnd -ne 777) }
         $deadline = New-ShadowDeadline -Seconds 30
-        $context = [pscustomobject]@{ Pid = $PID; Hwnd = 4242; Process = [pscustomobject]@{ Id = $PID } }
+        $self = Get-Process -Id $PID
+        $selfTicks = [long]$self.StartTime.ToUniversalTime().Ticks
+        $context = [pscustomobject]@{
+            Pid = $PID; Hwnd = 4242; ProcessName = 'presentation-workload'
+            ProcessCreationUtcTicks = $selfTicks; Process = [pscustomobject]@{ Id = $PID }
+        }
         Assert-True 'identity accepted' (Test-ShadowWorkloadIdentity -Context $context -Deadline $deadline)
-        $wrongPid = [pscustomobject]@{ Pid = ($PID + 1); Hwnd = 4242; Process = [pscustomobject]@{ Id = $PID } }
+        $wrongPid = [pscustomobject]@{
+            Pid = ($PID + 1); Hwnd = 4242; ProcessName = 'presentation-workload'
+            ProcessCreationUtcTicks = $selfTicks; Process = [pscustomobject]@{ Id = $PID }
+        }
         Assert-Throws 'pid mismatch' { Test-ShadowWorkloadIdentity -Context $wrongPid -Deadline $deadline }
-        $foreignWindow = [pscustomobject]@{ Pid = $PID; Hwnd = 777; Process = [pscustomobject]@{ Id = $PID } }
+        $foreignWindow = [pscustomobject]@{
+            Pid = $PID; Hwnd = 777; ProcessName = 'presentation-workload'
+            ProcessCreationUtcTicks = $selfTicks; Process = [pscustomobject]@{ Id = $PID }
+        }
         Assert-Throws 'ownership mismatch' { Test-ShadowWorkloadIdentity -Context $foreignWindow -Deadline $deadline }
+        $reusedPid = [pscustomobject]@{
+            Pid = $PID; Hwnd = 4242; ProcessName = 'presentation-workload'
+            ProcessCreationUtcTicks = ($selfTicks + 1); Process = [pscustomobject]@{ Id = $PID }
+        }
+        Assert-Throws 'reused pid' { Test-ShadowWorkloadIdentity -Context $reusedPid -Deadline $deadline }
+        $missingName = [pscustomobject]@{
+            Pid = $PID; Hwnd = 4242; ProcessName = ''
+            ProcessCreationUtcTicks = $selfTicks; Process = [pscustomobject]@{ Id = $PID }
+        }
+        Assert-Throws 'missing process name' { Test-ShadowWorkloadIdentity -Context $missingName -Deadline $deadline }
         $script:fakeNow = 0.0
         $shortDeadline = New-ShadowDeadline -Seconds 1 -Clock { $script:fakeNow }
         $script:fakeNow = 5000.0

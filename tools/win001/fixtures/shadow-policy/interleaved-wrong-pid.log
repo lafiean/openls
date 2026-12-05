@@ -1,0 +1,12 @@
+[10:00:02.150] [cb] status=2 hwnd=1A2B3C40 1920x1080->2560x1440 resized=False scale=1.333 err=0
+[10:00:03.000] native 45.0 fps (presentation-workload 1234) | output 100.0 fps | LSFG3 adaptive->144 | eff x2.22 | telemetry Running/Valid/Valid
+[10:00:04.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:05.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:06.000] native 60.0 fps (presentation-workload 999) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.00 | telemetry Running/Valid/Valid
+[10:00:07.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:08.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:09.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:10.000] native 45.0 fps (presentation-workload 1234) | output 120.0 fps | LSFG3 adaptive->144 | eff x2.67 | telemetry Running/Valid/Valid
+[10:00:11.000] deactivating
+[10:00:11.100] [cb] status=0 hwnd=0 0x0->0x0 resized=False scale=0.000 err=0
+[10:00:11.110] off

@@ -20,6 +20,7 @@ param(
     [int]$PostStopHoldSeconds = 2,
     [int]$InitialWarmupReadings = 10,
     [double]$InitialWarmupSeconds = 20,
+    [double]$MaximumSampleGapSeconds = 3,
     [double]$MinimumDwellSeconds = 20,
     [int]$PacingTolerancePercent = 20,
     [switch]$SkipManualStop,
@@ -45,6 +46,9 @@ if ($PostStopHoldSeconds -lt 1) { throw 'PostStopHoldSeconds must be at least on
 if (-not (Test-ShadowFinite $MinimumDwellSeconds) -or $MinimumDwellSeconds -lt 0) { throw 'MinimumDwellSeconds must be finite and non-negative.' }
 if ($InitialWarmupReadings -lt 0) { throw 'InitialWarmupReadings must be non-negative; 0 disables the warm-up allowance.' }
 if (-not (Test-ShadowFinite $InitialWarmupSeconds) -or $InitialWarmupSeconds -lt 0) { throw 'InitialWarmupSeconds must be finite and non-negative; 0 disables the elapsed-time bound.' }
+if (-not (Test-ShadowFinite $MaximumSampleGapSeconds) -or $MaximumSampleGapSeconds -le 0 -or $MaximumSampleGapSeconds -gt 30) {
+    throw 'MaximumSampleGapSeconds must be finite and between 0 and 30 seconds; the default 3s covers the 1s --fps-line cadence.'
+}
 if ($PacingTolerancePercent -lt 0 -or $PacingTolerancePercent -gt 50) { throw 'PacingTolerancePercent must be between 0 and 50.' }
 
 Write-Section 'PHASE4-S2 shadow-only physical validation harness'
@@ -52,6 +56,7 @@ Write-Note 'The app runs with --no-auto-fg --fg-shadow. The shadow observer neve
 Write-Note 'The only native activation/deactivation is the existing manual hotkey path, exercised on the synthetic workload.'
 Write-Note 'No output FPS or native adoption is inferred. Radar, display mode and display refresh are never changed.'
 Write-Note ('Policy acceptance requires post-activation ordered decisions; the default ' + $MinimumDwellSeconds + 's dwell is the app default, not a harness-imposed switch.')
+Write-Note ('FPS evidence requires five healthy attributed readings, an explicit acceptance endpoint, bounded ' + $MaximumSampleGapSeconds + 's sample cadence/freshness and a bounded warm-up.')
 Write-Note ('One monotonic deadline bounds startup, activation, decisions, the monitored terminal hold and the manual stop; cleanup keeps a separate bounded budget.')
 
 function Resolve-ShadowAppDirectory([string]$Path) {
@@ -436,12 +441,21 @@ function Wait-ShadowWorkloadContext {
     }
     Start-Sleep -Milliseconds 500
     $info = Get-Content -Raw -LiteralPath $infoPath | ConvertFrom-Json
+    # Capture the process name and creation identity while the owned workload is
+    # alive. Reading them after cleanup can fail or see a reused PID, which would
+    # disable name attribution or accept a different process instance.
+    $processName = ''
+    $creationTicks = [long]0
+    try { $processName = [string]$Process.ProcessName } catch { $processName = '' }
+    try { $creationTicks = [long]$Process.StartTime.ToUniversalTime().Ticks } catch { $creationTicks = [long]0 }
     $context = [pscustomobject]@{
         Schema = 1
         Pid = [int]$info.pid
         Hwnd = [int64]$info.hwnd
         HwndHex = $info.hwndHex
         Title = $info.title
+        ProcessName = $processName
+        ProcessCreationUtcTicks = $creationTicks
         QpcFrequency = [int64]$info.qpcFrequency
         InfoPath = $infoPath
         WorkloadDirectory = $workloadDir
@@ -464,6 +478,22 @@ function Test-ShadowWorkloadIdentity {
         throw ("Workload reported PID " + $Context.Pid + ' but the owned process is ' + $Context.Process.Id + '.')
     }
     if (-not (Get-Process -Id $Context.Pid -ErrorAction SilentlyContinue)) { throw 'Workload process is no longer running.' }
+    if ([string]::IsNullOrWhiteSpace([string]$Context.ProcessName)) { throw 'The workload process name was not captured while it was running.' }
+    if ([long]$Context.ProcessCreationUtcTicks -le 0) { throw 'The workload process creation identity was not captured while it was running.' }
+    $live = $null
+    $liveTicks = [long]0
+    try {
+        $live = [System.Diagnostics.Process]::GetProcessById([int]$Context.Pid)
+        if ($live.HasExited) { throw ('Workload process ' + $Context.Pid + ' has exited.') }
+        $liveTicks = [long]$live.StartTime.ToUniversalTime().Ticks
+    } catch {
+        throw ('The workload process creation identity could not be re-read: ' + $_.Exception.Message)
+    } finally {
+        if ($live) { $live.Dispose() }
+    }
+    if ($liveTicks -ne [long]$Context.ProcessCreationUtcTicks) {
+        throw ('The workload PID ' + $Context.Pid + ' now refers to a different process instance (creation identity changed).')
+    }
     if (-not (Test-WindowOwnership -Hwnd $Context.Hwnd -ProcessId $Context.Pid)) {
         throw ("Workload HWND is not owned by PID " + $Context.Pid + '.')
     }
@@ -657,6 +687,11 @@ foreach ($definition in $definitionList) {
         $presentation = $null
         $activationIdentity = $null
         $activationIndex = 0
+        $activationBoundaryIndex = 0
+        $activationStopwatch = $null
+        $evidenceEndpointIndex = 0
+        $evidenceEndpointElapsedSeconds = $null
+        $evidenceEndpointCaptured = $false
         $stopRequestIndex = 0
         $terminalObservedUtc = $null
         $workloadAliveBeforeStop = $null
@@ -750,6 +785,7 @@ foreach ($definition in $definitionList) {
             if (-not $foreground.Ok) { throw ('Target foreground was lost before activation: ' + $foreground.Note) }
 
             $preActivationLineCount = Get-ShadowLogLineCount $stdout
+            $activationBoundaryIndex = $preActivationLineCount
             $activationSend = Send-ShadowHotkey
             $checks['activationHotkeySent'] = $activationSend.Ok
             $checks['activationHotkeyInputs'] = $activationSend.Sent
@@ -766,6 +802,8 @@ foreach ($definition in $definitionList) {
                 $hwndValue = [IntPtr]::new([int64]$candidate.Hwnd)
                 $windowAlive = $false
                 $observedPid = 0
+                $processAlive = $false
+                $creationTicks = [long]0
                 try {
                     $windowAlive = [Win001.ShadowHarnessNative]::IsWindow($hwndValue)
                     if ($windowAlive) { $observedPid = [int][Win001.ShadowHarnessNative]::WindowPid($hwndValue) }
@@ -773,9 +811,32 @@ foreach ($definition in $definitionList) {
                     $windowAlive = $false
                     $observedPid = 0
                 }
+                if ($observedPid -gt 0) {
+                    $observed = $null
+                    try {
+                        $observed = [System.Diagnostics.Process]::GetProcessById($observedPid)
+                        $processAlive = (-not $observed.HasExited)
+                        $creationTicks = [long]$observed.StartTime.ToUniversalTime().Ticks
+                    } catch {
+                        $processAlive = $false
+                        $creationTicks = [long]0
+                    } finally {
+                        if ($observed) { $observed.Dispose() }
+                    }
+                }
+                $ownedTicks = [long]0
+                if ($workload -and $workload.PSObject.Properties['ProcessCreationUtcTicks']) {
+                    $ownedTicks = [long]$workload.ProcessCreationUtcTicks
+                }
+                $ownedAlive = ($null -ne $workload -and -not $workload.Process.HasExited)
+                $capturedLive = ($windowAlive -and $observedPid -gt 0 -and $processAlive -and $creationTicks -gt 0 -and
+                    $ownedAlive -and ($observedPid -eq [int]$workload.Pid) -and
+                    ($ownedTicks -le 0 -or $creationTicks -eq $ownedTicks))
                 return (New-ShadowCallbackIdentityReceipt -Callback $candidate -ObservedPid $observedPid `
-                        -WindowAlive $windowAlive -CapturedLive $true)
+                        -WindowAlive $windowAlive -ProcessAlive $processAlive `
+                        -ProcessCreationUtcTicks $creationTicks -CapturedLive $capturedLive)
             } $activationBudget
+            $activationStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
             $checks['activationCallbackSeen'] = ($null -ne $activationIdentity)
             if (-not $activationIdentity) { throw 'No new activation callback for the workload HWND was observed within the bounded deadline.' }
             $activationIndex = [int]$activationIdentity.Index
@@ -784,6 +845,8 @@ foreach ($definition in $definitionList) {
             $checks['activationCallbackPid'] = $activationIdentity.Pid
             $checks['activationCallbackCapturedLive'] = $activationIdentity.CapturedLive
             $checks['activationCallbackWindowAlive'] = $activationIdentity.WindowAlive
+            $checks['activationCallbackProcessAlive'] = $activationIdentity.ProcessAlive
+            $checks['activationCallbackProcessCreationUtcTicks'] = $activationIdentity.ProcessCreationUtcTicks
             $checks['activationCallbackIdentityReceipt'] = $activationIdentity
 
             $runningBudget = Get-ShadowPhaseBudget -PhaseName 'postActivationRunning' -PhaseSeconds $DecisionTimeoutSeconds -Deadline $deadline -Checks $checks
@@ -862,7 +925,14 @@ foreach ($definition in $definitionList) {
             if (-not $SkipManualStop) {
                 if (-not $appAliveBeforeStop) { throw 'Application exited before the manual-stop test.' }
                 if (-not $workloadAliveBeforeStop) { throw 'Workload exited before the manual-stop test; the workload must stay alive through the bounded stop.' }
-                $stopRequestIndex = Get-ShadowLogLineCount $stdout
+                # The acceptance interval ends at the manual-stop request, before
+                # any teardown. The endpoint index excludes post-stop log lines; the
+                # monotonic elapsed time bounds every reading timestamp and the final
+                # sample age, so silence cannot pass as health.
+                $evidenceEndpointIndex = Get-ShadowLogLineCount $stdout
+                if ($activationStopwatch) { $evidenceEndpointElapsedSeconds = $activationStopwatch.Elapsed.TotalSeconds }
+                $evidenceEndpointCaptured = $true
+                $stopRequestIndex = $evidenceEndpointIndex
                 $checks['manualStopRequestIndex'] = $stopRequestIndex
                 $stopSend = Send-ShadowHotkey
                 $checks['manualStopHotkeySent'] = $stopSend.Ok
@@ -898,6 +968,9 @@ foreach ($definition in $definitionList) {
                 if (-not $appAliveAfterStop) { throw 'Application exited during manual stop; the stop path must leave the process running.' }
                 if (-not $workloadAliveAfterStop) { throw 'Workload exited during manual stop; the harness requires the workload to stay alive through the stop evidence.' }
             } else {
+                $evidenceEndpointIndex = Get-ShadowLogLineCount $stdout
+                if ($activationStopwatch) { $evidenceEndpointElapsedSeconds = $activationStopwatch.Elapsed.TotalSeconds }
+                $evidenceEndpointCaptured = $true
                 $checks['manualStopCallbackSeen'] = $null
                 $checks['manualStopSkipped'] = $true
             }
@@ -906,6 +979,19 @@ foreach ($definition in $definitionList) {
             [void]$problems.Add($failure)
             Write-Fail $failure
         } finally {
+            # If the scenario failed before its acceptance endpoint, capture the
+            # endpoint now, before cleanup, so the measurement evidence still has a
+            # real monotonic bound. Post-stop lines stay outside the interval.
+            if (-not $evidenceEndpointCaptured -and $null -ne $activationStopwatch) {
+                try {
+                    $evidenceEndpointIndex = Get-ShadowLogLineCount $stdout
+                    if ($stopRequestIndex -gt 0 -and $evidenceEndpointIndex -gt $stopRequestIndex) {
+                        $evidenceEndpointIndex = $stopRequestIndex
+                    }
+                    $evidenceEndpointElapsedSeconds = $activationStopwatch.Elapsed.TotalSeconds
+                    $evidenceEndpointCaptured = $true
+                } catch { }
+            }
             # Cleanup steps are independently protected: a failing application
             # shutdown still attempts workload cleanup, and every failure is
             # retained in the result instead of escaping the scenario.
@@ -961,11 +1047,16 @@ foreach ($definition in $definitionList) {
             $logSummary = Get-ShadowLogSummary $stdout
             $expectedHwnd = [int64]0
             $expectedPid = 0
-            $expectedProcess = 'presentation-workload'
+            $expectedProcess = ''
+            $expectedCreationTicks = [long]0
             if ($workload) {
                 $expectedHwnd = [int64]$workload.Hwnd
                 $expectedPid = [int]$workload.Pid
-                try { $expectedProcess = [string]$workload.Process.ProcessName } catch { }
+                if ($workload.PSObject.Properties['ProcessName']) { $expectedProcess = [string]$workload.ProcessName }
+                if ($workload.PSObject.Properties['ProcessCreationUtcTicks']) { $expectedCreationTicks = [long]$workload.ProcessCreationUtcTicks }
+            }
+            if ($null -ne $workload -and [string]::IsNullOrWhiteSpace($expectedProcess)) {
+                [void]$problems.Add('workload identity: the process name was not captured before cleanup, so --fps-line attribution cannot be established')
             }
             $checks['shadowDecisionCount'] = $logSummary.DecisionCount
             $checks['shadowIntents'] = @($logSummary.Intents)
@@ -988,27 +1079,33 @@ foreach ($definition in $definitionList) {
                     # Validate the live receipt only. The workload may already be
                     # terminated here, so no HWND lookup is performed in this block.
                     $identityResult = Test-ShadowCallbackIdentityReceipt -Receipt $activationIdentity `
-                        -ExpectedHwnd $expectedHwnd -ExpectedPid $expectedPid
-                    $receiptBound = $false
-                    foreach ($loggedCallback in @($logSummary.ActivationCallbacks)) {
-                        if ([int]$loggedCallback.Index -eq [int]$activationIdentity.Index -and
-                            [int64]$loggedCallback.Hwnd -eq [int64]$activationIdentity.Hwnd) {
-                            $receiptBound = $true
-                            break
-                        }
+                        -ExpectedHwnd $expectedHwnd -ExpectedPid $expectedPid -ExpectedIndex ([int]$activationIdentity.Index) `
+                        -ExpectedProcessCreationUtcTicks $expectedCreationTicks
+                    $loggedCallback = $null
+                    foreach ($candidate in @($logSummary.ActivationCallbacks)) {
+                        if ([int]$candidate.Index -eq [int]$activationIdentity.Index) { $loggedCallback = $candidate; break }
                     }
+                    $bindingResult = Test-ShadowCallbackReceiptBinding -Receipt $activationIdentity -Callback $loggedCallback `
+                        -ExpectedHwnd $expectedHwnd -AfterIndex $activationBoundaryIndex
+                    $receiptBound = $bindingResult.Ok
                     $checks['activationCallbackHwnd'] = $activationIdentity.Hwnd
                     $checks['activationCallbackPid'] = $activationIdentity.Pid
                     $checks['activationCallbackCapturedLive'] = $activationIdentity.CapturedLive
                     $checks['activationCallbackWindowAlive'] = $activationIdentity.WindowAlive
+                    $checks['activationCallbackProcessAlive'] = $activationIdentity.ProcessAlive
+                    $checks['activationCallbackProcessCreationUtcTicks'] = $activationIdentity.ProcessCreationUtcTicks
                     $checks['activationCallbackMatchesWorkloadPid'] = ($expectedPid -gt 0 -and [int]$activationIdentity.Pid -eq $expectedPid)
                     $checks['activationIdentityReceiptBound'] = $receiptBound
+                    $checks['activationIdentityBindingChecks'] = @($bindingResult.Checks)
+                    $checks['activationIdentityBindingProblems'] = @($bindingResult.Problems)
                     $checks['activationIdentityOk'] = ($identityResult.Ok -and $receiptBound)
                     $checks['activationIdentityChecks'] = @($identityResult.Checks)
                     $checks['activationIdentityProblems'] = @($identityResult.Problems)
                     $checks['activationCallbackIdentityReceipt'] = $activationIdentity
                     if (-not $receiptBound) {
-                        [void]$problems.Add('activation callback identity: the live receipt is not bound to the activation callback recorded in the final log')
+                        foreach ($item in @($bindingResult.Problems)) {
+                            [void]$problems.Add('activation callback identity: the live receipt is not bound to the activation callback recorded in the final log: ' + $item)
+                        }
                     }
                     if (-not $identityResult.Ok) {
                         foreach ($item in @($identityResult.Problems)) { [void]$problems.Add('activation callback identity: ' + $item) }
@@ -1052,17 +1149,23 @@ foreach ($definition in $definitionList) {
                 $checks['manualStopAcceptanceOk'] = $null
             }
 
-            $activationTimestampSeconds = 0.0
+            $activationTimestampSeconds = $null
             if ($activationIdentity -and $null -ne $activationIdentity.TimestampSeconds) {
                 $activationTimestampSeconds = [double]$activationIdentity.TimestampSeconds
             }
             $fpsEvidence = Get-ShadowFpsLineEvidence -Summary $logSummary -ActivationIndex $activationIndex -ExpectedPid $expectedPid `
                 -ExpectedProcess $expectedProcess -InitialWarmupReadings $InitialWarmupReadings `
-                -InitialWarmupSeconds $InitialWarmupSeconds -ActivationTimestampSeconds $activationTimestampSeconds
+                -InitialWarmupSeconds $InitialWarmupSeconds -ActivationTimestampSeconds $activationTimestampSeconds `
+                -EndpointElapsedSeconds $evidenceEndpointElapsedSeconds -EndpointIndex $evidenceEndpointIndex `
+                -MaximumSampleGapSeconds $MaximumSampleGapSeconds
             $checks['fpsLineEvidenceAvailable'] = $fpsEvidence.Available
             $checks['fpsLineEvidenceCount'] = $fpsEvidence.Count
             $checks['fpsLineEvidenceHealthy'] = $fpsEvidence.Healthy
+            $checks['fpsLineEvidenceHealthProblem'] = $fpsEvidence.HealthProblem
             $checks['fpsLineEvidenceHealthyCount'] = $fpsEvidence.HealthyCount
+            $checks['fpsLineEvidenceMinimumHealthy'] = 5
+            $checks['fpsLineEvidenceAttributedCount'] = $fpsEvidence.AttributedReadings
+            $checks['fpsLineEvidenceMatchedPidCount'] = $fpsEvidence.MatchedPidReadings
             $checks['fpsLineEvidenceUnavailableCount'] = $fpsEvidence.UnavailableCount
             $checks['fpsLineEvidenceUnhealthyTelemetryCount'] = $fpsEvidence.UnhealthyTelemetryCount
             $checks['fpsLineWarmupCount'] = $fpsEvidence.WarmupCount
@@ -1075,34 +1178,28 @@ foreach ($definition in $definitionList) {
             $checks['fpsLineFirstValidIndex'] = $fpsEvidence.FirstValidIndex
             $checks['fpsLinePostReadinessUnhealthyCount'] = $fpsEvidence.PostReadinessUnhealthyCount
             $checks['fpsLineEvidenceAttributionOk'] = $fpsEvidence.AttributionOk
+            $checks['fpsLineEvidenceAttributionProblems'] = @($fpsEvidence.AttributionProblems)
             $checks['fpsLineEvidenceHealthTokens'] = @($fpsEvidence.HealthTokens)
+            $checks['fpsLineTimingEvidenceRequired'] = $fpsEvidence.TimingEvidenceRequired
+            $checks['fpsLineTimingEvidenceOk'] = $fpsEvidence.TimingEvidenceOk
+            $checks['fpsLineTimingProblems'] = @($fpsEvidence.TimingProblems)
+            $checks['fpsLineEndpointSupplied'] = $fpsEvidence.EndpointSupplied
+            $checks['fpsLineEndpointElapsedSeconds'] = $fpsEvidence.EndpointElapsedSeconds
+            $checks['fpsLineEndpointIndex'] = $fpsEvidence.EndpointIndex
+            $checks['fpsLineMaximumSampleGapSeconds'] = $fpsEvidence.MaximumSampleGapSeconds
+            $checks['fpsLineMaximumObservedGapSeconds'] = $fpsEvidence.MaximumObservedGapSeconds
+            $checks['fpsLineEndpointAgeSeconds'] = $fpsEvidence.EndpointAgeSeconds
+            $checks['fpsLineCadenceOk'] = $fpsEvidence.CadenceOk
             $checks['fpsLineNativeMin'] = $fpsEvidence.NativeMin
             $checks['fpsLineNativeMax'] = $fpsEvidence.NativeMax
             $checks['fpsLineOutputMin'] = $fpsEvidence.OutputMin
             $checks['fpsLineOutputMax'] = $fpsEvidence.OutputMax
-            $fpsEvidenceOk = ($fpsEvidence.Available -and $fpsEvidence.Healthy -and $fpsEvidence.AttributionOk -and $fpsEvidence.Count -ge 5)
-            if (-not $fpsEvidence.Available) {
-                [void]$problems.Add('fps-line evidence: no post-activation --fps-line reading was attributed to the workload PID and process name')
-            } elseif (-not $fpsEvidence.AttributionOk) {
-                [void]$problems.Add('fps-line evidence: a post-activation reading was not attributed to the workload PID and process name')
-            } elseif (-not $fpsEvidence.Healthy) {
-                $fpsProblem = 'fps-line evidence: '
-                if ($fpsEvidence.NeverValid) {
-                    $fpsProblem += ('no Running/Valid/Valid sample was observed after ' + $fpsEvidence.Count + ' attributed readings')
-                } elseif ($fpsEvidence.WarmupExceeded) {
-                    $fpsProblem += ('the initial telemetry warm-up used ' + $fpsEvidence.WarmupCount + ' readings, exceeding the ' +
-                        $fpsEvidence.WarmupAllowanceReadings + '-reading allowance')
-                } elseif ($fpsEvidence.WarmupTimeExceeded) {
-                    $fpsProblem += ('the initial telemetry warm-up took ' + $fpsEvidence.WarmupElapsedSeconds + 's, exceeding the ' +
-                        $fpsEvidence.WarmupAllowanceSeconds + 's allowance')
-                } else {
-                    $fpsProblem += ($fpsEvidence.PostReadinessUnhealthyCount + ' of ' + $fpsEvidence.Count +
-                        ' attributed readings were unavailable or unhealthy after readiness')
-                }
-                $fpsProblem += ' (' + (@($fpsEvidence.HealthTokens) -join ', ') + ')'
-                [void]$problems.Add($fpsProblem)
-            } elseif ($fpsEvidence.Count -lt 5) {
-                [void]$problems.Add(('fps-line evidence: only ' + $fpsEvidence.Count + ' healthy post-activation readings matched the workload; at least 5 are required for a stable-condition check'))
+            $fpsAcceptance = Test-ShadowFpsEvidenceAcceptance -Evidence $fpsEvidence -MinimumHealthyReadings 5
+            $checks['fpsLineEvidenceAcceptanceChecks'] = @($fpsAcceptance.Checks)
+            $checks['fpsLineEvidenceAcceptanceProblems'] = @($fpsAcceptance.Problems)
+            $fpsEvidenceOk = $fpsAcceptance.Ok
+            foreach ($item in @($fpsAcceptance.Problems)) {
+                [void]$problems.Add('fps-line evidence: ' + $item)
             }
             if ($definition.RequiresPacingGate -and $fpsEvidence.Healthy -and $null -ne $fpsEvidence.NativeMin) {
                 $plannedRate = [double]$definition.PlannedFps
@@ -1224,7 +1321,7 @@ foreach ($definition in $definitionList) {
                     healthy = if ($fpsEvidence) { $fpsEvidence.Healthy } else { $false }
                     attributionOk = if ($fpsEvidence) { $fpsEvidence.AttributionOk } else { $false }
                     fpsLine = $fpsEvidence
-                    note = 'Only healthy, attributed (workload PID and process name) --fps-line readings are evidence. Unavailable or stale telemetry is reported as a failed measurement condition, never as zero FPS. Output includes all output presentations, not only synthetic frames.'
+                    note = 'Only healthy, attributed (workload PID and process name) --fps-line readings are evidence. Warm-up readings never satisfy the five-healthy-sample gate. Attribution is checked against every reading in the acceptance interval, the acceptance endpoint bounds sample cadence and freshness, and timing evidence is mandatory when a warm-up or endpoint is present. Unavailable or stale telemetry is reported as a failed measurement condition, never as zero FPS. Output includes all output presentations, not only synthetic frames.'
                 }
                 shutdown = $shutdown
                 workloadShutdown = $workloadShutdown

@@ -266,7 +266,8 @@ try {
         $summary = Get-ShadowLogSummary (Join-Path $fixtures 'foreign-process-attribution.log')
         $evidence = Get-ShadowFpsLineEvidence -Summary $summary -ActivationIndex 0 -ExpectedPid 1234 -ExpectedProcess 'presentation-workload'
         if ($evidence.AttributionOk) { throw 'A reading attributed to another process name was accepted.' }
-        if ($evidence.Available) { throw 'A misattributed reading was accepted as available evidence.' }
+        if (-not $evidence.Available) { throw 'Contrary foreign-process readings were not reported as present evidence.' }
+        if ($evidence.AttributedReadings -ne 0) { throw 'A misattributed reading was counted as attributed evidence.' }
     }
 
     Add-Check 'Explicit app argument composition is fixed' {
