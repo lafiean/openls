@@ -37,6 +37,10 @@ PHASE4-S2-PHYSICAL investigates the preserved failed stable-45 physical run,
 captures the activation HWND→PID identity live instead of re-resolving it after
 teardown, and allows a bounded initial telemetry warm-up before the first valid
 sample, without rewriting the preserved failure or executing Windows;
+PHASE4-S2-HARNESS-REVIEW preserves the failed physical retest (35/35
+`EventLoss` readings, no Running decision, correct activation receipt), fixes the
+five reviewed P2 evidence-gate findings in the S2 harness and stages `ce39b55`
+without modifying production telemetry;
 README-001 restates the fork's latency-first identity, adds the permanent 100%
 vibe-coded development philosophy to the front page and `AGENTS`, and makes both
 branch READMEs accurate (README-only delivery to `main`).
@@ -440,6 +444,75 @@ warm-up allowance is a measurement gate, not native adoption. Next owner: the
 coordinator/operator runs `Test-ShadowPolicy.ps1` under Windows PowerShell 5.1
 and preserves every run directory, including failures. Details:
 [WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#phase4-s2-physical-stable-45-evidence-correction-2026-12-05).
+
+## PHASE4-S2 physical retest evidence and five-finding harness correction (2026-12-05)
+
+Task start/synchronized base `d630bfe`; implementation
+`ce39b5551d069d119208313117e5d0f78bfdf7a8`. The physical retest
+`/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`
+is preserved unchanged and remains `ok=false`; the earlier `20261205-024630` run
+also remains `ok=false`. Neither is rewritten or reclassified.
+
+Observed retest evidence: elapsed `37.752 s`; the activation receipt is correct
+(`activationCallbackHwnd=4259988`, `Pid=17280`, `CapturedLive=true`,
+`WindowAlive=true`, matching the workload) but all `35/35` post-activation
+`--fps-line` samples report `EventLoss/EventLoss/EventLoss`, with no
+`Running/Valid/Valid` sample and no Running decision. The old receipt schema did
+not record owner creation identity, so live identity for that historical run
+cannot be retroactively established.
+
+ETW investigation (no production telemetry change): `openls/EtwFps.cs` latches
+`TelemetryHealth.EventLoss` fail-closed when its 20 ms `ControlTrace(QUERY)` sees
+nonzero `EventsLost`, `LogBuffersLost` or `RealTimeBuffersLost`, or when the
+bounded queue/history reports loss. The preserved artifacts do not record which
+counter fired or its value, so the exact cause is **not established**. Internal
+queue overflow is less likely (8192-event queue, 10 ms drain, ~165 presents/s);
+source-derived, unverified candidates are session-level loss under verbose DXGI
+collection on the 480 Hz virtual-display host, the provider-enable to
+`ProcessTrace` startup interval, fixed 64 KiB/8..64 buffers, and host ETW/CPU
+contention. The same app package and host summary produced healthy measurement
+evidence in the earlier run, so neither the harness scripts nor the app bytes
+explain this loss. An analysis-only replay of the retest log through the corrected
+evaluator still fails (35 readings, 0 healthy, cadence `1.001 s`, timing valid);
+the earlier run's 6 warm-up and 18 healthy readings replay as measurement-passing
+(its historical identity failure is unchanged).
+
+Five reviewed P2 findings fixed in the S2 harness (`tools/win001/scripts` only):
+the sufficiency gate uses `HealthyCount >= 5` instead of the warm-up-inclusive
+`Count`; the workload process name is captured before cleanup (empty fails
+closed) and attribution is compared against every reading in the acceptance
+interval; identity capture verifies owner-process liveness and creation identity
+and binds the complete receipt (index/HWND/raw/timestamp/status) to the
+post-boundary callback; an explicit pre-stop acceptance endpoint bounds sample
+cadence, initial silence and tail freshness while post-stop teardown stays outside
+the interval; and warm-up elapsed time requires a parseable activation timestamp
+and monotonic endpoint, so `00:00:00.000` is valid, midnight rollover is
+reconciled, and missing/backwards timing fails closed. `-MaximumSampleGapSeconds`
+(default 3, valid 0.001-30) is the only new option. Nine new fixtures and
+nineteen targeted robustness checks were added.
+
+Checks (build host macOS ARM64, PowerShell 7.7.0): harness `42/42`, robustness
+`70/70` (up from `51`), all 29 `tools/win001/scripts` parse; C11 launcher `46/46`,
+journal reader `290/290`, matrix reporting `126/126`, overhead `17/17`. Stage
+`artifacts/phase4-s2-selfcontained/harness-ce39b55/` (318 manifest files, manifest
+SHA-256 `16acd55a8811504c292d85d9a1459cbf7c8a20b95a077025a3138bcfc15510b1`) and
+archive `phase4-s2-shadow-harness-ce39b55.zip` SHA-256
+`33502e437cc6658c85cd55cc8fc3e0b8b2ef4e939b6681d4ca8285cde2b20634`, staged
+uniquely at
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-ce39b55/harness/` plus
+the archive and sidecar at the builds root. All 318 manifest entries and the
+archive hash verify, and both suites pass from the shared staged copy.
+
+Limitations: no Windows execution of these bytes, engine/ETW/hotkey/capture run,
+or native grant; PowerShell 5.1 compatibility is reviewed and statically asserted
+only. The ETW loss cause is inferred, not established, and the preserved run has
+no counter-level diagnostic. Identity still cannot distinguish delayed same-HWND
+callbacks; the warm-up allowance remains a measurement gate, not adoption. Next
+owner: the coordinator/operator runs the `ce39b55` stage's
+`Test-ShadowPolicy.ps1` under Windows PowerShell 5.1, preserves every run
+directory including failures, and keeps the ETW investigation separate from gate
+changes. Details:
+[WIN001_TOOLKIT](./reference/WIN001_TOOLKIT.md#phase4-s2-physical-retest-evidence-and-five-finding-harness-correction-2026-12-05).
 
 ## Project identity and front-page delivery (2026-12-04)
 

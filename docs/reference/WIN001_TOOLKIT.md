@@ -1688,6 +1688,62 @@ entries verify from the shared staged copy. The `4a920f7` application package,
 unchanged. No Windows execution of these bytes occurred; PowerShell 5.1, engine,
 ETW, hotkey, capture and shutdown behavior remain the coordinator/operator gate.
 
+### PHASE4-S2 physical retest evidence and five-finding harness correction (2026-12-05)
+
+Task start/synchronized base `d630bfe`; implementation
+`ce39b5551d069d119208313117e5d0f78bfdf7a8`. The preserved retest
+`/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`
+remains `ok=false`; so does the earlier `20261205-024630` run. Neither is
+rewritten or reclassified.
+
+The retest activation receipt is correct (`HWND 4259988`, `PID 17280`,
+`CapturedLive=true`, `WindowAlive=true`, matching the workload), but all `35/35`
+post-activation `--fps-line` samples report
+`EventLoss/EventLoss/EventLoss`; there is no `Running/Valid/Valid` sample and no
+Running decision. The old receipt schema did not record owner creation identity,
+so live identity for that run cannot be retroactively established.
+
+ETW cause investigation (source/logs only; no production telemetry edit):
+`openls/EtwFps.cs` latches `TelemetryHealth.EventLoss` fail-closed when the 20 ms
+`ControlTrace(QUERY)` reports nonzero `EventsLost`, `LogBuffersLost` or
+`RealTimeBuffersLost`, or when the bounded queue/history reports loss. The
+preserved artifacts do not record which counter fired or its value, so the exact
+cause is **not established**. Queue overflow is less likely (8192-event queue,
+10 ms drain, ~165 presents/s); source-derived but unverified candidates are
+session-level loss under verbose DXGI collection on the 480 Hz virtual-display
+host, the provider-enable to `ProcessTrace` startup interval, fixed 64 KiB/8..64
+buffers, and host ETW/CPU contention. The same app package and host summary were
+healthy in the earlier run, so neither the harness scripts nor the app bytes
+explain this loss.
+
+Five reviewed P2 harness findings fixed: `HealthyCount >= 5` sufficiency;
+live nonempty process-name capture and attribution over the whole interval;
+owner liveness/creation identity and complete receipt binding; bounded cadence,
+initial silence and tail freshness against an explicit pre-stop endpoint; and
+mandatory monotonic warm-up timing (`00:00:00.000` valid, midnight rollover
+reconciled, missing/backwards evidence rejected). Added nine new fixtures
+and nineteen robustness checks; `-MaximumSampleGapSeconds` (default 3, valid
+0.001-30) is the only new option.
+
+| Item (`ce39b55`) | Value |
+|---|---|
+| `scripts/ShadowHarnessCommon.ps1` | `b12bb0b32b73c40db1733d72227303921dd7c003ec3dbbab1fd8461012e34e78` |
+| `scripts/Test-ShadowPolicy.ps1` | `55ae5ebfddd6df8b9573cedcc9c1c81c595d73c5287da79f22fae67ac727569d` |
+| `scripts/Test-ShadowHarness.ps1` | `75ef07e03d930bf330e8a1030bb04a6fba2bf475f7ebec116dd84496f4330163` |
+| `scripts/Test-ShadowHarnessRobustness.ps1` | `6bb805652827417db4b44d8bb7385faf349b517f86b9088735debbac8f1ecb10` |
+| Stage | `harness-ce39b55/`, 318 manifest files, manifest SHA-256 `16acd55a8811504c292d85d9a1459cbf7c8a20b95a077025a3138bcfc15510b1` |
+| Archive | `phase4-s2-shadow-harness-ce39b55.zip`, SHA-256 `33502e437cc6658c85cd55cc8fc3e0b8b2ef4e939b6681d4ca8285cde2b20634` |
+
+Checks (build host macOS ARM64, PowerShell 7.7.0): harness `42/42`, robustness
+`70/70` (up from `51`), all 29 scripts parse; C11 launcher `46/46`, journal
+`290/290`, matrix `126/126`, overhead `17/17`. The stage is also copied to
+`/Volumes/Main-Data/OpenLS/builds/phase4-s2-shadow-harness-ce39b55/harness/` plus
+the archive and sidecar at the builds root; all 318 manifest entries and the
+archive hash verify, and both suites pass from that shared copy. No Windows
+execution, engine/ETW/hotkey/capture run or native grant occurred; PowerShell
+5.1 compatibility is reviewed and statically asserted only. The physical
+`Test-ShadowPolicy.ps1` scenario remains the coordinator/operator gate.
+
 ## Remaining limitations
 
 - The corrected C2 workload and graphics smoke have not executed on Windows. The
@@ -1713,8 +1769,10 @@ ETW, hotkey, capture and shutdown behavior remain the coordinator/operator gate.
   reported `36/36` on Windows PowerShell 5.1; the integrated PS5.1 correction
   (`2c525535…`/`f51d6a0c…`) was coordinator-verified reported as `42/42` and
   `39/39` (`81/81`), exit 0, process `20840`. The identity/warm-up correction
-  (`af3d3bc`) is build-host `42/42` and `51/51` only, and the preserved stable-45
-  physical run remains `ok=false`. The physical `Test-ShadowPolicy.ps1` scenario
-  is still pending, so none of these deterministic results verify runtime
-  behavior.
+  (`af3d3bc`) is build-host `42/42` and `51/51` only, and the review correction
+  (`ce39b55`) is build-host `42/42` and `70/70` only. Both preserved stable-45
+  physical runs remain `ok=false`; the later retest failed with `35/35`
+  `EventLoss` readings and no Running decision, and its ETW cause is inferred
+  rather than established. The physical `Test-ShadowPolicy.ps1` scenario is still
+  pending, so none of these deterministic results verify runtime behavior.
 - Sanitization is best-effort; the operator must review results before transfer.
