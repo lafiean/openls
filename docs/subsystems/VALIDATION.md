@@ -235,7 +235,8 @@ ETW/hotkey, adoption, capture continuity and latency remain unverified. The
 corrected identities and the coordinator/operator gate are recorded in
 [PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-powershell-51-correction-integration-2026-12-04).
 PHASE4-S2-PHYSICAL (`af3d3bc` from `0f0ef23`) and PHASE4-S2-HARNESS-REVIEW
-(`f9ad474` from `d630bfe`) preserve both failed physical stable-45 runs unchanged.
+(`ce39b55` from `d630bfe`, teardown regression `f9ad474`) preserve both failed
+physical stable-45 runs unchanged.
 The `20261205-030849` retest had a correct live activation receipt but `35/35`
 post-activation `--fps-line` samples reporting
 `EventLoss/EventLoss/EventLoss`, no `Running/Valid/Valid` sample and no Running

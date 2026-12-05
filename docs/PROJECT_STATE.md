@@ -448,6 +448,7 @@ and preserves every run directory, including failures. Details:
 ## PHASE4-S2 physical retest evidence and five-finding harness correction (2026-12-05)
 
 Task start/synchronized base `d630bfe`; implementation
+`ce39b5551d069d119208313117e5d0f78bfdf7a8`; teardown regression
 `f9ad47495da326164674a8e5962aa36d99ccc0cd`. The physical retest
 `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`
 is preserved unchanged and remains `ok=false`; the earlier `20261205-024630` run

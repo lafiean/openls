@@ -1691,7 +1691,8 @@ ETW, hotkey, capture and shutdown behavior remain the coordinator/operator gate.
 ### PHASE4-S2 physical retest evidence and five-finding harness correction (2026-12-05)
 
 Task start/synchronized base `d630bfe`; implementation
-`f9ad47495da326164674a8e5962aa36d99ccc0cd`. The preserved retest
+`ce39b5551d069d119208313117e5d0f78bfdf7a8` (teardown regression
+`f9ad47495da326164674a8e5962aa36d99ccc0cd`). The preserved retest
 `/Volumes/Main-Data/OpenLS/results/4a920f7/20261205-030849-phase4-s2-shadow-stable45-r1`
 remains `ok=false`; so does the earlier `20261205-024630` run. Neither is
 rewritten or reclassified.
@@ -1721,9 +1722,9 @@ live nonempty process-name capture and attribution over the whole interval;
 owner liveness/creation identity and complete receipt binding; bounded cadence,
 initial silence and tail freshness against an explicit pre-stop endpoint; and
 mandatory monotonic warm-up timing (`00:00:00.000` valid, midnight rollover
-reconciled, missing/backwards evidence rejected). Added ten new fixtures and twenty robustness checks (including a post-stop
-teardown exclusion case); `-MaximumSampleGapSeconds` (default 3, valid
-0.001-30) is the only new option.
+reconciled, missing/backwards evidence rejected). Added ten new fixtures and
+twenty robustness checks, including a post-stop teardown exclusion case;
+`-MaximumSampleGapSeconds` (default 3, valid 0.001-30) is the only new option.
 
 | Item (`f9ad474`) | Value |
 |---|---|

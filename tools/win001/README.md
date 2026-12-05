@@ -167,13 +167,13 @@ never-valid run or an allowance overrun still fails. The allowance never
 suppresses identity or PID/process attribution. Use `-InitialWarmupReadings` and
 `-InitialWarmupSeconds` to tighten or disable the bounds (`0` disables each).
 
-The five-finding review correction (2026-12-05, `f9ad474`) preserves both failed
-physical stable-45 runs and hardens the evidence gate. The later retest had a
-correct live activation receipt but all 35 post-activation `--fps-line` samples
-were `EventLoss/EventLoss/EventLoss`, with no `Running/Valid/Valid` sample and no
-Running decision. The ETW cause is not established: source inspection shows the
-app latches `EventLoss` fail-closed on nonzero `EventsLost`, `LogBuffersLost` or
-`RealTimeBuffersLost`, or on internal queue/history loss, but the preserved
+The five-finding review correction (2026-12-05, `ce39b55`; teardown regression
+`f9ad474`) preserves both failed physical stable-45 runs and hardens the
+evidence gate. The later retest had a correct live activation receipt but all
+35 post-activation `--fps-line` samples were `EventLoss/EventLoss/EventLoss`, with
+no `Running/Valid/Valid` sample and no Running decision. The ETW cause is not
+established: source inspection shows the app latches `EventLoss` fail-closed on
+nonzero `EventsLost`, `LogBuffersLost` or `RealTimeBuffersLost`, or on internal queue/history loss, but the preserved
 artifacts do not record which counter fired. The gate now requires five **healthy
 attributed** readings (warm-up never counts), captures the workload process name
 before cleanup and checks attribution against every reading in the interval,
@@ -228,9 +228,10 @@ If the ZIP is available, add `-PackageArchive 'D:\OpenLS\phase4-s2-selfcontained
 `-InitialWarmupReadings` (default 10) and `-InitialWarmupSeconds` (default 20)
 bound the initial telemetry warm-up; `0` disables each. `-MaximumSampleGapSeconds`
 (default 3) bounds the sample cadence, initial silence and tail freshness. Do not
-relax them to hide a post-readiness loss or missing telemetry. Keep every run directory, including failures. A passing
-schedule and observed hypothetical decision sequence are not native settings
-adoption, capture continuity, output FPS or input-latency evidence.
+relax them to hide a post-readiness loss or missing telemetry. Keep every run
+directory, including failures. A passing schedule and observed hypothetical
+decision sequence are not native settings adoption, capture continuity, output
+FPS or input-latency evidence.
 
 Evidence boundary: the operator reported that the pre-correction `0982f66` harness
 deterministic suite passed `36/36` on Windows PowerShell 5.1, and separately that
