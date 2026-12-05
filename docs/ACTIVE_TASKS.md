@@ -155,8 +155,9 @@ untouched raw journal produced `confirmed-failed-trial`, zero stability problems
 problems; no raw evidence was modified. The corrected complete package (`376`
 files, ZIP `37,373,991` bytes, SHA-256
 `e466db5125f12306677861f87aa89ba61cef598f7ac2776336df67ad94437e3f`) and the
-incremental update over exact base `win001-toolkit-c11-2d87fb3-r2` (`22` included
-files, `386,717` bytes, SHA-256
+incremental update over exact base `win001-toolkit-c11-2d87fb3-r2` (`23`
+update-manifest files: `22` changed/metadata plus `UPDATE.md`; `386,717` bytes,
+SHA-256
 `22cfa0160e1da2c00b4d9e2cd2e1155d6618fe6961310531c8ef0ddbe21d11d8`) are staged
 uniquely as `win001-toolkit-c11f-a30eee5` and
 `win001-toolkit-update-c11f-a30eee5.zip`; the update also carries intervening S2

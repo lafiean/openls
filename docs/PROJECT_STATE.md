@@ -125,9 +125,9 @@ The corrected complete package was built from clean worktree `a30eee5`
 `native-fg-probe-checks`: `376` manifest files, 81.6 MiB uncompressed, ZIP
 `37,373,991` bytes, SHA-256
 `e466db5125f12306677861f87aa89ba61cef598f7ac2776336df67ad94437e3f`. The
-incremental update over exact base `win001-toolkit-c11-2d87fb3-r2` has `22`
-included files (25 ZIP entries including `UPDATE.md` and the update manifests),
-`386,717` bytes, SHA-256
+incremental update over exact base `win001-toolkit-c11-2d87fb3-r2` has `23`
+update-manifest files (`22` changed/metadata plus `UPDATE.md`) and 25 ZIP entries
+including both update manifests, `386,717` bytes, SHA-256
 `22cfa0160e1da2c00b4d9e2cd2e1155d6618fe6961310531c8ef0ddbe21d11d8`; it also
 carries the intervening S2 robustness scripts/fixtures because the base predates
 `f1f617c`. Both are staged uniquely as `win001-toolkit-c11f-a30eee5` and
