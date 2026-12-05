@@ -159,8 +159,9 @@ files, `386,717` bytes, SHA-256
 `22cfa0160e1da2c00b4d9e2cd2e1155d6618fe6961310531c8ef0ddbe21d11d8`) are staged
 uniquely as `win001-toolkit-c11f-a30eee5` and
 `win001-toolkit-update-c11f-a30eee5.zip`; the update also carries intervening S2
-robustness files because the base predates `f1f617c`, and covers every changed
-complete-package path with matching hashes. No Windows, `.NET` 10 runtime or
+robustness files because the base predates `f1f617c`, and applying it over the
+exact base reproduced all `376` complete-package manifest hashes with zero
+mismatches. No Windows, `.NET` 10 runtime or
 Windows PowerShell 5.1 run occurred, and no adoption, capture-continuity,
 output-FPS or latency claim is made. This agent releases exclusive tracked
 ownership; the coordinator applies the update over the exact base and runs

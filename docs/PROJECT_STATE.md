@@ -130,9 +130,9 @@ included files (25 ZIP entries including `UPDATE.md` and the update manifests),
 `22cfa0160e1da2c00b4d9e2cd2e1155d6618fe6961310531c8ef0ddbe21d11d8`; it also
 carries the intervening S2 robustness scripts/fixtures because the base predates
 `f1f617c`. Both are staged uniquely as `win001-toolkit-c11f-a30eee5` and
-`win001-toolkit-update-c11f-a30eee5.zip`; the update covers every changed
-complete-package path with matching hashes, and no `Lossless.dll`, PDB or raw
-`results/` path is packaged. No Windows runtime, settings adoption, capture
+`win001-toolkit-update-c11f-a30eee5.zip`; applying the update over the exact base
+reproduced all `376` complete-package manifest hashes with zero mismatches, and no
+`Lossless.dll`, PDB or raw `results/` path is packaged. No Windows runtime, settings adoption, capture
 continuity, output FPS or input-latency claim is made.
 
 Disclosed process defect: the C11 positive fixtures already carried the correct

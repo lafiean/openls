@@ -1200,10 +1200,10 @@ reusing the verified `win001-toolkit-c11-2d87fb3-r2` tools and republishing only
 - staged uniquely as `win001-toolkit-c11f-a30eee5/`,
   `win001-toolkit-c11f-a30eee5.zip` and
   `win001-toolkit-update-c11f-a30eee5.zip`; no existing archive was overwritten
-- the update covers every changed complete-package path with matching hashes; it
-  also carries the intervening S2 robustness scripts/fixtures because the
-  `2d87fb3` base predates `f1f617c`; no `Lossless.dll`, PDB or raw `results/` path
-  is packaged
+- applying the update over the exact base reproduced all `376` complete-package
+  manifest hashes with zero mismatches; it also carries the intervening S2
+  robustness scripts/fixtures because the `2d87fb3` base predates `f1f617c`; no
+  `Lossless.dll`, PDB or raw `results/` path is packaged
 
 ### Limitations and next action
 
