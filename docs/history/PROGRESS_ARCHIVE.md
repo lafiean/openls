@@ -1466,6 +1466,8 @@ publication; ownership released after delivery. Starting commit
 - **Checks:** relative link and heading-anchor validation, trailing-whitespace and
   `git diff --check`, staged-scope review. Docs-only, so no build, probe or engine
   run. Shared-drive raw evidence was not reopened and nothing was deleted.
+- **Published:** `0d52dd9` on `origin/development` (from `363c73a`); no `main`
+  edit and no source/native/Windows/security/display change.
 - **Limits:** the second isolated reviewer's findings are pending; the Windows
   physical gate and the ETW loss cause remain open; internal packages are not
   public releases.
