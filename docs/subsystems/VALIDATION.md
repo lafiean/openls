@@ -144,7 +144,9 @@ two local PowerShell patches were separately verified there by the operator. The
 C2 native baseline reached an active callback and then failed the fail-closed
 foreground guard; C3 instruments that predicate and offers an opt-in
 `-FocusPolicy engine-output` path; C4 adds a bounded post-activation settlement
-diagnostic for the transient null Win32 foreground. C4 has not run on Windows.
+diagnostic for the transient null Win32 foreground. The C4 package `f2a2d72`
+later ran on Windows and the settlement diagnostic failed closed on a null
+foreground; a passing settlement case is not established.
 Settings-change trials remain blocked until a baseline passes for the same policy.
 WIN-001-C5 corrects the Windows sharing violation that made every completed
 telemetry-matrix analysis exit `2` in the C3 package: the shared
@@ -213,11 +215,12 @@ decisions and scenario terminals (stable45 `Generating/Generating` at 60.0 after
 the 20 s default dwell; stable60 `Bypassed/NativeSufficient`; drop/recovery
 baseline/protective/recovered order), a workload-live manual stop with a new
 callback and changed-epoch `Stopped/UserStopped` decision, and no later Running
-evidence. `--fps-line` readings are contextual, not output-FPS acceptance. It has
-not run on Windows; foreground stability, callback timing, synthetic-hotkey
-delivery, manual stop and shutdown remain operator-gated. A passing schedule and
-observed hypothetical decisions are not adoption, output-FPS or input-latency
-evidence.
+evidence. `--fps-line` readings are contextual, not output-FPS acceptance. At that
+delivery it had not run on Windows; the later preserved physical stable-45 runs
+below executed and failed. Foreground stability, callback timing,
+synthetic-hotkey delivery, manual stop and shutdown remain operator-gated. A
+passing schedule and observed hypothetical decisions are not adoption, output-FPS
+or input-latency evidence.
 
 PHASE4-S2-HARNESS-ROBUSTNESS (`f1f617c` from `ebdbfa6`) corrects the harness
 findings without touching `Common.ps1`, C11 or the `4a920f7` application: a
