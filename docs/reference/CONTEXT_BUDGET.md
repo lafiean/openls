@@ -27,12 +27,12 @@ Tier 0 pages. Measured with `wc -c` at the pre-commit worktree:
 
 | Set | Before bytes | Before est. tokens | After bytes | After est. tokens |
 |---|---|---|---|---|
-| AGENTS + INDEX + PROJECT_STATE + ACTIVE_TASKS | 165,083 | 41,271 | 41,849 | 10,462 |
-| Reading after AGENTS (INDEX + PROJECT_STATE + ACTIVE_TASKS) | 155,511 | 38,878 | 31,111 | 7,778 |
+| AGENTS + INDEX + PROJECT_STATE + ACTIVE_TASKS | 165,083 | 41,271 | 42,342 | 10,586 |
+| Reading after AGENTS (INDEX + PROJECT_STATE + ACTIVE_TASKS) | 155,511 | 38,878 | 31,604 | 7,901 |
 
 The before set is `HEAD` `363c73a`; the after set is the consolidation worktree.
-The reduction is about 75% of the mandatory byte load. Tier 3 archives are larger
-(`STATE_DETAIL` 73,791 bytes, `TASK_BOARD` 72,305, `PROGRESS_ARCHIVE` 96,231) and
+The reduction is about 74% of the mandatory byte load. Tier 3 archives are larger
+(`STATE_DETAIL` 73,734 bytes, `TASK_BOARD` 72,305, `PROGRESS_ARCHIVE` about 99,000) and
 are **not** part of onboarding; load them only for provenance.
 
 Older rows below are retained as historical measurements at their stated dates
