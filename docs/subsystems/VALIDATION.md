@@ -239,7 +239,7 @@ C11 regressions above still pass. The physical `Test-ShadowPolicy.ps1` scenario
 remains the coordinator/operator gate and has not executed, so Windows runtime,
 ETW/hotkey, adoption, capture continuity and latency remain unverified. The
 corrected identities and the coordinator/operator gate are recorded in
-[PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-powershell-51-correction-integration-2026-12-04).
+[PROJECT_STATE](../PROJECT_STATE.md#recent-verified-results-2026-12-05-and-2026-12-06).
 PHASE4-S2-PHYSICAL (`af3d3bc` from `0f0ef23`) and PHASE4-S2-HARNESS-REVIEW
 (`ce39b55` from `d630bfe`, teardown regression `f9ad474`) preserve both failed
 physical stable-45 runs unchanged.
@@ -262,16 +262,25 @@ scripts parse, C11 launcher `46/46`, journal `290/290`, matrix `126/126`, overhe
 `918b596d…`) and archive `phase4-s2-shadow-harness-f9ad474.zip` (`b3da5cfd…`)
 verify; the physical scenario remains the coordinator/operator gate and neither
 historical failure is reclassified. See
-[PROJECT_STATE](../PROJECT_STATE.md#phase4-s2-physical-retest-evidence-and-five-finding-harness-correction-2026-12-05).
+[PROJECT_STATE](../PROJECT_STATE.md#recent-verified-results-2026-12-05-and-2026-12-06).
 The coordinator/operator also ran the byte-identical `f9ad474` staged scripts
 under Windows PowerShell 5.1 and reported harness `42/42` and robustness `71/71`;
 that verifies the deterministic suites for those bytes, not the physical scenario,
 engine/ETW behavior or adoption
-([record](../PROJECT_STATE.md#s2-harness-windows-powershell-51-result-2026-12-05)).
+([record](../history/STATE_DETAIL_2026-12-05.md#s2-harness-windows-powershell-51-result-2026-12-05)).
+The R3 first-fault diagnostic release overlays the reviewed `9880fe6` application
+on those byte-preserved `f9ad474` harness scripts. Its payload manifest is
+`571/571`; deterministic suites are `42/42` + `71/71` + `124/124`, and the same
+three suites are reported passing under Windows PowerShell 5.1 at `053049`.
+The physical stable-45 Disabled/Enabled pair is `0/2` acceptance with pair
+comparability `1/1`; the Enabled trial recorded `EventsLost=8` and a first-fault
+reservation ~`522 ms` before a later callback, which does not establish the root
+cause. See
+[PROJECT_STATE](../PROJECT_STATE.md#first-fault-diagnostic-s2-qualification-9880fe6-app-f9ad474-harness).
 Reference-playback Stage A/B is recorded separately: `239/239` package manifest
 and `5/5` raw/PGM/RGBA CPU parity, plus an operator-confirmed source-only visual
 smoke with a complete journal and no acquired pixels
-([record](../PROJECT_STATE.md#reference-playback-stage-a-and-b-2026-12-05)).
+([record](../history/STATE_DETAIL_2026-12-05.md#reference-playback-stage-a-and-b-2026-12-05)).
 ETW delivery has reported Windows
 observations (see [TELEMETRY](./TELEMETRY.md#windows-delivery-evidence-reported-2026-12-04)),
 but native settings adoption, capture continuity and input latency remain

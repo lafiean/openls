@@ -1,24 +1,27 @@
 # Integration and reconciliation
 
 **Metadata** — Scope: merging telemetry/policy work and current branch topology.
-Status: INT-001 collector, INT-002 policy contract reconciliation and the
-independent-review corrections complete; consolidated on `development` 2026-12-03;
-not merged to main. Load:
-integration/reconciliation tasks. Related: [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
+Status: INT-001 collector, INT-002 policy contract reconciliation, the
+independent-review corrections and the S2 observer/harness are integrated on
+`development`; serialized native actuation is not started. Load:
+integration/reconciliation tasks. Current heads are in
+[PROJECT_STATE](../PROJECT_STATE.md#verified-repository-heads-2026-12-06). Related:
+[BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
 [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
 [DECISIONS](../reference/DECISIONS.md), [TELEMETRY](./TELEMETRY.md),
 [POLICY](./POLICY.md), [VALIDATION](./VALIDATION.md).
 
 ## Branch shape
 
-Current permanent branches (2026-12-03 consolidation):
+Current permanent branches (verified 2026-12-06):
 
 ```text
 upstream/main a382695 (not integrated)
-main be23501 ── unchanged stable release line
-development 77f65de (created at d61db95; docs-only commits follow) ── all integrated work
+origin/main eadbc7c ── stable inherited baseline (local main 8be7bed is one docs commit behind)
+origin/development 363c73a ── all integrated work
   └─ Phase 1 e9d0ebd, Phase 2 2e2ef97, age fix 789e254, low-latency bd7c4f4,
-     Phase 3 728bd8b, INT-001 dfd912d, INT-002 302a82c/cb4b338, WIN-001 d61db95
+     Phase 3 728bd8b, INT-001 dfd912d, INT-002 302a82c/cb4b338, WIN-001 d61db95,
+     first-fault diagnostics 9880fe6, S2 harness f9ad474
 ```
 
 The historical shape recorded during the 2026-12-03 audit, before consolidation:
@@ -181,8 +184,10 @@ Each step is independently reviewable and requires separate authorization.
    reconciled contract; histories are preserved.
 5. **Windows acceptance — pending (WIN-001).** Capability and delivery gates
    (Q-001..Q-011, Q-024) before any timing default becomes a budget.
-6. **Phase 4 — not started.** Native actuation only after 1–5 and a new authorized
-   task; the controller is not wired into production.
+6. **Phase 4 — observer only.** The S1/S2 shadow observer and harness are
+   integrated; serialized native actuation is not started. Native application
+   requires WIN-001 capability evidence, a healthy physical shadow result and a
+   new authorized task; the controller is not wired into production.
 
 ## Rules
 

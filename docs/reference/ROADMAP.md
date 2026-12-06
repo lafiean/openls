@@ -1,6 +1,14 @@
 # Implementation roadmap
 
-**Metadata** — Scope: phases, acceptance criteria, dependencies. Status: current plan; implementation status in [PROJECT_STATE](../PROJECT_STATE.md). Load: planning/acceptance. Related: [DECISIONS](./DECISIONS.md), [VALIDATION](../subsystems/VALIDATION.md).
+**Metadata** — Scope: phases, acceptance criteria, dependencies. Status: current
+plan, 2026-12-06; implementation status only in
+[PROJECT_STATE](../PROJECT_STATE.md). Load: planning/acceptance. Related:
+[DECISIONS](./DECISIONS.md), [VALIDATION](../subsystems/VALIDATION.md).
+
+This page owns **acceptance criteria and dependencies**, not current counts. When a
+phase status below names evidence, it is a pointer; exact current results and
+labels live in [PROJECT_STATE](../PROJECT_STATE.md). Do not copy assertion counts
+or physical-run results here.
 
 First feature: latency-aware adaptive frame generation. Prioritize input
 responsiveness and native frame pacing over increased output FPS.
@@ -10,7 +18,7 @@ completed. See [ARCHITECTURE.md](./ARCHITECTURE.md) for source evidence,
 [DECISIONS.md](./DECISIONS.md) for constraints and open questions, and
 [PROJECT_STATE](../PROJECT_STATE.md) for current status and the [archive](../history/PROGRESS_ARCHIVE.md) for handoffs.
 
-Cross-branch status audit: **2026-12-02**. [PROJECT_STATE.md](../PROJECT_STATE.md)
+Cross-branch status audit: **2026-12-06**. [PROJECT_STATE.md](../PROJECT_STATE.md)
 and [BRANCH_AUDIT.md](./BRANCH_AUDIT.md) identify exact remote commits. “Implemented”
 below can mean unmerged managed work; it never substitutes for Windows acceptance.
 This documentation update authorizes no feature merge or production change.
@@ -35,13 +43,16 @@ minimum-FPS eligibility threshold.
 
 ## Phase 1: Establish native capabilities
 
-Status: in progress. Unmodified-source build/rebuild checks passed; the isolated
-[native FG probe](../../experiments/native-fg-probe/README.md) is implemented with
-serialized STA calls, paired independent trials, a process watchdog, JSONL
-instrumentation, and external presentation-trace analysis. Deterministic
-configuration/scenario and gap-analysis checks passed. Native Windows/GPU trials
-remain pending. See [PHASE1.md](./PHASE1.md) for the build evidence, capability
-matrix, and limitations. Production sources and behavior remain unchanged. This
+Status: blocked on native evidence. Unmodified-source build/rebuild checks passed;
+the isolated [native FG probe](../../experiments/native-fg-probe/README.md) is
+implemented with serialized STA calls, paired independent trials, a process
+watchdog, JSONL instrumentation, and external presentation-trace analysis.
+Deterministic configuration/scenario and gap-analysis checks passed. Windows
+trials reach an active callback but fail the fail-closed foreground guard and have
+not produced an accepted per-operation capability matrix; see the current result
+in [PROJECT_STATE](../PROJECT_STATE.md) and the toolkit record in
+[WIN001_TOOLKIT](./WIN001_TOOLKIT.md). See [PHASE1.md](./PHASE1.md) for the build
+evidence, capability matrix, and limitations. Production sources and behavior remain unchanged. This
 phase remains a prerequisite for claiming seamless operation or strict caps.
 
 On Windows with a legitimately installed engine:
@@ -71,23 +82,23 @@ backend or native support would be a separate scope decision.
 
 ## Phase 2: Make telemetry trustworthy
 
-Status: Phase 2, the measurement-age fix and the low-latency collector are
-integrated on `development` (INT-001; delivered via the retired
-`integration/telemetry-controller`) with
-`PASS: 150` telemetry and `PASS: 1358` delivery checks; INT-002 later raises the
-counts below. Windows acceptance remains
-pending. This proceeds independently of the native capability experiments; it does
-not close Phase 1. See [branch-specific contracts/results](../PROJECT_STATE.md#development-phases-and-reported-checks)
-and the [Phase 2](./PHASE2_TESTING.md) / [delivery](./TELEMETRY_LATENCY.md)
-runbooks.
+Status: the telemetry core, measurement-age fix and low-latency collector are
+integrated on `development` (INT-001, reconciled by INT-002), with the opt-in
+first-fault diagnostic at `9880fe6`. Windows acceptance remains blocked: the
+preserved physical stable-45 runs and the latest Disabled/Enabled diagnostic pair
+fail with ETW `EventLoss`, and the firing counter/cause is inferred, not
+established. Exact counts, hashes and conditions are in
+[PROJECT_STATE](../PROJECT_STATE.md); do not copy them here. This proceeds
+independently of the native capability experiments; it does not close Phase 1. See
+the [Phase 2](./PHASE2_TESTING.md) / [delivery](./TELEMETRY_LATENCY.md) runbooks.
 
-Implemented on the integration branch: monotonic immutable full-window estimates,
-bounded ownership/health/identity, read-time endpoint/event-age correction, and
-separate provisional/confirmed views with explicit timed flush requests. The
-legacy selector still uses confirmed long-window rates. The fast view's
-undelivered tail can undercount; no protective controller uses it yet. Validate
-or reject the experimental timing settings with actual Windows delivery/drop
-tests. macOS throughput/simulation and Windows x64 packaging cannot do so.
+Behavior on `development`: monotonic immutable full-window estimates, bounded
+ownership/health/identity, read-time endpoint/event-age correction, and separate
+provisional/confirmed views with explicit timed flush requests. The legacy
+selector still uses confirmed long-window rates. The fast view's undelivered tail
+can undercount; no protective controller uses it yet. Validate or reject the
+experimental timing settings with actual Windows delivery/drop tests. macOS
+throughput/simulation and Windows x64 packaging cannot do so.
 
 Expected area: [EtwFps.cs](../../openls/EtwFps.cs) and FPS integration in
 [Program.cs](../../openls/Program.cs).
@@ -112,20 +123,20 @@ frame counting and correct failure-state propagation.
 
 ## Phase 3: Build a pure responsiveness policy
 
-Status: implemented and reconciled on `development` (INT-002,
-`1d5f220` merge + `302a82c` contract; delivered via the retired
-`integration/telemetry-controller`), **not on main**. The policy reads
-confirmed measurements and a separately aged, protective-only provisional input;
-it has no frontend/native wiring. See
+Status: implemented and reconciled on `development` (INT-002; Phase 3 merge
+`1d5f220`, contract `302a82c`, review corrections `cb4b338`), **not on main**. The
+policy reads confirmed measurements and a separately aged, protective-only
+provisional input; it has no frontend/native wiring. See the
 [policy contract](../subsystems/POLICY.md), the pre-reconciliation
 [Phase 3 runbook](./PHASE3_TESTING.md) and the
-[integration record](../subsystems/INTEGRATION.md).
+[integration record](../subsystems/INTEGRATION.md). Current managed counts and
+labels are in [PROJECT_STATE](../PROJECT_STATE.md).
 
 The requirements below are the acceptance checklist. Deterministic policy,
 configuration, recovery-ordering, provisional-precedence and combined-subsystem
-checks pass (`4532` policy + `34` combined), and a deterministic timing simulation
-is committed. Windows response budgets, measured delivery/latency and native
-actuation remain open; simulations are not runtime evidence.
+checks pass, and a deterministic timing simulation is committed. Windows response
+budgets, measured delivery/latency and native actuation remain open; simulations
+are not runtime evidence.
 
 Extract decisions from [AutoFrameGen.cs](../../openls/AutoFrameGen.cs) into logic that
 can run without Windows or the DLL. Inputs should be validated settings, a
@@ -163,8 +174,12 @@ stop. No native calls in policy tests.
 
 ## Phase 4: Serialize state and apply supported changes
 
-Status: S1/S2 shadow-only observer integrated on `development`; native application
-remains not started. Depends on phases 1 and 3 for any native actuation.
+Status: S1/S2 shadow-only observer and the physical harness are integrated on
+`development`; no physical stable-45 run or Disabled/Enabled diagnostic pair has
+passed acceptance. Native application remains not started. Depends on phases 1
+and 3 for any native actuation. Latest harness/result labels are in
+[PROJECT_STATE](../PROJECT_STATE.md); toolkit detail is in
+[WIN001_TOOLKIT](./WIN001_TOOLKIT.md).
 
 Also depends on the explicit Phase 3/dual-path telemetry reconciliation above.
 Manual stop/session replacement must invalidate pending work before any settings

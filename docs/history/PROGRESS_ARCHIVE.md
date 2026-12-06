@@ -101,7 +101,7 @@ smoke tests are not evidence for the planned feature.
 ## Next development action
 
 Review existing Phase 2/age/dual-path/Phase 3 work in the
-[recommended integration sequence](../PROJECT_STATE.md#integration-priorities-and-ownership),
+[recommended integration sequence](../PROJECT_STATE.md#current-status-at-a-glance),
 claiming a specific task before edits. Have a Windows operator execute the
 [native probe](../../experiments/native-fg-probe/README.md) and linked telemetry
 runbooks. Resolve timing/native capability gates before Phase 4. Preserve desired
@@ -1401,3 +1401,71 @@ publication; ownership released after delivery. Starting commit
   limitation note; both permanent branches now record the rule. The published
   blob matched the authored worktree blob (SHA-256
   `b8e77e8810cb53d6879a7ef1229adadbb1578a06f2b5ba8f97dc4907fb8b0f25`).
+
+## First-fault diagnostic qualification and engine-free startup evidence (2026-12-05/06)
+
+- **Owner:** isolated Copilot SDK qualification task; coordinator/operator ran the
+  Windows stages. No tracked source change was made by this record.
+- **Package:** `phase4-s2-first-fault-harness-9880fe6-r3`, combining the reviewed
+  `9880fe6` application with the byte-preserved `f9ad474` harness. Payload
+  manifest `571/571` (SHA-256
+  `781b563aecec636aadc856d40adb6b60efeab710f5cddfe686e5af0fe3282d4e`); release
+  ZIP SHA-256
+  `77119b05d36e70877222f0d6055f8b4ad26a82bc082f87c4eed6f89e02738c34`; app archive
+  `e0e518d7c5cbc89649a1cd51bb0b570014e1491461da421f3cbcc7a4a4fb0e73`.
+- **Deterministic checks:** build host `42/42`
+  (`Test-ShadowHarness.ps1`), `71/71` (`Test-ShadowHarnessRobustness.ps1`) and
+  `124/124` (`Test-ShadowDiagnostic.ps1`). Reported Windows PowerShell 5.1 run at
+  `053049`: the same `42 + 71 + 124` suites, exit `0`. Reported, not rerun here.
+- **Physical pair:** stable-45 Disabled/Enabled diagnostic pair is `0/2`
+  acceptance; pair comparability `1/1`; 23 files preserved under shared results
+  `phase4-s2-first-fault-9880fe6-r3`. The shared volume is unavailable on the
+  current build host, so the raw directory cannot be reopened here.
+- **Enabled first fault:** epoch `0`, request generation `0`, window `0`, no bound
+  target; `EventsLost=8`, `LogBuffersLost=0`, `RealTimeBuffersLost=0`, queue drops
+  `0`. First reservation QPC `1066914729690`; a later observed callback QPC is
+  `1066919952932` (~`522 ms` later). A fault reserved before the callback is not
+  proof of the root cause; the lost event is not identified.
+- **Engine-free startup observation:** preserved
+  `preactivation-stable45-20261205T044615` exited `4` after a `30.6742 ms`
+  post-`Start` window; the first `ControlTrace(QUERY)` already reported
+  `EventsLost=32`, buffers/queue/flush/diagnostic/late at `0`, `7` buffers written,
+  effective `64 KiB`/minimum/allocated `24`/maximum `64`, CPU `152.8%` of one core.
+  The same production order produced `21/21` zero-loss matrix runs at `27d186d`,
+  so a startup-order cause is not established. A bounded comparison is implemented
+  under ignored `artifacts/etw-startup-experiment/` but not executed on Windows.
+- **Acquisition/ABI handoff:** the source-level DXGI/D3D11 ABI blocker is resolved
+  from official headers plus an MSVC-ABI layout derivation; `80` deterministic
+  checks, `196`-file self-contained publish, `238`-file package manifest, `239`
+  archive entries, `5/5` CPU parity. The earlier handoff records `95` checks, `215`
+  payload hashes and the acquisition prototype's `34/34` managed checks. Capture
+  is absent; no Windows native run; physical calibration and rate eligibility are
+  false. A prior pin discrepancy was a transcription error, not corruption.
+- **Capability manifest v2 review:** accepted as design validation with four
+  corrections and twelve gates; `118/118` hashes, `838` cases, `25/25` mutants,
+  `47` C# vectors; production authority closed; not integrated.
+- **Preactivation review:** five defects and two boundary observations; `295` +
+  `49` = `348` corrected assertions; rebased observer-only package at
+  `9880fe6`/`7bfb42a`; no production edit, no Windows acceptance run.
+- **Limitations:** deterministic suites and reported Windows runs are not a
+  physical shadow-policy pass, adoption, capture continuity, output FPS or input
+  latency. The ETW loss cause is inferred, not established.
+
+## Documentation consolidation (2026-12-06)
+
+- **Owner:** Copilot SDK agent, sole tracked documentation writer, `development`
+  from `363c73a`. No `main` edit, no source/native/Windows/security/display change.
+- **Scope:** consolidated stale and duplicate current status into one
+  [PROJECT_STATE](../PROJECT_STATE.md); moved superseded detail verbatim to
+  [STATE_DETAIL_2026-12-05](./STATE_DETAIL_2026-12-05.md) and
+  [TASK_BOARD_2026-12-05](./TASK_BOARD_2026-12-05.md); shortened Tier 0 onboarding;
+  reconciled ROADMAP status pointers and README checkbox semantics; recorded the
+  2026-12-05/06 results above; corrected stale `main`/`development` head references
+  (`origin/main` `eadbc7c`, `origin/development` `363c73a`, local `main` one docs
+  commit behind).
+- **Checks:** relative link and heading-anchor validation, trailing-whitespace and
+  `git diff --check`, staged-scope review. Docs-only, so no build, probe or engine
+  run. Shared-drive raw evidence was not reopened and nothing was deleted.
+- **Limits:** the second isolated reviewer's findings are pending; the Windows
+  physical gate and the ETW loss cause remain open; internal packages are not
+  public releases.

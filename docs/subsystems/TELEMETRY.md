@@ -1,10 +1,10 @@
 # Telemetry subsystem
 
 **Metadata** — Scope: ETW FPS measurement and delivery. Status: main legacy path
-current; integrated collector consolidated on `development` (retired
-`integration/telemetry-controller`), reconciled with policy by INT-002. Load:
-telemetry/measurement tasks. Verified
-2026-12-02/03 at the commits below.
+current; integrated collector consolidated on `development`, reconciled with policy
+by INT-002; first-fault diagnostics integrated and physically qualified but
+acceptance blocked. Load: telemetry/measurement tasks. Verified 2026-12-06 at
+[PROJECT_STATE](../PROJECT_STATE.md).
 Related: [ARCHITECTURE §3](../reference/ARCHITECTURE.md#3-fps-monitoring-and-telemetry),
 [BRANCH_AUDIT](../reference/BRANCH_AUDIT.md),
 [reconciliation review](../reference/TELEMETRY_RECONCILIATION_REVIEW.md),
@@ -91,7 +91,8 @@ The moved runbooks are now local references:
 ## First-fault diagnostics (opt-in)
 
 **Status:** integrated diagnostic aid at `9880fe6` from synchronized
-`development` `38d74f6`; source-reviewed and cross-built only. The exact isolated
+`development` `38d74f6`; source-reviewed, cross-built and qualified by the
+isolated R3 diagnostic harness. The exact isolated
 patch (SHA-256
 `6afb4009d57d6565cf85dd7c4ba15729ae5ac6900a496a48ab24f79a9f638be2`, base
 `d630bfe`) was reviewed and integrated unchanged; a fresh replay reproduced all
@@ -142,8 +143,9 @@ commit `9880fe6` (194 app files, `Microsoft.NETCore.App` 10.0.15, no PDB or
 `Lossless.dll`), manifest SHA-256
 `890f420d4a56327a70994c386da3663b4c4027f08bd40b6337cffac111ec76a9`, archive
 SHA-256 `e0e518d7c5cbc89649a1cd51bb0b570014e1491461da421f3cbcc7a4a4fb0e73`.
-No Windows execution, ETW session, engine load or GPU/display observation was
-performed. The package is a different application identity from the `4a920f7`
+No Windows execution was performed for that package integration; the separate R3
+qualification below reports later Windows deterministic and physical results. The
+package is a different application identity from the `4a920f7`
 S2 package and is not covered by that manifest or harness gate.
 
 The isolated preactivation correction patches were originally pinned at
@@ -151,10 +153,39 @@ The isolated preactivation correction patches were originally pinned at
 independent correction review re-verified the pinned sources, produced reviewed
 rebased patches against `9880fe6`/`7bfb42a` and a self-contained observer-only
 package, and found no production-path edit. They remain **not integrated** and
-were not executed. Physical use remains a separate operator authorization: see
-`artifacts/etw-first-fault-diagnostics/PHYSICAL-QUALIFICATION.txt` and the S2
-compatibility plan in
+were not executed. Preactivation physical use remains a separate operator
+authorization: see `artifacts/etw-first-fault-diagnostics/PHYSICAL-QUALIFICATION.txt`
+and the S2 compatibility plan in
 `artifacts/etw-first-fault-diagnostics/integration-9880fe6/S2-COMPATIBILITY-PLAN.md`.
+First-fault physical qualification is recorded below.
+
+## First-fault physical qualification (2026-12-05/06)
+
+The isolated release `phase4-s2-first-fault-harness-9880fe6-r3` overlays the exact
+`9880fe6` application on the byte-preserved `f9ad474` harness. It verifies a
+`571/571` payload manifest, `42/42` + `71/71` + `124/124` deterministic suites on
+the build host, and the same suites reported passing under Windows PowerShell 5.1
+at `053049`. The physical stable-45 Disabled/Enabled pair is `0/2` acceptance with
+pair comparability `1/1`; 23 files are preserved under the shared results name
+`phase4-s2-first-fault-9880fe6-r3`.
+
+In the Enabled trial the first retained fault has epoch `0`, request generation
+`0`, window `0` and no bound target, with `EventsLost=8`, `LogBuffersLost=0`,
+`RealTimeBuffersLost=0` and queue drops `0`. Its first reservation QPC
+`1066914729690` precedes a later observed callback QPC `1066919952932` by about
+`522 ms`. That ordering alone does **not** prove the root cause or identify the
+lost event. The shared raw directory is unavailable on the current build host, so
+the preserved hash/handoff is the available evidence. This is reported physical
+diagnostic evidence, not telemetry acceptance, adoption, continuity or latency.
+
+The preserved engine-free, capture-free observer run
+`preactivation-stable45-20261205T044615` lost `32` events in its first
+`ControlTrace(QUERY)` after a `30.6742 ms` post-`Start` window, with buffers lost,
+queue drops, flush errors, diagnostic drops and late deliveries at `0`; it exited
+`4` on its identity gate. The same production startup order produced `21/21`
+zero-loss matrix runs at `27d186d`, so a startup-order cause is not established.
+A bounded engine-free comparison is implemented under ignored
+`artifacts/etw-startup-experiment/` and has not run on Windows.
 
 ## Windows delivery evidence: reported 2026-12-04
 
@@ -221,13 +252,15 @@ precedence is implemented and tested on the integration branch; see
 Managed assertion counts by branch: Phase 2 `126`; age fix `150`; low-latency
 `150` telemetry + `1358` delivery; Phase 3 `153` telemetry + `4449` policy. INT-001
 reproduced `150` telemetry and `1358` delivery before Phase 3. After the INT-002
-merge, `integration/telemetry-controller` reproduces `153` telemetry, `1370`
+merge, `integration/telemetry-controller` reproduced `153` telemetry, `1370`
 delivery (three R-6 assertions and R-7 regression checks added), `4532` policy, and
 `34` combined telemetry/policy checks. The INT-002 review follow-up adds the
 automatic-only diagnostic contract, the stale-horizon policy check and recovery
 anchor regressions: `153` telemetry, `1396` delivery, `4563` policy and `43`
-combined. Counts are branch-specific, not additive
-baselines. Commands and Windows acceptance gates are in [VALIDATION](./VALIDATION.md).
+combined. The `9880fe6` first-fault integration adds `148` production-linked
+checks and the R3 diagnostic harness adds `42/42` + `71/71` + `124/124`
+deterministic checks. Counts are branch-specific, not additive baselines.
+Commands and Windows acceptance gates are in [VALIDATION](./VALIDATION.md).
 Simulations and macOS benchmarks do not establish Windows delivery latency, ETW
 attribution, or input latency.
 

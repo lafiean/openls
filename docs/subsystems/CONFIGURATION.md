@@ -35,7 +35,7 @@ Source-verified defects and gaps:
 - `--no-auto-fg` disables automatic selection, not frame generation.
 - Target, band, dwell, and FPS window lack comprehensive finite/range checks; some
   integer options truncate floats before validation; there is no coherent
-  cross-setting validation. The integrated collector branch validates
+  cross-setting validation. The integrated collector on `development` validates
   `--fps-window` as finite `0.1..30` at startup; the other options remain
   unguarded.
 - `--fps-window` is retained for the long telemetry window, but there is no

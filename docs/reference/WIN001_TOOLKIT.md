@@ -923,7 +923,7 @@ native capability conclusion follows from that evidence. No Windows commands,
 native actuation, security changes or S1 patch are in scope.
 
 Implementation contract and record schema:
-[probe README](../../experiments/native-fg-probe/README.md#c10-restart-focus-observation-diagnostic-only).
+[probe README](../../experiments/native-fg-probe/README.md#c11-restart-focus-stability-observation-diagnostic-only).
 The ordinary focus rejection and failed exit remain; only that foreground denial
 can collect up to the fixed return + 250 ms deadline. Allowed focus later is an
 observation, never an accepted restart. Initial settlement decisions are unchanged.

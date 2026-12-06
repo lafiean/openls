@@ -569,4 +569,4 @@ Native settings adoption, adaptive cap semantics, accepted ranges and internal
 capture continuity remain unknown across all branches. Manual stop/session
 replacement precedence is a requirement, not a completed legacy-controller
 guarantee. Native calls stay on the existing owner, and no automatic restart may
-be substituted for seamless bypass. See [environment/checks and Windows gates](../PROJECT_STATE.md#environment-commands-and-windows-handoff).
+be substituted for seamless bypass. See [environment/checks and Windows gates](../subsystems/VALIDATION.md#windows-handoff-and-evidence-checklist).

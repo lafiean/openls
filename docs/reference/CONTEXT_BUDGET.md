@@ -1,7 +1,7 @@
 # Context budget and measurement method
 
 **Metadata** — Scope: documentation size and loading cost. Status: current,
-measured 2026-12-02 and re-measured 2026-12-03 (INT-002). Load: docs maintenance
+re-measured 2026-12-06 after the Tier 0 consolidation. Load: docs maintenance
 or onboarding-cost review. Related:
 [INDEX](../INDEX.md), [AGENTS](../../AGENTS.md).
 
@@ -16,6 +16,27 @@ whole repository.
 
 Baseline is the pre-refactor documentation at
 `e5f5a0c` (main `e964920` plus four docs paths). After-state is this branch.
+
+## 2026-12-06 consolidation measurement
+
+The 2026-12-05 status pages had grown to include completed-task prose. The
+consolidation moved that prose to
+[STATE_DETAIL_2026-12-05](../history/STATE_DETAIL_2026-12-05.md) and
+[TASK_BOARD_2026-12-05](../history/TASK_BOARD_2026-12-05.md) and shortened the
+Tier 0 pages. Measured with `wc -c` at the pre-commit worktree:
+
+| Set | Before bytes | Before est. tokens | After bytes | After est. tokens |
+|---|---|---|---|---|
+| AGENTS + INDEX + PROJECT_STATE + ACTIVE_TASKS | 165,083 | 41,271 | 41,849 | 10,462 |
+| Reading after AGENTS (INDEX + PROJECT_STATE + ACTIVE_TASKS) | 155,511 | 38,878 | 31,111 | 7,778 |
+
+The before set is `HEAD` `363c73a`; the after set is the consolidation worktree.
+The reduction is about 75% of the mandatory byte load. Tier 3 archives are larger
+(`STATE_DETAIL` 73,791 bytes, `TASK_BOARD` 72,305, `PROGRESS_ARCHIVE` 96,231) and
+are **not** part of onboarding; load them only for provenance.
+
+Older rows below are retained as historical measurements at their stated dates
+and are not comparable byte-for-byte with the 2026-12-06 set.
 
 ## Mandatory onboarding
 
@@ -78,4 +99,5 @@ wc -c docs/subsystems/*.md docs/reference/*.md docs/history/*.md
 git cat-file -s <baseline-ref>:docs/PROJECT_STATE.md   # baseline comparison
 ```
 
-Update this page when Tier 0 pages change materially or a new subsystem is added.
+Update this page when Tier 0 pages change materially or a new subsystem/archive
+page is added.

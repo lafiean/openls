@@ -11,8 +11,10 @@ Read [docs/INDEX.md](./docs/INDEX.md) (routing/ownership), then
 [docs/ACTIVE_TASKS.md](./docs/ACTIVE_TASKS.md) (claim/update before edits). Load
 **only** the Tier 1/2 documents the index names for your task, plus source, tests,
 and runbooks at your base commit. Do not read the whole tree by default; load
-history only for provenance. Ancillary docs never override this file,
-PROJECT_STATE, ACTIVE_TASKS, or the authority assigned in the index.
+Tier 3 history only for provenance or a disputed claim. Current status lives only
+in PROJECT_STATE; subsystem pages own contracts, runbooks own procedures and the
+archive owns evidence. Ancillary docs never override this file, PROJECT_STATE,
+ACTIVE_TASKS, or the authority assigned in the index.
 
 ## Objective
 
@@ -150,6 +152,23 @@ partial run; label design, managed, physical, isolated and integrated scope
 explicitly and keep crosses for failed or blocked work. Coordinate shared-doc
 edits through [ACTIVE_TASKS](./docs/ACTIVE_TASKS.md). Keep `README.md` on `main`
 consistent only through an authorized README-only documentation delivery.
+
+## Documentation maintenance
+
+Keep one authoritative location per fact and link to it instead of copying it.
+Keep Tier 0 pages short: current status in PROJECT_STATE, ownership and next
+actions in ACTIVE_TASKS, routing in INDEX. Put contracts in subsystem pages,
+procedures in runbooks and acceptance criteria in ROADMAP.
+
+When a task completes or a claim is superseded, **archive, do not delete**:
+preserve exact commits, hashes, counts, conditions and limitations in
+`docs/history/`, and leave a dated correction or link in the current page. Do not
+create a second progress log, decision list or status page. Update the README
+checklist only under the rule below and link its evidence. Update
+[CONTEXT_BUDGET](./docs/reference/CONTEXT_BUDGET.md) when a Tier 0 page changes
+materially. Verify every relative link and heading anchor, trailing whitespace,
+staged scope and credential/path hygiene before publishing. Coordinate shared-doc
+edits through ACTIVE_TASKS; docs-only work needs no native engine run.
 
 ## Checks and hygiene
 

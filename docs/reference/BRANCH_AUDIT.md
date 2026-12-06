@@ -13,6 +13,11 @@ The M/T/A/P/L SHAs below record the audit-start inventory; later heads, the
 INT-001/INT-002 integration branch and the 2026-12-03 consolidation are recorded
 separately.
 
+**Current heads (verified 2026-12-06):** `origin/main` `eadbc7c`,
+`origin/development` `363c73a`; local `main` is `8be7bed`, one documentation
+commit behind `origin/main`. Historical SHAs below are audit evidence at their
+stated dates, not current heads.
+
 ## Consolidation: 2026-12-03
 
 The repository now keeps two permanent branches. `main` was not changed and

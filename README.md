@@ -61,12 +61,15 @@ and runs. The latency-first controller that would apply this fork's policy is no
 ready and is not wired to native actuation.
 
 Controlled Windows execution has happened on `development`: WIN-001 toolkit
-stages, a `21/21` telemetry matrix and a reference-playback source-only visual
-smoke. Internal self-contained Windows x64 diagnostic/test packages have been
-built from pinned commits, but they are **not public releases**, and this README
-links no download. There is still no native capability matrix, healthy physical
-shadow-policy run or acquired output pixel. Details:
-[PROJECT_STATE](docs/PROJECT_STATE.md#progress-checklist-evidence-2026-12-05) and
+stages, a `21/21` telemetry matrix, a reference-playback source-only visual smoke,
+and a first-fault diagnostic Disabled/Enabled stable-45 pair. The diagnostic
+package's deterministic suites pass on the build host (`42 + 71 + 124`) and are
+reported passing under Windows PowerShell 5.1 at `053049`; the physical pair is
+`0/2` acceptance. Internal self-contained Windows x64 diagnostic/test packages
+have been built from pinned commits, but they are **not public releases**, and this
+README links no download. There is still no native capability matrix, healthy
+physical shadow-policy run or acquired output pixel. Details:
+[PROJECT_STATE](docs/PROJECT_STATE.md#recent-verified-results-2026-12-05-and-2026-12-06) and
 [BRANCH_AUDIT](docs/reference/BRANCH_AUDIT.md).
 
 ## Project progress
@@ -93,8 +96,9 @@ box is open or blocked.
   capture rebuild — **blocked**: Windows trials reached active status but produced
   no accepted per-operation capability evidence
   ([ROADMAP](docs/reference/ROADMAP.md#phase-1-establish-native-capabilities)).
-- [ ] C11 restart-stop diagnostic verified on Windows for the current bytes —
-  **not executed**; corrected package staged, no native grant.
+- [ ] C11F restart-stability diagnostic verified on Windows for the current
+  bytes — **not executed**; corrected package staged, no native grant. C10's
+  single-sample classifier is superseded.
 
 ### Telemetry
 
@@ -102,21 +106,32 @@ box is open or blocked.
   health/freshness/warmup/attribution, provisional versus confirmed views
   (managed, integrated; [TELEMETRY](docs/subsystems/TELEMETRY.md)).
 - [x] Low-latency ETW collector: timed flush requests, dedicated drain, bounded
-  ownership and shutdown (source-verified, integrated; Windows delivery pending;
-  [PHASE2](docs/reference/PHASE2_TESTING.md)).
+  ownership and shutdown (source-verified, integrated; Windows delivery observed,
+  acceptance blocked; [PHASE2](docs/reference/PHASE2_TESTING.md)).
 - [x] Windows telemetry matrix: `21/21` runs exit 0 across flush/buffer variants
   (reported Windows runtime, results outside Git;
-  [record](docs/PROJECT_STATE.md#telemetry-matrix-follow-up-2026-12-04-source-27d186d)).
+  [record](docs/history/STATE_DETAIL_2026-12-05.md#telemetry-matrix-follow-up-2026-12-04-source-27d186d)).
 - [x] `--etw-first-fault` opt-in bounded first-fault diagnostics integrated at
   `9880fe6`; `148` managed checks and Windows x64 cross-build 0 warnings/0 errors
-  (managed/integrated; no Windows ETW run;
-  [record](docs/PROJECT_STATE.md#etw-first-fault-diagnostics-2026-12-05-source-9880fe6)).
+  (managed/integrated; [record](docs/PROJECT_STATE.md#first-fault-diagnostic-s2-qualification-9880fe6-app-f9ad474-harness)).
+- [x] First-fault diagnostic S2 qualification package `...-9880fe6-r3`:
+  `571/571` payload manifest and deterministic `42/42` + `71/71` + `124/124`
+  suites; reported Windows PowerShell 5.1 pass at `053049` (isolated package;
+  deterministic suites only, [record](docs/PROJECT_STATE.md#first-fault-diagnostic-s2-qualification-9880fe6-app-f9ad474-harness)).
+- [ ] First-fault physical stable-45 Disabled/Enabled pair accepted — **not
+  passed**: `0/2` acceptance with pair comparability `1/1`; the Enabled trial
+  recorded `EventsLost=8` and the firing cause is not established.
 - [ ] Windows telemetry acceptance — duplicate counting, drop/loss diagnosis,
-  provisional timing and cost budget — **blocked**: both preserved stable-45 runs
-  failed with `35/35` `EventLoss`, and the cause is inferred, not established.
+  provisional timing and cost budget — **blocked**: the `20261205-030849` retest
+  failed with `35/35` `EventLoss` and no Running decision; the earlier
+  `20261205-024630` run failed identity and measurement gates. The Enabled
+  diagnostic trial recorded `EventsLost=8`, and the first-fault reservation is
+  ~`522 ms` before a later callback without proving the root cause.
 - [ ] Preactivation telemetry correction integrated — **isolated under review**:
-  rebased patches and an observer-only package are staged at `9880fe6`; no
-  Windows run ([status](docs/PROJECT_STATE.md#isolated-prototypes-and-preactivation-status-2026-12-05)).
+  rebased patches and an observer-only package are staged at `9880fe6`; the
+  engine-free observer lost `32` events in its first query (`30.6742 ms`, exit 4)
+  and the correction has no Windows acceptance run
+  ([status](docs/history/STATE_DETAIL_2026-12-05.md#isolated-prototypes-and-preactivation-status-2026-12-05)).
 
 ### Responsiveness policy
 
@@ -128,10 +143,15 @@ box is open or blocked.
   (managed, integrated; never actuates; [shadow output](#shadow-only-policy-output)).
 - [x] S2 physical shadow harness corrections at `f9ad474`; Windows PowerShell 5.1
   `42/42` + `71/71` (reported; harness only, no adoption inference;
-  [result](docs/PROJECT_STATE.md#s2-harness-windows-powershell-51-result-2026-12-05)).
+  [result](docs/history/STATE_DETAIL_2026-12-05.md#s2-harness-windows-powershell-51-result-2026-12-05)).
+  The R3 first-fault diagnostic runner preserves those harness bytes and adds a
+  `124/124` diagnostic suite; its Windows PowerShell 5.1 run is reported at
+  `053049` ([record](docs/PROJECT_STATE.md#first-fault-diagnostic-s2-qualification-9880fe6-app-f9ad474-harness)).
 - [ ] Shadow policy observed on a healthy Windows workload (stable-45/60,
-  drop/recovery, manual stop) — **not passed**: both preserved stable-45 physical
-  runs failed with `EventLoss` and no Running decision.
+  drop/recovery, manual stop) — **not passed**: the earlier stable-45 run failed
+  identity and measurement gates; the retest failed with `EventLoss` and no
+  Running decision; the latest Disabled/Enabled diagnostic pair is `0/2`
+  acceptance (`EventsLost=8` in the Enabled trial).
 - [ ] Phase 4 serialized controller/actuator — **not started**; depends on the
   native capability matrix and healthy physical policy evidence
   ([ROADMAP](docs/reference/ROADMAP.md#phase-4-serialize-state-and-apply-supported-changes)).
@@ -146,7 +166,9 @@ box is open or blocked.
   [automatic mode](#automatic-lsfg3-mode)).
 - [x] S2 shadow observer integrated at `4a920f7`; harness corrected at `f9ad474`
   (managed plus the Windows result above;
-  [record](docs/PROJECT_STATE.md#phase4-s2-physical-retest-evidence-and-five-finding-harness-correction-2026-12-05)).
+  [record](docs/history/STATE_DETAIL_2026-12-05.md#phase4-s2-physical-retest-evidence-and-five-finding-harness-correction-2026-12-05)).
+  The R3 first-fault diagnostic stage is an isolated overlay on those bytes, not
+  a production integration.
 - [ ] Native settings adoption verified — an accepted call or active status is
   not adoption — **blocked** on the capability matrix.
 - [ ] Seamless FG bypass and live target/multiplier updates without restarting
@@ -159,18 +181,21 @@ box is open or blocked.
 
 - [x] Reference-playback package: `239/239` manifest entries and `5/5`
   raw/PGM/RGBA CPU export parity (verified package;
-  [record](docs/PROJECT_STATE.md#reference-playback-stage-a-and-b-2026-12-05)).
+  [record](docs/history/STATE_DETAIL_2026-12-05.md#reference-playback-stage-a-and-b-2026-12-05)).
 - [x] Source-only playback visual smoke `20261205T041245`: exit 0, complete
   13-record journal and `7/7` archived hashes (operator-confirmed; **no acquired
   pixels or adoption**;
-  [record](docs/PROJECT_STATE.md#reference-playback-stage-a-and-b-2026-12-05)).
-- [ ] Isolated image-acquisition prototype (DXGI Desktop Duplication with
-  identity/geometry gates) reviewed and integrated — **in progress**: source-only,
-  no Windows run, pre-transfer engine-output access still unknown
-  ([status](docs/PROJECT_STATE.md#isolated-prototypes-and-preactivation-status-2026-12-05)).
+  [record](docs/history/STATE_DETAIL_2026-12-05.md#reference-playback-stage-a-and-b-2026-12-05)).
+- [ ] Isolated image-acquisition prototype reviewed and integrated — **in
+  progress**: a source-only calibration runtime resolves the used source-level
+  DXGI/D3D11 ABI from official headers, passes `80` deterministic checks and a
+  `196`-file publish; capture is absent, no Windows native run occurred and
+  pre-transfer engine-output access remains unknown
+  ([status](docs/PROJECT_STATE.md#acquisition-calibration-runtime-and-handoff)).
 - [ ] Capability manifest v2 (schema, encoding, authorization and evidence)
-  reviewed and integrated — **in progress**: `838` portable cases and mutants pass
-  locally, not integrated, no native grant.
+  reviewed and integrated — **in progress**: the review accepts design validation
+  with four corrections and twelve host/integration gates; `838` cases and `25/25`
+  mutants pass, production authority remains closed and nothing is integrated.
 - [ ] Physical pixel acquisition with calibrated timing/photometry,
   output-FPS/pacing and input-latency measurement — **blocked**: no acquisition;
   output FPS is a present-rate estimate, not latency proof.
@@ -187,7 +212,8 @@ box is open or blocked.
   ([ROADMAP](docs/reference/ROADMAP.md#phase-5-add-startup-and-runtime-configuration)).
 - [x] Development/testing Windows x64 builds succeed with 0 warnings/0 errors;
   internal self-contained diagnostic/test packages exist for `9880fe6`,
-  `4a920f7`, `f9ad474` and playback `d630bfe` — **internal only**.
+  `4a920f7`, `f9ad474`, the R3 first-fault diagnostic stage and playback
+  `d630bfe` — **internal only**.
 - [ ] Public release: signed or documented downloadable build — **not started**;
   `main` is the inherited baseline, not a new release.
 - [ ] Phase 6 acceptance: WGC/DXGI separately, focus/closure/hotkey/ETW

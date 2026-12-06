@@ -474,7 +474,7 @@ controller adoption. Q-024 remains open pending Windows evidence.
 | Q-021 | How are renderer subprocesses, multiple swap chains, and non-DXGI APIs supported? | Start with trustworthy supported attribution; do not silently infer native FPS. |
 | Q-022 | What numeric release budgets define acceptable response time, pacing, overhead, and latency? | Establish measured baselines and dedicated latency tests before claims. |
 | Q-023 | Does nonidentity scaling persist while FG is initially off and across live FG changes? | Separate scaling/FG inputs exist, but Windows content, dimension, output, and lifecycle evidence are still required. |
-| Q-024 | Can ETW delivery and averaging support the required protective response? | Measure event/callback/queue/publication/read/window/decision delays and tails under Windows load. Reject unsuitable defaults; nominal flush/publication cadence and macOS simulations do not prove response. See [Windows runbooks](../PROJECT_STATE.md#environment-commands-and-windows-handoff). |
+| Q-024 | Can ETW delivery and averaging support the required protective response? | Measure event/callback/queue/publication/read/window/decision delays and tails under Windows load. Reject unsuitable defaults; nominal flush/publication cadence and macOS simulations do not prove response. See [Windows runbooks](../subsystems/VALIDATION.md#windows-handoff-and-evidence-checklist). |
 
 ## Phase 1 evidence update: 2026-12-01
 

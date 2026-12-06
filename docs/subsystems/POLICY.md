@@ -1,9 +1,10 @@
 # Policy and controller subsystem
 
 **Metadata** — Scope: adaptive FG selection and responsiveness policy. Status:
-legacy logic current on main; pure policy integrated with the collector on
-`integration/telemetry-controller` (INT-002), not merged to main. Load:
-policy/controller tasks. Related: [ARCHITECTURE §4/§9](../reference/ARCHITECTURE.md#4-existing-automatic-and-adaptive-logic),
+legacy logic current on `main`; pure policy integrated on `development` with the
+collector (INT-002), not merged to `main`; shadow-only in the application. Load:
+policy/controller tasks. Related:
+[ARCHITECTURE §4/§9](../reference/ARCHITECTURE.md#4-existing-automatic-and-adaptive-logic),
 [DECISIONS](../reference/DECISIONS.md), [ROADMAP Phase 3–4](../reference/ROADMAP.md),
 [INTEGRATION](./INTEGRATION.md), [TELEMETRY](./TELEMETRY.md).
 
@@ -138,9 +139,9 @@ not a confirmed-holdback delay.
 
 ## Integration constraints
 
-- INT-001 integrated the collector; INT-002 merged Phase 3 `728bd8b` onto
-  `integration/telemetry-controller`, resolved R-1/R-3..R-7 and added the
-  protective-only provisional input. The branch is **not merged to main**.
+- INT-001 integrated the collector; INT-002 merged Phase 3 `728bd8b` and resolved
+  R-1/R-3..R-7 with the protective-only provisional input. The content is on
+  `development` and is **not merged to main**.
 - The policy consumes `ProvisionalMeasurement` only through the freshness guard and
   only for protection. Confirmed-only recovery evidence is preserved.
 - The provisional delivery tolerance (`DeliveryOptions.MaximumDeliverySeconds`,
@@ -152,7 +153,7 @@ not a confirmed-holdback delay.
 
 ## Verification
 
-On `integration/telemetry-controller` after the INT-002 review follow-up: `4563`
+On `development` after the INT-002 review follow-up: `4563`
 policy checks and `43` combined telemetry/policy checks pass, alongside `153`
 telemetry and `1396` delivery checks. The Phase 3 branch's `4449` policy count is
 preserved and extended; the combined suite and the deterministic simulation are
